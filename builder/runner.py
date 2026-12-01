@@ -18,7 +18,7 @@ from .knowledge import MOUNT as KNOWLEDGE_MOUNT, write_tree
 from .process import run_process
 from .brains import REPLY_LIMIT, command as brain_command, launch, parse_result, reply_path, \
     tools as brain_tools, usage
-from .providers import GATES_DIR, handoff_claims, review_limits, worker_prompt
+from .providers import GATES_DIR, labelled_claims, review_limits, worker_prompt
 from .review_gate import (LENSES, LENS_FOCUS, LENS_PASSAGES, changed_line_count, downgrade, merge as merge_lenses,
                           needs_security, prompt as review_prompt, report_schema, size_note, touched_code,
                           validate_report, write_diff)
@@ -1073,10 +1073,16 @@ class Runner:
         rejected here: a hand-off with no labelled claim gives the attempt a warning at any depth."""
         attempt = state["active"]
         said = brain.adapter.summary(read_tail(log, limit=200_000) if log.is_file() else "")  # may keep no log
-        attempt["claims"] = handoff_claims(said)
+        attempt["claims"], left_out = labelled_claims(said)
+        warnings = []
+        if left_out:  # P3-T1c: a lone label with no list item above it is never sent bare
+            warnings.append(f"{left_out} label{'s' if left_out > 1 else ''} in the worker's final message "
+                            "stood alone with no list item above to label and "
+                            f"{'were' if left_out > 1 else 'was'} left out of the claims")
         if not attempt["claims"]:
-            warning = ("The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
-                       "the reviewer treats everything it says as unverified")
+            warnings.append("The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
+                            "the reviewer treats everything it says as unverified")
+        for warning in warnings:
             attempt.setdefault("warnings", []).append(warning)
             print(f"{job['id']} | warning: {warning}", file=sys.stderr, flush=True)
         self.save(state)
