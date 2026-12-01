@@ -197,7 +197,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-T3b | Fold P2-G's accepted findings into the Pocket Todo gates | P3-T3, P3-T4 | L | done |
 | P3-T5 | Exploratory QA session | P3-T3, P1-T10 | M | done |
 | P3-T1b | Worker hand-off without a reasoning note (P3-G finding 65) | P3-T1 | S | done |
-| P3-T1c | Grouped hand-off claims reach the reviewer whole (P3-G finding 67) | P3-T1b | S | todo |
+| P3-T1c | Grouped hand-off claims reach the reviewer whole (P3-G finding 67) | P3-T1b | S | doing |
 | P3-T5b | Exploratory report survives a bad field; nothing found is lost (P3-G finding 68) | P3-T5 | S | todo |
 | P3-G | Phase 3 gate (rerun the third criterion after P3-T1c and P3-T5b; the 23 Nov 11:17 run's first two stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b | S | todo |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |
