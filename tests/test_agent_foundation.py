@@ -148,6 +148,19 @@ class HandoffClaimsTests(unittest.TestCase):
         nested = "- **Todos:**\n  - Add works.\n- [assumed]\n"
         self.assertEqual(handoff_claims(nested), ["- **Todos:** - Add works. - [assumed]"])
 
+    def test_a_lone_label_takes_only_lines_nested_under_its_item(self):
+        # Review round 1 on PR #69: text outside the item's nesting is never pulled into its claim.
+        sections = "**Not checked**\n- I did not test IPv6.\n\n**What I saw**\n  [verified]\n"
+        self.assertEqual(labelled_claims(sections), ([], 1))  # a bold section heading ends the group
+        paragraph = "- Item A, never checked.\nI also refactored the cache layer without testing it.\n" \
+                    "  - nested b\n  [verified]\n"
+        self.assertEqual(handoff_claims(paragraph), ["- nested b [verified]"])  # the item directly above
+        after = "- Cache-Control no-store is extra.\n- Uses HTTP/1.0.\n\nEverything above was checked by hand.\n" \
+                "[verified]\n"
+        self.assertEqual(labelled_claims(after), ([], 1))  # a paragraph is not a list item
+        loose = "- **Todos:**\n\n  - Add works.\n\n  [verified]\n"
+        self.assertEqual(handoff_claims(loose), ["- **Todos:** - Add works. [verified]"])  # blank lines are fine
+
     def test_a_lone_label_never_pulls_in_a_note(self):
         # Do not: no line of a note-shaped section reaches the claims (00-context, "One AI is enough").
         text = NOTE + "\n[verified]\n"

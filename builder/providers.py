@@ -103,20 +103,28 @@ def bare_label(line):
 
 
 def group_start(lines, index, inside):
-    """Where the claim that the lone label on line ``index`` closes begins (P3-T1c): the nearest
-    list item above that is shallower than the label, else the nearest one at the label's depth
-    or shallower. The search stops at a heading, a labelled line or a note-shaped section, so a
-    group never takes in another claim, a section or any line of a note. None when nothing fits."""
+    """Where the claim that the lone label on line ``index`` closes begins (P3-T1c): the list item
+    above that owns it. An item owns the label when every non-blank line between them is nested
+    deeper than the item: the nearest such item shallower than the label (the heading item of a
+    group), else the item directly above a label written as its sibling bullet. The search stops at
+    a heading, a labelled line or a note-shaped section, so a group never takes in another claim,
+    a section or any line of a note, and never a line outside the item's nesting (review of PR
+    #69). None when no item owns it."""
     depth, fallback = indent(lines[index]), None
+    between = float("inf")  # the shallowest non-blank line between a candidate item and the label
     for above in range(index - 1, -1, -1):
         line = lines[above]
         if above in inside or ANY_HEADING.match(line) or CLAIM_LABEL.search(line):
             break
-        if LIST_ITEM.match(line):
-            if indent(line) < depth:
+        if not line.strip():
+            continue
+        level = indent(line)
+        if LIST_ITEM.match(line) and level < between:
+            if level < depth:
                 return above
-            if fallback is None and indent(line) <= depth:
+            if fallback is None and level == depth:
                 fallback = above
+        between = min(between, level)
     return fallback
 
 
