@@ -53,13 +53,14 @@ FIELD_LABEL = r"^[ \t]*(?:[-*+][ \t]+)?[*_]*({})[*_]*[ \t]*:[*_]*"
 FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.I)
 LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.I)
 HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [inferred] or [assumed], as the "
-                  "critical-thinking skill describes. The independent reviewer checks the labelled claims "
-                  "against the evidence.")
+                  "critical-thinking skill describes. Write one claim per bullet, with its label on the same "
+                  "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
 # What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
 # is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
 CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.I)
 CLAIMS_LIMIT = 60
 CLAIM_LENGTH = 500
+LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 
 
 def note_spans(lines):
@@ -91,13 +92,69 @@ def note_spans(lines):
     return spans
 
 
-def handoff_claims(text):
-    """The labelled claim lines of a worker's final message outside every note-shaped section
-    (each cut to CLAIM_LENGTH, at most CLAIMS_LIMIT)."""
+def indent(line):
+    return len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+
+
+def bare_label(line):
+    """A line holding a label and nothing else but a list marker, spaces or punctuation."""
+    rest = LIST_ITEM.sub("", CLAIM_LABEL.sub("", line), count=1)
+    return not rest.strip(" \t*_.,:;()>-")
+
+
+def group_start(lines, index, inside):
+    """Where the claim that the lone label on line ``index`` closes begins (P3-T1c): the list item
+    above that owns it. An item owns the label when every non-blank line between them is nested
+    deeper than the item: the nearest such item shallower than the label (the heading item of a
+    group), else the item directly above a label written as its sibling bullet. The search stops at
+    a heading, a labelled line or a note-shaped section, so a group never takes in another claim,
+    a section or any line of a note, and never a line outside the item's nesting (review of PR
+    #69). None when no item owns it."""
+    depth, fallback = indent(lines[index]), None
+    between = float("inf")  # the shallowest non-blank line between a candidate item and the label
+    for above in range(index - 1, -1, -1):
+        line = lines[above]
+        if above in inside or ANY_HEADING.match(line) or CLAIM_LABEL.search(line):
+            break
+        if not line.strip():
+            continue
+        level = indent(line)
+        if LIST_ITEM.match(line) and level < between:
+            if level < depth:
+                return above
+            if fallback is None and level == depth:
+                fallback = above
+        between = min(between, level)
+    return fallback
+
+
+def labelled_claims(text):
+    """(claims, labels left out) from a worker's final message, outside every note-shaped section.
+    A claim is a label with the text it labels: a line that carries a label and other text is kept
+    as it is; a label alone on its line labels the list item above it with every line nested under
+    that item, joined into one claim (P3-T1c, finding 67). A lone label with no list item to attach
+    to is left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
+    CLAIMS_LIMIT."""
     lines = (text or "").replace("\u2019", "'").splitlines()
     inside = {index for start, end in note_spans(lines) for index in range(start, end)}
-    found = [line.strip() for index, line in enumerate(lines) if index not in inside and CLAIM_LABEL.search(line)]
-    return [line[:CLAIM_LENGTH] for line in found][:CLAIMS_LIMIT]
+    claims, left_out = [], 0
+    for index, line in enumerate(lines):
+        if index in inside or not CLAIM_LABEL.search(line):
+            continue
+        if not bare_label(line):
+            claims.append(line.strip())
+            continue
+        start = group_start(lines, index, inside)
+        if start is None:
+            left_out += 1
+            continue
+        claims.append(" ".join(part.strip() for part in lines[start:index + 1] if part.strip()))
+    return [claim[:CLAIM_LENGTH] for claim in claims][:CLAIMS_LIMIT], left_out
+
+
+def handoff_claims(text):
+    """The labelled claims of a worker's final message (see labelled_claims)."""
+    return labelled_claims(text)[0]
 
 
 def gate_lines(gates):
