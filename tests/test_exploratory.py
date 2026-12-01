@@ -45,11 +45,11 @@ def finding(**changes):
 
 
 def spec(findings=(), proposed=None, markdown="# Exploratory session\n\n## F1\nRepro: 1. Open the app.\n",
-         touch_app=False, bad_bytes=False, **report):
+         touch_app=False, bad_bytes=False, raw_json=None, **report):
     data = {"summary": "Explored the add-todo journey.", "probes": probes(), "findings": list(findings)}
     data.update(report)
     return {"report": data, "markdown": markdown, "proposed": proposed or {}, "touch_app": touch_app,
-            "bad_bytes": bad_bytes}
+            "bad_bytes": bad_bytes, "raw_json": raw_json}
 
 
 # A stand-in `claude` CLI that plays the three roles it is launched as: the worker ships
@@ -71,7 +71,8 @@ elif role == 'qa':
     (HERE / 'brief.md').write_text(prompt)
     (HERE / 'layout.txt').write_text(' '.join(sorted(path.name for path in Path('.').iterdir())))
     Path('report/exploratory.md').write_text(spec['markdown'])
-    Path('report/exploratory.json').write_text(json.dumps(spec['report']))
+    raw = spec.get('raw_json')
+    Path('report/exploratory.json').write_text(json.dumps(spec['report']) if raw is None else raw)
     for name, text in spec['proposed'].items():
         Path('report/proposed-checks').mkdir(exist_ok=True)
         Path('report/proposed-checks', name).write_text(text)
@@ -272,7 +273,9 @@ class SessionTests(Base):
         self.assertEqual(kept.read_text(), script)
         self.assertEqual(proposal["finding"], item["id"])
         self.assertIn(f"add-check --id G_EMOJI --script {kept}", proposal["command"])
-        self.assertFalse((kept.parent / "unused.py").exists())
+        # P3-T5b: every script QA wrote is kept, but only a finding's own check is proposed.
+        self.assertTrue((kept.parent / "unused.py").exists())
+        self.assertEqual(list(self.runner.state()["active"]["exploratory"][0]["proposed_checks"]), ["G_EMOJI"])
         # Proposed, never applied: the contract and its amendments are unchanged.
         state = self.runner.state()
         self.assertEqual(state.get("amendments", []), [])
@@ -292,24 +295,142 @@ class SessionTests(Base):
         with self.runner.lock():
             self.assertEqual(self.runner.review_candidate(data, external_attested=True)["outcome"], "accepted")
 
-    def test_a_report_without_repro_steps_or_an_account_of_every_probe_is_refused(self):
+    def sessions(self):
+        attempt = self.runner.state()["active"]
+        return sorted((self.runner.attempt_dir(attempt) / "exploratory").iterdir(), key=lambda path: path.stat().st_mtime)
+
+    def test_a_report_that_cannot_be_read_ends_the_session_and_keeps_its_files(self):
+        # P3-T5b, Change 4: the report is copied before anything is validated (finding 68).
         self.approve()
         self.submit()
         partial = probes()
         partial.pop("two-tabs")
-        cases = {"repro": spec([finding(repro="")]),
+        cases = {"not valid JSON": spec(raw_json='{"summary": "Found three bugs", "findings": [{'),
                  "two-tabs": spec(probes=partial),
-                 "category": spec([finding(category="ux")]),
-                 "G_MISSING": spec([finding(proposed_check="G_MISSING")]),
                  "exploratory.md": spec(markdown=""),
                  "UTF-8": spec(bad_bytes=True)}
         for words, data in cases.items():
             with self.subTest(words):
                 self.stand_in(data)
-                with self.assertRaisesRegex(BuilderError, words):
+                with self.assertRaisesRegex(BuilderError, words) as raised:
                     self.explore()
+                kept = self.sessions()[-1]
+                self.assertIn(f"kept in {kept.relative_to(self.root)}", str(raised.exception))
+                self.assertTrue((kept / "exploratory.json").is_file())
+                self.assertTrue((kept / "exploratory.md").is_file())
                 self.assertEqual(self.backlog(), [])
                 self.assertNotIn("exploratory", self.runner.state()["active"])
+        self.assertIn('"Found three bugs"', (self.sessions()[0] / "exploratory.json").read_text())
+
+    def test_repro_steps_may_be_a_list(self):
+        # P3-T5b, Change 1: the brief asked for "the numbered steps", which reads as a list.
+        self.approve()
+        self.submit()
+        bin_dir = self.stand_in(spec([finding(repro=["Open the app.", "Type the family emoji.", "Press Enter."])]))
+        result = self.explore()
+        [item] = self.backlog()
+        self.assertEqual(item["repro"], "1. Open the app.\n2. Type the family emoji.\n3. Press Enter.")
+        self.assertEqual((item["status"], result["malformed"]), ("noted", []))
+        self.assertIn("a list with one step per item", (bin_dir / "brief.md").read_text())
+
+    def test_one_bad_finding_never_discards_the_others(self):
+        # P3-T5b, Change 3: at P3-G one empty repro lost every finding QA made (finding 68).
+        self.approve()
+        attempt = self.submit()
+        script = "import sys\nsys.exit(0)\n"
+        self.stand_in(spec([finding(),
+                            finding(repro="", path="Rename field"),
+                            finding(category="ux", probe="two-tabs", path="List rename"),
+                            finding(repro=[]),
+                            finding(proposed_check="G_MISSING", path="Delete list")],
+                           proposed={"G_UNUSED.py": script}))
+        result = self.explore()
+        items = self.backlog()
+        self.assertEqual(len(items), 5)
+        self.assertEqual((items[0]["severity"], items[0]["status"], items[0]["path"]),
+                         ("advisory", "noted", "Add todo form"))
+        reasons = ("finding 2 repro must be non-empty text", "finding 3 category must be one of",
+                   "finding 4 repro must be", "proposes G_MISSING")
+        for item, reason in zip(items[1:], reasons):
+            with self.subTest(reason):
+                # A malformed finding still reaches the owner: it waits as a blocker does (P2-T7).
+                self.assertEqual((item["severity"], item["status"]), ("blocking", "awaiting_decision"))
+                self.assertIn(reason, item["evidence"])
+                self.assertIn("As QA wrote it", item["evidence"])
+                self.assertIn(item["category"], review_gate.CATEGORIES)
+        self.assertIn('"path": "Rename field"', items[1]["evidence"])
+        self.assertEqual(items[1]["path"], "Rename field")
+        self.assertEqual(items[2]["probe"], "two-tabs")
+        self.assertEqual(result["awaiting_decision"], [item["id"] for item in items[1:]])
+        self.assertEqual([entry["finding"] for entry in result["malformed"]], [item["id"] for item in items[1:]])
+        self.assertEqual(result["proposed_checks"], [])  # a malformed finding proposes nothing
+        [session] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual(session["malformed"], result["malformed"])
+        warnings = self.runner.state()["active"]["warnings"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("4 findings could not be read", warnings[0])
+        # Every file QA wrote is kept beside the attempt, the unused proposal too.
+        kept = self.sessions()[-1]
+        self.assertEqual(json.loads((kept / "exploratory.json").read_text())["findings"][1]["repro"], "")
+        self.assertTrue((kept / "proposed-checks" / "G_UNUSED.py").is_file())
+        # The candidate's review still runs, and the owner decides each one.
+        self.review()
+        self.assertEqual(self.runner.status()["awaiting_decision"], [item["id"] for item in items[1:]])
+        self.assertEqual(attempt["job"], "J")
+        self.decide(items[1]["id"], accept=True, reason="Read it in the kept report: a cosmetic rename quirk")
+        self.assertEqual(self.runner.status()["awaiting_decision"], [item["id"] for item in items[2:]])
+
+    def test_a_used_script_is_kept_however_many_others_qa_wrote(self):
+        # Review round 1 on PR #70: a script a finding proposes must never be lost.
+        self.approve()
+        self.submit()
+        scratch = {f"A_scratch{n:02}.py": "pass\n" for n in range(60)}
+        scratch.update({f"note{n:02}.txt": "x" for n in range(60)})
+        self.stand_in(spec([finding(severity="blocking", proposed_check="Z_REAL")],
+                           proposed={**scratch, "Z_REAL.py": "import sys\nsys.exit(0)\n"}))
+        result = self.explore()
+        [proposal] = result["proposed_checks"]
+        self.assertEqual((self.root / proposal["script"]).read_text(), "import sys\nsys.exit(0)\n")
+        kept = self.sessions()[-1] / "proposed-checks"
+        self.assertLessEqual(len([path for path in kept.iterdir() if path.name.startswith("A_")]),
+                             exploratory.FINDING_LIMIT)
+        self.assertFalse(list(kept.glob("*.txt")))
+
+    def test_a_finding_that_is_not_an_object_keeps_what_qa_wrote(self):
+        # Review round 1 on PR #70: the owner sees QA's raw text, not null.
+        self.approve()
+        self.submit()
+        self.stand_in(spec([finding(), "Login crashes when the emoji is typed"]))
+        self.explore()
+        item = self.backlog()[1]
+        self.assertIn("finding 2 must be an object", item["evidence"])
+        self.assertIn('As QA wrote it: "Login crashes when the emoji is typed"', item["evidence"])
+        self.assertEqual(item["status"], "awaiting_decision")
+
+    def test_kept_files_are_regular_files_within_their_limits(self):
+        self.approve()
+        self.submit()
+        script = r'''
+import json, os, sys
+from pathlib import Path
+prompt = sys.stdin.read()
+if Path('report').is_dir():
+    data = {"summary": "s", "probes": dict.fromkeys(%r, "Tried it."), "findings": []}
+    Path('report/exploratory.json').write_text(json.dumps(data))
+    Path('report/exploratory.md').write_text("# Report\n")
+    Path('report/proposed-checks').mkdir()
+    Path('report/proposed-checks/BIG.py').write_text("x" * (%d + 1))
+    os.symlink('/etc/hosts', 'report/proposed-checks/LINK.py')
+    print(json.dumps({'type': 'result', 'result': 'Explored.'}))
+''' % (exploratory.PROBES, exploratory.SCRIPT_LIMIT)
+        self.stand_in(spec(), script=script)
+        with self.assertRaisesRegex(BuilderError, "Linked") as raised:
+            self.explore()
+        kept = self.sessions()[-1]
+        self.assertIn("kept in", str(raised.exception))
+        self.assertTrue((kept / "exploratory.json").is_file())
+        self.assertFalse((kept / "proposed-checks" / "BIG.py").exists())
+        self.assertFalse((kept / "proposed-checks" / "LINK.py").exists())
 
     def test_the_session_is_refused_outside_its_scope(self):
         self.stand_in(spec())
@@ -363,7 +484,9 @@ class RunTests(Base):
                 self.assertNotIn("exploratory", attempt)
 
     def test_a_failed_session_is_a_warning_and_the_review_goes_on(self):
-        for name, data in (("no repro", spec([finding(repro="")])), ("not UTF-8", spec(bad_bytes=True))):
+        partial = probes()
+        partial.pop("two-tabs")
+        for name, data in (("no account of two-tabs", spec(probes=partial)), ("not UTF-8", spec(bad_bytes=True))):
             with self.subTest(name):
                 self.setUp()
                 bin_dir = self.stand_in(data)
@@ -375,6 +498,16 @@ class RunTests(Base):
                 self.assertEqual(attempt["outcome"], "accepted")
                 self.assertTrue(any("exploratory session" in warning for warning in attempt["warnings"]))
                 self.assertEqual(self.backlog(), [])
+
+    def test_a_malformed_finding_holds_the_run_for_the_owner(self):
+        # P3-T5b: a finding QA wrote badly can't skip the owner by being malformed.
+        self.stand_in(spec([finding(repro="")]))
+        self.approve()
+        result = self.runner.run(Selection(worker="claude-code", settings={}), trust_host=True, reserve=0,
+                                 explore=True)
+        [item] = self.backlog()
+        self.assertEqual((result["status"], result["awaiting_decision"]), ("awaiting_decision", [item["id"]]))
+        self.assertIn("repro must be non-empty text", item["evidence"])
 
     def test_a_security_finding_holds_the_run_for_the_owner(self):
         self.stand_in(spec([finding(category="security")]))
