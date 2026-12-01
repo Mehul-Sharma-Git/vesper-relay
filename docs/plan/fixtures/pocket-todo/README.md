@@ -37,6 +37,10 @@ The real artifacts from the 9 Nov 2026 test run.
 - `p2g-accepted-findings.json`: the 169 findings the owner accepted as risks in the four P2-G
   Pocket Todo runs (20 Nov runs 1 and 3, 21 Nov runs C and R1), exported from their backlogs
   for P3-T3b, which decided each one in `findings-triage.md` (check or risk) and folded the checks into the gates.
+- `handoffs/`: the final messages of two launched Claude Code workers from the P3-G rerun
+  (run G2): `j-api-grouped-claims.md` (claims grouped under a heading with the label on its own
+  line; 5 of its 16 reached `review.json` as a bare label, finding 67) and `j-ui-inline-claims.md`
+  (each label inside its line; all 8 arrived whole). P3-T1c's tests use them.
 - `reviewer-replies/`: raw Claude reviewer outputs (`--output-format json`) whose
   `result` has a sentence before a fenced JSON block, which the current parser rejects;
   `approved-report.json` is the unwrapped verdict that was accepted.
