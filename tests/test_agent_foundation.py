@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 from builder.brains import Selection
 from builder.planning import review_plan
-from builder.providers import CLAIMS_LIMIT, REASONING_FIELDS, handoff_claims, worker_prompt
+from builder.providers import (CLAIM_LABEL, CLAIM_LENGTH, CLAIMS_LIMIT, REASONING_FIELDS, handoff_claims,
+                               labelled_claims, worker_prompt)
 from builder.review_gate import prompt as review_prompt
 from builder.team import PROFILES, SHARED_SKILLS, catalog, freeze_team, profile, render
 import test_planning
@@ -49,6 +50,8 @@ if not Path('review.json').is_file():
     (HERE / 'brief.md').write_text(prompt)
     Path('server.py').write_text('VERSION_CHECK = True\\n')
     said = 'Restored the check.' if (HERE / 'no-claims').exists() else %r
+    if (HERE / 'said.md').exists():
+        said = (HERE / 'said.md').read_text()
     if (HERE / 'note').exists():
         said = %r + '\\n## Summary\\n' + said
     print(json.dumps({'type': 'result', 'result': said}))
@@ -62,6 +65,22 @@ report.update(verdict='approve', summary='Checked.', findings=[],
                                                           'maintainability', 'security')})
 print(json.dumps({'type': 'result', 'result': json.dumps(report)}))
 """ % (SUMMARY, NOTE)
+
+
+# The two real final messages from the P3-G rerun (appendix B, finding 67): J_API grouped claims
+# under a bold heading with the label alone on its own line; J_UI put each label inside its line.
+HANDOFFS = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo" / "handoffs"
+BARE = {"[verified]", "[inferred]", "[assumed]"}
+# A grouped claim, as J_API wrote it, after a lone label with nothing above it to attach to.
+GROUPED = """[verified]
+**What I saw**
+- **Browser safety:**
+  - A Host of `evil.example` returns 403.
+  - No CORS header is sent.
+  [verified]
+"""
+GROUPED_CLAIM = ("- **Browser safety:** - A Host of `evil.example` returns 403. - No CORS header is sent. "
+                 "[verified]")
 
 
 def names_no_note(test, text):
@@ -99,6 +118,59 @@ class HandoffClaimsTests(unittest.TestCase):
                 self.assertEqual(handoff_claims(text), ["Done [verified: ran tests]."])
         stray = "Assumptions: the gate covers it [verified: read checks/a.py]\n  - and more [assumed]\n"
         self.assertEqual(handoff_claims(stray), [])  # an unfinished note runs to the end: nothing leaks
+
+    def test_grouped_claims_reach_the_reviewer_whole(self):
+        # P3-T1c, finding 67: J_API's real hand-off sent 5 of its 16 claims as a bare label.
+        claims, left_out = labelled_claims((HANDOFFS / "j-api-grouped-claims.md").read_text())
+        self.assertEqual(len(claims), 16)
+        self.assertEqual(left_out, 0)
+        self.assertFalse([claim for claim in claims if claim.strip() in BARE])
+        safety = [claim for claim in claims if "Browser safety" in claim]
+        self.assertEqual(len(safety), 1)
+        self.assertIn("return 403", safety[0])
+        self.assertTrue(safety[0].endswith("[verified]"))
+        self.assertTrue(all(len(claim) <= CLAIM_LENGTH for claim in claims))
+        inbox = next(claim for claim in claims if "Inbox and lists" in claim)
+        self.assertIn("Deleting Inbox returns 400", inbox)
+        self.assertNotIn("READY", inbox)  # the labelled claim above the group is not pulled in
+
+    def test_inline_labels_give_the_same_claims_as_before(self):
+        # P3-T1c Acceptance: J_UI's real hand-off, each label inside its line, is unchanged.
+        text = (HANDOFFS / "j-ui-inline-claims.md").read_text()
+        before = [line.strip()[:CLAIM_LENGTH] for line in text.splitlines() if CLAIM_LABEL.search(line)]
+        self.assertEqual(len(before), 8)
+        self.assertEqual(handoff_claims(text), before)
+
+    def test_a_lone_label_with_nothing_above_it_is_left_out(self):
+        self.assertEqual(labelled_claims(GROUPED), ([GROUPED_CLAIM], 1))
+        self.assertEqual(labelled_claims("Done.\n[verified]\n"), ([], 1))  # a paragraph is not a list item
+        self.assertEqual(labelled_claims("- Ran it [verified]\n[verified]\n"), (["- Ran it [verified]"], 1))
+        nested = "- **Todos:**\n  - Add works.\n- [assumed]\n"
+        self.assertEqual(handoff_claims(nested), ["- **Todos:** - Add works. - [assumed]"])
+
+    def test_a_lone_label_never_pulls_in_a_note(self):
+        # Do not: no line of a note-shaped section reaches the claims (00-context, "One AI is enough").
+        text = NOTE + "\n[verified]\n"
+        self.assertEqual(labelled_claims(text), ([], 1))
+        bulleted = "- Options considered: a lock or a column\n- How I'd know I'm wrong: an old write lands\n\n  [verified]\n"
+        self.assertEqual(handoff_claims(bulleted), [])
+        heading = "- Stale writes are refused\n## Summary\n[verified]\n"
+        self.assertEqual(labelled_claims(heading), ([], 1))  # a heading ends the group
+
+    def test_a_joined_claim_is_cut_to_the_claim_length(self):
+        text = "- **Big:**\n" + "".join(f"  - item {n} {'x' * 60}\n" for n in range(20)) + "  [verified]\n"
+        (claim,) = handoff_claims(text)
+        self.assertEqual(len(claim), CLAIM_LENGTH)
+        self.assertTrue(claim.startswith("- **Big:** - item 0"))
+
+    def test_the_brief_asks_for_one_claim_per_bullet(self):
+        contract = {"title": "T", "delivery": "patch", "checks": [], "jobs": [],
+                    "requirements": [{"id": "R", "description": "d", "checks": ["G"]}]}
+        job = {"id": "J", "role": "backend", "goal": "Fix", "paths": ["a.py"], "checks": ["G"]}
+        with mock.patch("builder.providers.reviewed_text", return_value=""):
+            brief = worker_prompt(contract, job, None, {}, None)
+        self.assertIn("one claim per bullet", brief)
+        self.assertIn("on the same line", brief)
 
     def test_a_claude_code_log_with_stderr_lines_still_yields_the_claims(self):
         # The worker log holds stderr too (builder/process.py); review blocker on PR #56.
@@ -227,6 +299,20 @@ class HandoffRunTests(unittest.TestCase):
             seen = (bin_dir / name).read_text()
             self.assertNotIn("blocks the second device", seen)
             self.assertNotIn("the gate fails on the seed", seen)
+
+    def test_grouped_claims_reach_review_json_whole(self):
+        # P3-T1c Acceptance: a launched stand-in worker's grouped claims reach review.json whole;
+        # its lone label with nothing above it is left out with a warning.
+        bin_dir = self.stand_in()
+        (bin_dir / "said.md").write_text(GROUPED)
+        self.approve_full()
+        self.assertEqual(self.run_once()["status"], "complete")
+        attempt = self.runner.state()["attempts"][-1]
+        self.assertEqual(attempt["outcome"], "accepted")
+        self.assertEqual(json.loads((bin_dir / "review.json").read_text())["claims"], [GROUPED_CLAIM])
+        self.assertEqual(len(attempt["warnings"]), 1)
+        self.assertIn("1 label", attempt["warnings"][0])
+        self.assertIn("left out", attempt["warnings"][0])
 
     def test_a_hand_off_without_labelled_claims_warns_at_full_depth(self):
         bin_dir = self.stand_in(claims=False)
