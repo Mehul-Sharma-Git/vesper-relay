@@ -176,13 +176,13 @@ def unreadable(item, number, reason):
     """What the owner sees for a finding that failed its checks (P3-T5b): a blocker, so it waits for
     the owner under P2-T7's rule, with the reason and QA's raw JSON as evidence. It proposes nothing."""
     from .review_gate import CATEGORIES
+    raw = json.dumps(item, ensure_ascii=False)  # what QA wrote, whatever its shape (review of PR #70)
     item = item if isinstance(item, dict) else {}
 
     def said(name, limit):
         value = item.get(name)
         return value.strip()[:limit] if isinstance(value, str) and value.strip() else None
 
-    raw = json.dumps(item or None, ensure_ascii=False)
     return {"severity": "blocking",
             "category": item.get("category") if item.get("category") in CATEGORIES else "other",
             "probe": item.get("probe") if item.get("probe") in (*PROBES, "other") else "other",
@@ -249,9 +249,10 @@ def keep_report(source, folder):
             kept.append(name)
     proposed = source / PROPOSED
     if proposed.is_dir() and not proposed.is_symlink():
-        for path in sorted(proposed.iterdir())[:FINDING_LIMIT]:
-            if path.suffix == ".py" and CHECK_ID.fullmatch(path.stem) and regular(path, SCRIPT_LIMIT):
-                kept.append(f"{PROPOSED}/{path.name}")
+        scripts = [path for path in sorted(proposed.iterdir())
+                   if path.suffix == ".py" and CHECK_ID.fullmatch(path.stem) and regular(path, SCRIPT_LIMIT)]
+        # At most one script per finding QA may report; explore() also keeps every script a finding uses.
+        kept += [f"{PROPOSED}/{path.name}" for path in scripts[:FINDING_LIMIT]]
     for name in kept:
         (folder / name).parent.mkdir(exist_ok=True)
         copy_file(source / name, folder / name)
@@ -292,7 +293,7 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None):
     from .brains import launch, tools
     from .decisions import record_exploratory
     from .qa import boundary
-    from .runner import copy_tree, read_tail, stamp
+    from .runner import copy_file, copy_tree, read_tail, stamp
     from .sandbox import Sandbox
     from .team import profile, render
     require(type(timeout) is int and 1 <= timeout <= 1800, "--timeout must be 1 to 1800 seconds")
@@ -329,6 +330,10 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None):
         except BuilderError as exc:
             raise BuilderError(f"{exc}{where}") from exc
         kept = {check: folder / PROPOSED / f"{check}.py" for check in scripts}
+        for check, path in kept.items():  # a script a finding proposes is never lost (review of PR #70)
+            if not path.is_file():
+                path.parent.mkdir(exist_ok=True)
+                copy_file(scripts[check], path)
     # The session worked on a copy: the tested candidate and its baseline must be as they were.
     runner.reviewed_candidate(state, attempt)
     require(fingerprint(inventory(candidate)) == attempt["review"]["candidate_digest"],

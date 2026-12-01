@@ -380,6 +380,33 @@ class SessionTests(Base):
         self.decide(items[1]["id"], accept=True, reason="Read it in the kept report: a cosmetic rename quirk")
         self.assertEqual(self.runner.status()["awaiting_decision"], [item["id"] for item in items[2:]])
 
+    def test_a_used_script_is_kept_however_many_others_qa_wrote(self):
+        # Review round 1 on PR #70: a script a finding proposes must never be lost.
+        self.approve()
+        self.submit()
+        scratch = {f"A_scratch{n:02}.py": "pass\n" for n in range(60)}
+        scratch.update({f"note{n:02}.txt": "x" for n in range(60)})
+        self.stand_in(spec([finding(severity="blocking", proposed_check="Z_REAL")],
+                           proposed={**scratch, "Z_REAL.py": "import sys\nsys.exit(0)\n"}))
+        result = self.explore()
+        [proposal] = result["proposed_checks"]
+        self.assertEqual((self.root / proposal["script"]).read_text(), "import sys\nsys.exit(0)\n")
+        kept = self.sessions()[-1] / "proposed-checks"
+        self.assertLessEqual(len([path for path in kept.iterdir() if path.name.startswith("A_")]),
+                             exploratory.FINDING_LIMIT)
+        self.assertFalse(list(kept.glob("*.txt")))
+
+    def test_a_finding_that_is_not_an_object_keeps_what_qa_wrote(self):
+        # Review round 1 on PR #70: the owner sees QA's raw text, not null.
+        self.approve()
+        self.submit()
+        self.stand_in(spec([finding(), "Login crashes when the emoji is typed"]))
+        self.explore()
+        item = self.backlog()[1]
+        self.assertIn("finding 2 must be an object", item["evidence"])
+        self.assertIn('As QA wrote it: "Login crashes when the emoji is typed"', item["evidence"])
+        self.assertEqual(item["status"], "awaiting_decision")
+
     def test_kept_files_are_regular_files_within_their_limits(self):
         self.approve()
         self.submit()
