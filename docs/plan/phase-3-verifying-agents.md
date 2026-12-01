@@ -19,6 +19,14 @@ safeguard refused the note request (appendix B, finding 65), and P3-T1b replaced
 After P3-T1b, the rerun measures the third criterion only, on the same plan and stand-in
 gates as the 23 Nov run G, and runs J_UI with `--explore` (finding 64).
 
+**P3-G second rerun (1 Dec 2026):** the rerun on run G2 (appendix B, "Gate P3-G —
+2026-11-23 19:18") had no safeguard refusal anywhere, but 5 of J_API's 16 labelled claims
+reached `review.json` as a bare label (finding 67), and both live exploratory reports were
+rejected over one field and lost (finding 68). After P3-T1c and P3-T5b, rerun criterion 3
+on a fresh run set up as G2 was (the fixture plan, run G's stand-in gates and managed
+intake) with `run --explore`. Each claim in `review.json` must carry its text, and J_UI's
+exploratory session must record its findings in the backlog.
+
 ---
 
 ## P3-T1 — Shared agent foundation
@@ -230,3 +238,71 @@ gates as the 23 Nov run G, and runs J_UI with `--explore` (finding 64).
   `reasoning_note` loads. Live: one launched Claude Code worker on the Pocket Todo J_API
   brief, in the Docker sandbox, completes without a safeguard refusal. If it is refused,
   stop and report to the owner; do not reword to get past the filter.
+
+## P3-T1c — Grouped hand-off claims reach the reviewer whole
+
+- **Why:** at the P3-G rerun the J_API worker grouped claims the way people write a report:
+  a bold heading, nested bullets, then the label alone on its own line. `handoff_claims`
+  keeps each line that carries a label, so 5 of its 16 claims, including its Browser
+  safety claims, reached the reviewer as a bare `[verified]` (appendix B, finding 67).
+  J_UI put each label inside its line, and all its claims arrived whole.
+- **Read first:** `builder/providers.py` (`CLAIM_LABEL`, `CLAIMS_LIMIT`, `CLAIM_LENGTH`,
+  `note_spans`, `handoff_claims`, `HANDOFF_PROMPT`), `builder/runner.py`
+  (where `claims` enters `review.json`, and the no-claims warning),
+  `builder/review_gate.py` (`prompt`), `team/skills/critical-thinking/SKILL.md`,
+  `tests/test_agent_foundation.py`, `docs/plan/fixtures/pocket-todo/handoffs/` (the two
+  real final messages from the rerun), appendix B finding 67 and "Gate P3-G — 2026-11-23
+  19:18".
+- **Change:**
+  1. A claim is the label with the text it labels. A label on a line with other text keeps
+     that line, as now. A label alone on its line (only a bullet marker, spaces or
+     punctuation around it) labels the list item directly above it, with every line nested
+     under that item, joined into one claim.
+  2. `claims` never holds a bare label. A label with nothing above it to attach to is left
+     out, and the attempt gets a warning that names how many were left out.
+  3. The brief's hand-off line (`HANDOFF_PROMPT`) also asks for one claim per bullet with its label on the
+     same line. The parser still handles the grouped form, because workers will not always
+     follow it.
+  4. `CLAIM_LENGTH` and `CLAIMS_LIMIT` still apply, to the joined claim.
+- **Do not:** let any line of a note-shaped section reach `claims` (keep the `note_spans`
+  exclusion); send unlabelled text that is not part of a labelled group; reject an attempt
+  over its claims' form; raise `CLAIM_LENGTH` or `CLAIMS_LIMIT`.
+- **Acceptance:** `handoffs/j-api-grouped-claims.md` gives 16 claims, none a bare label,
+  and the Browser safety claim includes "return 403"; `handoffs/j-ui-inline-claims.md`
+  gives the same 8 claims as before this task; a note-shaped section stays out; a label
+  alone at the top of a message is left out with a warning; a launched stand-in worker's
+  grouped claims reach `review.json` whole. The live check is the P3-G rerun.
+
+## P3-T5b — Exploratory report survives a bad field; nothing found is lost
+
+- **Why:** at the P3-G rerun the first live exploratory sessions (J_UI, Playwright in the
+  Docker sandbox) found real bugs both times, and both reports were rejected: "finding 1
+  repro must be non-empty text". The brief asks for `"repro"` as "the numbered steps",
+  which reads as a list, while the validator takes only a string. One bad field discarded
+  the whole report, and the report and proposed checks lived in a throwaway folder, so no
+  finding reached the backlog and J_UI was accepted with two of the bugs QA had found
+  (appendix B, finding 68).
+- **Read first:** `builder/exploratory.py` (`TASK`, `REQUIRED`, `text`, `validate`,
+  `read_report`, `explore`), `builder/decisions.py` (`record_exploratory`,
+  `exploratory_waiting`), `builder/runner.py` (`explore_candidate` and its warning),
+  `tests/test_exploratory.py`, P3-T5 above, appendix B findings 64 and 68.
+- **Change:**
+  1. `repro` takes either one string or a list of non-empty strings, the steps in order.
+     A list is stored as numbered text. The brief says both forms are accepted.
+  2. The session copies `report/` (both report files and `proposed-checks/`) into
+     `.builder/attempts/<attempt>/exploratory/<session>/` before it validates anything,
+     so a report is never lost.
+  3. One bad finding never discards the others. Every valid finding is recorded as now.
+     A finding that fails validation is still recorded, with the reason and its raw JSON
+     as evidence, and waits for the owner as a blocker does, so QA's finding can't skip
+     the owner by being malformed.
+  4. A report that can't be read at all (no `exploratory.md`, JSON that does not parse, a
+     probe left unaccounted for) still ends the session with a warning, and the warning
+     names the folder where the files were kept.
+- **Do not:** let a QA finding skip P2-T7's owner rule; add a proposed check without
+  `add-check`; let the session change the tested candidate or its digest binding; drop
+  the rule that every probe is accounted for.
+- **Acceptance:** stand-in tests: `repro` as a list is recorded as numbered text; a report
+  with one malformed finding records the valid ones, keeps the malformed one waiting for
+  the owner with its reason, and keeps the files; invalid JSON ends the session and keeps
+  the files; the existing P3-T5 tests pass. The live check is the P3-G rerun.
