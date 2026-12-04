@@ -392,11 +392,15 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      the adapter reports. Claude Code's `modelUsage` can list several models for one call
      (a helper model beside the main one): the call's model is the key with the most
      weighted tokens, and the whole call counts at that model's rate. Rates are kept per
-     account and model. A model with fewer than `CONFIDENT` (5) samples of its own is
-     uncalibrated: the guard projects it at the highest rate seen for any model of that
-     account, and notes that marked readings around its runs will calibrate it (owner,
-     5 Dec 2026: every calibration sample so far is Sonnet, and Opus uses quota faster, so
-     the account's rate would under-estimate an Opus job).
+     account and model. Before a call, the model projected is the one its brain names; a
+     brain that names none is projected under the `None` key, which also holds every call
+     logged without a model (all calls before this task), as today. A model with fewer
+     than `CONFIDENT` (5) samples of its own is uncalibrated, in every projection (the plan
+     sheet's band, `usage check`'s band and the guard): its band uses the rates of all the
+     account's samples, of any model, and the guard projects it at their maximum, with a
+     note that marked readings around its runs will calibrate it (owner, 5 Dec 2026: every
+     sample so far is Sonnet, and Opus uses quota faster, so the Sonnet rate alone would
+     under-estimate an Opus job).
   3. **Typical-bad for the guard.** `limit_check` sizes each call at the 80th percentile of
      its kind's logged calls and uses the 80th percentile of the calibrated rates. The 80th
      percentile is `statistics.quantiles(values, n=10, method="inclusive")[7]` (linear
@@ -414,8 +418,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Acceptance:** tests with synthetic ledgers: a call that is mostly cache reads weighs
   less than one of fresh output with the same total; a Claude call with no brain model is
   logged with the reported model and calibrates that model's rate; a model with 4 samples
-  of its own is projected at the account's highest rate across models, with the note; a
-  call whose `modelUsage` lists two models is logged with the one holding more weighted
+  of its own gets a band from all the account's samples and is projected by the guard at
+  their maximum, with the note; a call whose `modelUsage` lists two models is logged with the one holding more weighted
   tokens; with
   5 or more samples the guard uses that 80th percentile (a test checks its exact value on 5
   and on 8 samples), with 4 the maximum; a job's second attempt is checked and can pause
@@ -427,71 +431,96 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   and a 25 % reserve: neither job pauses, and each projected attempt is below 15 session
   points.
 
+
 ## P4-T12 — Top model by default; a cheaper model only where measured
 
 - **Owner decisions (5 Dec 2026):** quality first. Every role runs on the top model of its
   brain's AI by default (for the owner: Opus 5.5); quota is recoverable, because a run
-  pauses for limits and resumes after the reset (P2-T4, P4-T0). A role or task kind moves to
-  a cheaper model only after an evaluation on the fixtures shows no loss, and the owner
+  pauses for limits and resumes after the reset (P2-T4, P4-T0). A task kind moves to a
+  cheaper model only after an evaluation on the fixtures shows no loss, and the owner
   confirms that clearance. An attempt on a cheaper model that is sent back retries on the
   top model. This replaces "top model only for judgement roles" in `00-context.md`.
 - **Why:** at P3-G every worker and reviewer ran Sonnet 5.5, because the owner's brains name
-  no model, and nothing records which model ran (`model: None` in the usage ledger). The
-  owner wants the top model wherever the model affects the result, and a cheaper one only
-  where it is known not to. "Known" has to be measured: guessing difficulty from the plan
-  failed at G4, where the security-heavy J_API passed first time and J_UI needed a second
-  attempt. Reviewers made 12 of G4's 17 calls, so a clearance there saves the most and also
-  risks the most.
+  no model and the CLI's own default ran; nothing recorded which model ran (`model: None`
+  in the usage ledger). The owner wants the top model wherever the model affects the
+  result, and a cheaper one only where it is known not to. "Known" has to be measured:
+  guessing difficulty from the plan failed at G4, where the security-heavy J_API passed
+  first time and J_UI needed a second attempt. Reviewers made 12 of G4's 17 calls, so a
+  clearance there saves the most and also risks the most.
 - **Read first:** `builder/brains/__init__.py` (`resolve`, `Brain`, `worker`, `reviewer`),
-  `builder/brains/claude_code.py` and `builder/brains/codex.py` (model selection),
+  `builder/brains/base.py` (`Capabilities`), `builder/brains/claude_code.py`,
+  `builder/brains/codex.py` and `builder/brains/gemini_cli.py` (model selection),
   `builder/runner.py` (the attempt loop, retries, `reviewer_for`), `builder/review_gate.py`
-  (`LENSES`), `builder/usage.py` (`estimate` with P4-T0's per-model rates),
-  `builder/approvals.py` and `builder/sheets.py` (human-only confirmation, P2-T2),
+  (`LENSES`), `builder/usage.py` (`estimate`, `limit_check` with P4-T0's per-model rates),
+  `builder/approvals.py` and `builder/sheets.py` (human-only confirmation and sheets, P2-T2),
   `builder/wizard.py` (`setup`), `builder/doctor.py`, `examples/specialist_evals/`
-  (matched trials with a blind grader), `docs/USAGE.md`
-  ("Choose brains"), P4-T0 above, P5-T4 (the full evaluation bench, later).
+  (matched trials with a blind grader), `docs/USAGE.md` ("Choose brains"), P2-T2, P4-T0
+  above, P5-T4 (the full evaluation bench, later).
 - **Change:**
-  1. **Task kinds.** A model choice applies to a task kind: a worker role (`backend`,
-     `frontend`, `designer`, `qa`, ...), a review lens (`review:correctness`,
-     `review:security`, `review:performance`, `review:readability`), the plan critique
-     (`critic`) or an exploratory session (`explore`), optionally limited to `skip` depth.
-  2. **Evaluation.** `vesper eval-model --kind KIND --brain CHEAP --against TOP` runs matched
-     trials of that kind on the Pocket Todo fixture with both brains, in the sandbox: a worker
-     kind builds its job from the fixture plan against the real gates; a review kind reviews
-     fixture candidates with known defects (`solution/` and the broken variants); `critic`
-     critiques the fixture plan. It records, for each brain: gates passed, attempts needed,
-     known defects found, and blockers raised. It also records tokens and plan usage. The
-     report says "no loss" only when the cheaper brain matches the top brain on every
-     measure except usage; otherwise it lists each loss. It is kept under the state dir with
-     its digest.
-  3. **Clearance (human-only).** `vesper clear-model --kind KIND --brain CHEAP --report
-     REPORT` records a clearance only from a "no loss" report, after the owner confirms it
-     on a plain-language sheet (P2-T2). The clearance is bound to the kind and to the
-     adapter and model of both brains; changing either model voids it. `vesper config show`
+  1. **The default is the top model.** Each adapter that accepts a model declares its
+     `top_model` (the vendor's name lives in the adapter, never in the core). A brain that
+     names no `model` runs its adapter's `top_model`, and the call records it. `vesper
+     setup` shows the top model as each brain's default; `vesper doctor`'s dry call checks
+     that the CLI accepts it and says which model each brain will run.
+  2. **"Top" and "cheaper" are config, not ranking.** A kind's top brain is the brain its
+     role maps to under `[roles]` (`reviewer` for the review lenses and the critique, `qa`
+     for exploratory sessions), exactly as today; Vesper never ranks models by name. A
+     cheaper brain is named per task kind in a new `[cheaper]` table, for example
+     `"review:readability" = "fast"`. Kinds: a worker role (`backend`, `frontend`,
+     `designer`, `qa`, ...), a review lens (`review:correctness`, `review:security`,
+     `review:performance`, `review:readability`), `critic` (the plan critique) and
+     `explore`. Existing `[roles]` mappings, including a role mapped to a `fast` brain,
+     keep their meaning.
+  3. **Evaluation.** `vesper eval-model --kind KIND [--trials N]` runs N matched trials
+     (default and minimum 3) of that kind with the kind's top brain and its `[cheaper]`
+     brain, in the sandbox, on the Pocket Todo fixture: a worker kind builds its job from
+     the fixture plan against the real gates; a review kind reviews fixture candidates with
+     known defects (`solution/` and the broken variants); `critic` critiques the fixture
+     plan; `explore` explores `reference/` with a broken variant applied. Per brain it records:
+     trials whose gates passed, attempts per trial, each known defect and in how many trials
+     it was found, blockers raised, and tokens and plan usage. A **loss** is any measure on
+     which the cheaper brain is worse: fewer trials passed, more attempts in total, or a
+     known defect found in fewer trials. Doing better than the top brain is not a loss.
+     The report says "no loss" only when there is none, and otherwise lists each loss with
+     both values. It is written to the program's own records under the state dir, with its
+     digest. Each trial is checked by the reserve guard first (`limit_check`); a pause keeps
+     the finished trials, and running `eval-model` again resumes with the rest.
+  4. **Clearance (human-only).** `vesper clear-model --kind KIND --report DIGEST` takes a
+     report only from the program's own records, found by its digest, and refuses a missing
+     report, one whose content no longer matches its digest, or one with any loss. The
+     owner confirms on a plain-language sheet built only from that record (P2-T2): the
+     kind; the top and cheaper brains (adapter and model); the trials and each measure for
+     both brains; their usage; and what changed since the last clearance of this kind (new,
+     or the clearance it replaces). The clearance is bound to the kind and to the adapter
+     and model of both brains; changing either brain's model voids it. `vesper config show`
      lists the clearances.
-  4. **Routing.** A task kind runs on its cleared cheaper brain; with no clearance it runs on
-     the brain its role maps to (the top model). A cheaper brain named in config for a kind
-     with no clearance is ignored, with a note. With one brain configured, nothing changes.
-  5. **Escalation.** An attempt that ran on a cheaper brain and is sent back (a failed gate
-     or a review blocker) is retried on the top brain; the attempt records the switch. A
-     review lens on a cheaper brain that finds nothing is not escalated (no evidence of a
-     miss); the other three lenses still run.
-  6. **Estimates and records.** The plan sheet shows each job's brain and model, and its high
-     end prices a retry on the top brain (P4-T0's per-model rates). Every attempt records
-     the adapter and model that ran.
-  7. **The default lives in config.** `vesper setup` asks for each brain's model and
-     suggests the adapter's top model; `vesper doctor` warns when a brain names no model,
-     because the CLI's own default then runs (at P3-G that was Sonnet 5.5).
+  5. **Routing.** A kind runs on its `[cheaper]` brain only while a clearance matches that
+     brain and the kind's top brain; otherwise it runs on the top brain, with a note when a
+     `[cheaper]` entry is ignored. With no `[cheaper]` table, or one brain configured,
+     nothing changes.
+  6. **Escalation.** An attempt that ran on a cheaper brain and is sent back (a failed gate
+     or a review blocker) is retried on the top brain, and the attempt records the switch.
+     A review lens on a cheaper brain that finds nothing is not escalated (no evidence of a
+     miss); the other lenses still run.
+  7. **Estimates and records.** The plan sheet shows each job's brain and model, and its
+     high end prices a retry on the top brain (P4-T0's per-model rates). Every attempt
+     records the adapter and model that ran.
   8. `docs/USAGE.md` ("Choose brains") explains the default and how to evaluate and clear a
      cheaper model.
-- **Do not:** route any task kind to a cheaper model without a confirmed clearance; let the AI
-  confirm a clearance (human-only, P2-T2); hard-code a vendor's model name in the runner (a
-  model comes from the config or the adapter); weaken the gates, the reviews or the number
-  of review lenses; build P5-T4's bench here.
-- **Acceptance:** tests: with no clearance a cheaper brain named for a kind is ignored, with
-  a note; a clearance confirmed through the stand-in confirmer routes that kind to the
-  cheaper brain; a report with any loss cannot be cleared; a clearance is void after either
-  model changes; a sent-back attempt on a cheaper brain retries on the top brain and records
-  it; the plan sheet shows each job's model and prices the escalation; `doctor` warns for a
-  brain with no model; a one-brain config behaves as before. Live: one `eval-model` run on the fixture for `review:readability`
-  (Sonnet against Opus), its report kept in appendix B, whatever it shows.
+- **Do not:** route a kind to a cheaper brain without a matching confirmed clearance; let the
+  AI confirm a clearance (human-only, P2-T2); accept a report from outside the program's
+  records; put a vendor's model name in the core (adapters only); rank models by name;
+  weaken the gates, the reviews or the number of review lenses; run `eval-model` past the
+  reserve; build P5-T4's bench here.
+- **Acceptance:** tests: a brain with no model runs its adapter's `top_model` and records it;
+  with no clearance a `[cheaper]` entry is ignored, with a note; a report with any loss,
+  a report not in the records and a report altered after its digest are each refused by
+  `clear-model`; a clearance confirmed through the stand-in confirmer routes the kind to
+  the cheaper brain, and its sheet shows every field in Change 4; a clearance is void after
+  either brain's model changes; a cheaper brain that needs fewer attempts than the top brain
+  is not a loss; a sent-back attempt on a cheaper brain retries on the top brain and records
+  it; `eval-model` pauses before a trial that would cross the reserve and resumes with the
+  remaining trials; the plan sheet shows each job's model and prices the escalation; a
+  one-brain config behaves as before except that it runs the top model. Live: one
+  `eval-model` run on the fixture for `review:readability` (Sonnet against Opus, 3 trials),
+  its report kept in appendix B, whatever it shows.
