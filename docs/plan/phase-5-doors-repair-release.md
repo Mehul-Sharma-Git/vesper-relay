@@ -153,17 +153,19 @@ criteria agreed before it runs.
   1. **Task kinds:** a worker role (`backend`, `frontend`, `designer`, `qa`, ...), a review
      lens (`review:correctness`, `review:security`, `review:performance`,
      `review:readability`), `critic` (the plan critique) and `explore`.
-  2. **Known defects per kind.** Bench items declare, in `bench/<item>/defects.json`, their
-     known defects (an id, the kinds it targets, where it is, and what a finding must say to
-     count) and their clean inputs. Every kind that can be evaluated has at least one known
-     defect: the Pocket Todo CSRF hole and broken variants (correctness, security); a seeded
-     performance defect and a seeded readability defect; for `critic`, the Pocket Todo plan
-     with stand-in gates that only check the files exist and parse (copied into the bench
-     from P3-G run G, appendix B "Gate P3-G — 2026-11-23 11:17"), each stand-in gate a known
-     defect; for `explore`, the reference app with a broken variant applied; a `designer`
-     job in `landing-bakery`; a `qa` job (`draft-checks`) on `todo-app`. The clean inputs
-     are the reference app and plans with real gates. `eval-model` refuses a kind with no
-     known defect in the bench.
+  2. **What each kind is measured on.** A worker kind is measured on a bench job with real
+     gates: `backend` on `todo-app`'s J_API, `frontend` on its J_UI, `designer` on a job in
+     `landing-bakery`, `qa` on a `draft-checks` job on `todo-app`. A review lens, `critic`
+     or `explore` is measured on known defects, which bench items declare in
+     `bench/<item>/defects.json` (an id, the kinds it targets, where it is, and what a
+     finding must say to count), with their clean inputs: the Pocket Todo CSRF hole and
+     broken variants (correctness, security); a seeded performance defect and a seeded
+     readability defect; for `critic`, the Pocket Todo plan with stand-in gates that only
+     check the files exist and parse (copied into the bench from P3-G run G, appendix B
+     "Gate P3-G — 2026-11-23 11:17"), each stand-in gate a known defect; for `explore`, the
+     reference app with a broken variant applied. The clean inputs are the reference app
+     and plans with real gates. `eval-model` refuses a worker kind with no bench job, and a
+     review, `critic` or `explore` kind with no known defect in the bench.
   3. **`vesper eval-model --kind KIND [--trials N]`** runs N matched trials (default and
      minimum 3) with the kind's top brain (the brain its role maps to under `[roles]`) and
      the brain named for that kind in a `[cheaper]` config table. Trials run the brain
@@ -193,7 +195,8 @@ criteria agreed before it runs.
      lenses still run. The plan sheet prices that retry in its high end.
 - **Acceptance:** a dry-run mode with stand-in brains produces a full scorecard in CI,
   including the specialist-eval section. Model clearance: tests that `eval-model` refuses a
-  kind with no known defect; trials bypass routing and never escalate; a cheaper brain that
+  review kind (for example `review:performance`) with no known defect and a worker kind with
+  no bench job; trials bypass routing and never escalate; a cheaper brain that
   finds no defect the top brain found shows a loss, and one with more blockers on a clean
   input shows a loss; fewer attempts is not a loss; `clear-model` refuses a missing, altered
   or lossy report and its sheet shows every field in item 4; a cleared kind routes to the
