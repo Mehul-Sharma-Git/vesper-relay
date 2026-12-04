@@ -1,6 +1,7 @@
 """Render wireframes to PNG and report overflow issues."""
-from pathlib import Path
 import sys
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 src, dpr = Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 1

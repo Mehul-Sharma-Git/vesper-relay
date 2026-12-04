@@ -4,25 +4,26 @@ Each role lists its tools in ``team.PROFILES``; the core grants shell only when 
 sandbox backend (docker, podman) runs the brain, and adapters translate the granted tools
 into their own flags. Reviewers and consultants never get edit or write.
 """
-import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import ADAPTERS, Brain, Selection, arguments, command, job as brain_job, tools
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_rc1
+from test_sandbox import FakeSandbox
+
+from builder.brains import ADAPTERS, Brain, Selection, arguments, command, tools
+from builder.brains import job as brain_job
 from builder.contracts import BuilderError
 from builder.runner import Runner
 from builder.sandbox import Docker, Podman, secrets
-from builder.team import PROFILES, catalog, profile, tools as role_tools
-
-import test_rc1
-from test_sandbox import FakeSandbox
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+from builder.team import PROFILES, catalog, profile
+from builder.team import tools as role_tools
 
 WRITERS = [role for role, entry in PROFILES.items() if entry[0] == "write"]
 CONSULTANTS = [role for role, entry in PROFILES.items() if entry[0] == "consult"]
@@ -237,7 +238,7 @@ class RunnerToolTests(unittest.TestCase):
         self.assertIn("Run the gates before finishing.", prompt)
 
     def test_host_worker_is_told_to_read_the_gates_not_run_them(self):
-        project, command = self.plan()
+        _project, command = self.plan()
         self.approve(command)
         brief = Path(command("prepare")["brief"]).read_text()
         self.assertIn(".vesper-gates/", brief)
@@ -245,7 +246,7 @@ class RunnerToolTests(unittest.TestCase):
         self.assertNotIn("Run the gates before finishing.", brief)
 
     def test_prepared_attempt_on_the_host_is_not_told_about_shell(self):
-        project, command = self.plan()
+        _project, command = self.plan()
         self.approve(command)
         prepared = command("prepare")
         self.assertNotIn(SHELL_PROMPT, Path(prepared["brief"]).read_text())

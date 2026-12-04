@@ -8,9 +8,9 @@ saves the sheet in VESPER_TEST_SHEETS when that names a folder, and answers with
 VESPER_TEST_CONFIRM_ANSWER ("yes" by default; anything else refuses).
 """
 import os
-from pathlib import Path
 import sys
 import time
+from pathlib import Path
 
 action = sys.argv[1]
 sheet = sys.stdin.read()

@@ -1,11 +1,10 @@
 """P2-T6: additive checks after approval (amendments chained to the approval digest)."""
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
 import unittest
-from unittest import mock
+from pathlib import Path
 
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 import test_builder
@@ -201,7 +200,7 @@ class ReviewedRunTests(unittest.TestCase):
                                                             Base.approve, Base.submit, Base.write_report)
 
     def test_reviewer_copy_holds_the_added_check_and_its_log(self):
-        project, command = self.plan()
+        _project, command = self.plan()
         self.approve(command)
         script = self.root / "extra.py"
         script.write_text("print('EXTRA RAN')\n")

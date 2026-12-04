@@ -1,20 +1,80 @@
 name: Checks
-on: [push, pull_request]
+# One rule set for Vesper's CI and the CI of the projects it builds (P4-T10; the rules are
+# written down in team/knowledge/technical-lead/ci.md in P4-T7).
+# Pull requests run every check on Ubuntu; macOS runs only on pushes to dev and main (the
+# owner's local step-6 run covers macOS for a PR). Ignored paths are files that no test
+# and no runner code reads (README.md stays checked: tests/test_vesper.py names it).
+on:
+  push:
+    branches: [dev, main]
+    paths-ignore:
+      - START-HERE.md
+      - docs/plan/*.md
+  pull_request:
+    paths-ignore:
+      - START-HERE.md
+      - docs/plan/*.md
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  unit:
+    name: unit (py${{ matrix.python }}, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        python: ['3.11', '3.12', '3.13', '3.14']
+        shard: [0, 1, 2, 3]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -B scripts/ci_shard.py --shards 4 --index ${{ matrix.shard }}
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - run: python -B examples/replay_repo_fix.py "$RUNNER_TEMP/vesper-repo-pilot"
+  verify-macos:
+    name: verify (macos-latest)
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - run: python -B -m unittest discover -s tests -v
       - run: python -B examples/replay_repo_fix.py "$RUNNER_TEMP/vesper-repo-pilot"
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      # CI only: ruff never becomes a dependency of the runner.
+      - run: python -m pip install --disable-pip-version-check ruff==0.17.6
+      - run: ruff check --output-format=github .
   stockroom-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -22,13 +82,21 @@ jobs:
       run:
         working-directory: examples/stockroom-browser
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm ci --ignore-scripts
+      - id: playwright
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test

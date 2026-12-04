@@ -6,27 +6,33 @@ Docker and the built image are present.
 """
 import json
 import os
-from pathlib import Path
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import ADAPTERS, Brain, job as brain_job
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_rc1
+
+from builder.brains import ADAPTERS, Brain
+from builder.brains import job as brain_job
 from builder.contracts import BuilderError
 from builder.runner import Runner
-from builder.sandbox import (Docker, Job, Podman, Sandbox, agent_job, backend, check_job, command_job, image_tag,
-                             secrets)
-
-import test_rc1
-from test_rc1 import verdict
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
-
+from builder.sandbox import (
+    Docker,
+    Podman,
+    Sandbox,
+    agent_job,
+    check_job,
+    command_job,
+    image_tag,
+    secrets,
+)
 
 ID = "f" * 64  # an engine's full image ID (Docker adds "sha256:", Podman does not)
 
@@ -326,7 +332,7 @@ class FakeSandbox(Sandbox):
         argv = [str(job.work) + item[5:] if item.startswith("/work") else item for item in job.argv]
         argv[0] = sys.executable if argv[0] == "python3" else argv[0]
         with log.open("wb") as output:
-            return subprocess.run(argv, cwd=job.work, stdout=output, stderr=subprocess.STDOUT).returncode
+            return subprocess.run(argv, cwd=job.work, stdout=output, stderr=subprocess.STDOUT, check=False).returncode
 
 
 class RunnerSandboxTests(unittest.TestCase):
@@ -425,9 +431,9 @@ class SandboxSelftest(unittest.TestCase):
         path = project / "plan" / "contract.json"
         contract = json.loads(path.read_text())
         contract["checks"].append({"id": "G2", "command": [
-            "python3", "-c", "import os, pathlib, sys; sys.exit(0 if os.getuid() and 'false' in "
+            "python3", "-c", ("import os, pathlib, sys; sys.exit(0 if os.getuid() and 'false' in "
             "pathlib.Path('app.js').read_text() and not pathlib.Path(os.path.expanduser('~')).joinpath("
-            "'.ssh').exists() else 1)"]})
+            "'.ssh').exists() else 1)")]})
         contract["requirements"][0]["checks"].append("G2")
         contract["jobs"][0]["checks"].append("G2")
         path.write_text(json.dumps(contract))
@@ -459,7 +465,7 @@ class SandboxSelftest(unittest.TestCase):
 
     def test_selftest_passes(self):
         result = subprocess.run(["sh", str(ROOT / "sandbox" / "selftest.sh"), "docker"],
-                                capture_output=True, text=True, timeout=600)
+                                capture_output=True, text=True, timeout=600, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

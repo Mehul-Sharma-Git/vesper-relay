@@ -1,20 +1,20 @@
 """Toolchain support: ignored build directories and the build setup step (P1-T6)."""
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_builder
+
 from builder.contracts import BuilderError, inventory
 from builder.git_bridge import change
 from builder.runner import Runner
-
-import test_builder
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 IGNORE = ["node_modules", "dist", ".pnpm-store", "test-results", ".turbo"]
 

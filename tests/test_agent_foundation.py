@@ -7,22 +7,30 @@ design rationale lives in the plan (`options`, the architecture handoff). A note
 a worker writes anyway still never reaches the reviewer (00-context, "One AI is enough")."""
 import json
 import os
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_planning
+
 from builder.brains import Selection
 from builder.planning import review_plan
-from builder.providers import (CLAIM_LABEL, CLAIM_LENGTH, CLAIMS_LIMIT, REASONING_FIELDS, handoff_claims,
-                               labelled_claims, worker_prompt)
+from builder.providers import (
+    CLAIM_LABEL,
+    CLAIM_LENGTH,
+    CLAIMS_LIMIT,
+    REASONING_FIELDS,
+    handoff_claims,
+    labelled_claims,
+    worker_prompt,
+)
 from builder.review_gate import prompt as review_prompt
 from builder.team import PROFILES, SHARED_SKILLS, catalog, freeze_team, profile, render
-import test_planning
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 # A note-shaped section, as P3-T1's workers wrote it. Workers are no longer asked for one; if a
 # worker writes one anyway, none of it may reach the reviewer.
@@ -303,7 +311,7 @@ class SharedSkillTests(unittest.TestCase):
         for role in PROFILES:
             with self.subTest(role=role):
                 skills = profile(role)["skills"]
-                self.assertEqual(list(skills)[0], "critical-thinking")
+                self.assertEqual(next(iter(skills)), "critical-thinking")
                 self.assertIn("[verified]", skills["critical-thinking"])
                 self.assertIn("## Self-critique", skills["critical-thinking"])
                 self.assertIn("critical-thinking", catalog()[role]["core_skills"])

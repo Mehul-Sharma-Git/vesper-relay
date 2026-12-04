@@ -3,25 +3,46 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shlex
 import shutil
 import sys
-from uuid import uuid4
 import tempfile
+from pathlib import Path
+from uuid import uuid4
 
-from build_local import (boundary_options, brain_options, chosen, initialize, resolve_boundary,
-                         review_limit_options)
+from build_local import (
+    boundary_options,
+    brain_options,
+    chosen,
+    initialize,
+    resolve_boundary,
+    review_limit_options,
+)
 from builder.brains import Selection, launch, reply_path
 from builder.contracts import BuilderError, fingerprint, inventory, read_json, require
 from builder.git_bridge import apply_change, change, repository, seed_repository
-from builder.learning import RULES, guidance, memory, promote, record, record_repair, state_home, summary
+from builder.learning import (
+    RULES,
+    guidance,
+    memory,
+    promote,
+    record,
+    record_repair,
+    state_home,
+    summary,
+)
 from builder.maintenance import MAINTENANCE_GATE
 from builder.planning import PLAN_REVIEW_TIMEOUT
+from builder.repair import (
+    commit_repair,
+    incident_report,
+    repair_paths,
+    reproduce,
+    validate_failure_id,
+)
+from builder.repair import draft as draft_repair
 from builder.runner import Runner, atomic_json, copy_tree
-from builder.repair import commit_repair, draft as draft_repair, incident_report, repair_paths, reproduce, validate_failure_id
 from builder.team import catalog, profile, render
-
 
 ROOT = Path(__file__).resolve().parent
 CORE = {"init", "brief", "review", "approve", "prepare", "submit", "abandon", "retry",
@@ -362,6 +383,7 @@ def main():
             return int(report["status"] != "ok")
         elif args.command == "setup":
             import getpass
+
             from builder.wizard import setup
 
             def hidden(prompt):

@@ -6,7 +6,6 @@ scripted answers. Nothing touches the real machine's engines, logins or Keychain
 """
 import json
 import os
-from pathlib import Path
 import platform
 import shlex
 import shutil
@@ -16,10 +15,12 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from builder.brains import ADAPTERS
+from builder.contracts import BuilderError
 from builder.doctor import Probe, doctor, host_arch, render, used_flags
 from builder.sandbox import image_tag
 from builder.team import PROFILES
@@ -324,7 +325,7 @@ class DoctorCommandTests(Machine):
 
     def vesper(self, *args, code=None, stdin=""):
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), *args], env=self.env,
-                                cwd=self.root, input=stdin, capture_output=True, text=True, timeout=120)
+                                cwd=self.root, input=stdin, capture_output=True, text=True, timeout=120, check=False)
         if code is not None:
             self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result
@@ -439,7 +440,7 @@ class WizardTests(Machine):
         code = self.wizard("chatbot", "1", "", "kubernetes", "docker", "150", "lots", "")
         self.assertEqual(code, 0, self.output())
         # Choices may be numbers from the listed order.
-        self.assertEqual(self.values()["brains"]["strong"]["use"], list(ADAPTERS)[0])
+        self.assertEqual(self.values()["brains"]["strong"]["use"], next(iter(ADAPTERS)))
         self.assertEqual(self.values()["limits"]["reserve_percent"], 25)
 
     def test_no_ai_found_lists_how_to_install_each(self):
@@ -542,7 +543,7 @@ esac
         secrets.store("CLAUDE_CODE_OAUTH_TOKEN", "new", "file", environ=self.env)
         self.assertEqual(self.secrets.read_text(), "OTHER_LOGIN=x\nCLAUDE_CODE_OAUTH_TOKEN=new\n")
         self.assertEqual(stat.S_IMODE(self.secrets.stat().st_mode), 0o600)
-        with self.assertRaises(Exception):
+        with self.assertRaises(BuilderError):
             secrets.store("CLAUDE_CODE_OAUTH_TOKEN", "two\nlines", "file", environ=self.env)
 
 
@@ -560,7 +561,7 @@ class LauncherTests(Machine):
 
     def launch(self, *args, stdin=""):
         return subprocess.run(["/bin/sh", str(ROOT / "bin" / "vesper"), *args], env=self.env, input=stdin,
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=60, check=False)
 
     def test_picks_the_first_supported_python(self):
         self.python("python3", supported=False)

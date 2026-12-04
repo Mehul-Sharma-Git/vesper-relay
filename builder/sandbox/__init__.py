@@ -18,14 +18,15 @@ home, SSH keys or the engine's socket, and never the host environment.
 | ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
 """
-from hashlib import sha256
+import contextlib
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 from uuid import uuid4
 
@@ -222,7 +223,7 @@ class Container(Sandbox):
         return config, filters
 
     def engine(self, env, *args, check=False):
-        result = subprocess.run([self.program, *args], env=env, capture_output=True, text=True, timeout=120)
+        result = subprocess.run([self.program, *args], env=env, capture_output=True, text=True, timeout=120, check=False)
         require(not check or result.returncode == 0,
                 f"{self.program} {args[0]} failed: {(result.stderr or result.stdout).strip()[:400]}")
         return result
@@ -235,7 +236,7 @@ class Container(Sandbox):
         env = {key: os.environ[key] for key in ENGINE_ENV if key in os.environ}
 
         def engine(*args):
-            return subprocess.run([program, *args], capture_output=True, text=True, env=env, timeout=120)
+            return subprocess.run([program, *args], capture_output=True, text=True, env=env, timeout=120, check=False)
 
         result = engine("image", "inspect", "--format", "{{.Id}}", self.tag())
         if result.returncode != 0:
@@ -278,14 +279,13 @@ class Container(Sandbox):
     def keep_proxy_log(self, env, proxy, log):
         """Copy the proxy's log (which hosts it refused, and why) to ``<job log>.proxy.log``
         before its container is removed. Never changes the job's result."""
-        try:
+        # It runs in run()'s cleanup: it must never raise.
+        with contextlib.suppress(Exception):
             # Bytes, not text: a worker can put any bytes in the log (tinyproxy logs refused host names).
-            result = subprocess.run([self.program, "logs", proxy], env=env, capture_output=True, timeout=120)
+            result = subprocess.run([self.program, "logs", proxy], env=env, capture_output=True, timeout=120, check=False)
             data = (result.stdout + result.stderr)[-PROXY_LOG_LIMIT:]
             if result.returncode == 0 and data:
                 Path(log).with_suffix(".proxy.log").write_text(data.decode("utf-8", "replace"), encoding="utf-8")
-        except Exception:  # noqa: BLE001 - it runs in run()'s cleanup: it must never raise
-            pass
 
     def run(self, job, *, input_text, log, timeout, on_start=None):
         from ..process import run_process
@@ -317,7 +317,7 @@ class Container(Sandbox):
         args = [self.program, "build", "-t", self.tag()]
         if platform:
             args += ["--platform", platform]
-        return subprocess.run([*args, str(SANDBOX_DIR)]).returncode
+        return subprocess.run([*args, str(SANDBOX_DIR)], check=False).returncode
 
 
 class Docker(Container):

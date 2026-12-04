@@ -1,19 +1,27 @@
 """Brain adapters: any AI as Vesper's brain, one AI enough for every role (P1-T8)."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import ADAPTERS, Brain, Selection, command, parse_result, resolve, usage
-from builder.contracts import BuilderError
-
-import test_rc1
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_rc1
+
+from builder.brains import (
+    ADAPTERS,
+    Brain,
+    Selection,
+    command,
+    parse_result,
+    resolve,
+    usage,
+)
+from builder.contracts import BuilderError
 
 CAPABILITIES = {"edit_files", "run_shell", "strict_output", "model_select", "effort_select",
                 "usage_report", "sandbox_login"}
@@ -31,16 +39,16 @@ CODEX_EVENTS = "\n".join([
     '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}',
     '{"type":"turn.started"}',
     '{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Reading the packet**"}}',
-    '{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls",'
-    '"aggregated_output":"review.json\\n","exit_code":0,"status":"completed"}}',
+    ('{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls",'
+    '"aggregated_output":"review.json\\n","exit_code":0,"status":"completed"}}'),
     "2026-11-21T09:14:03.120Z WARN codex_core::exec: shell snapshot unavailable",
     '{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Read the diff and the gate."}}',
-    '{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":90,'
-    '"reasoning_output_tokens":40}}',
+    ('{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":90,'
+    '"reasoning_output_tokens":40}}'),
     '{"type":"turn.started"}',
     '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"All checks hold."}}',
-    '{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":1100,'
-    '"cache_write_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":20}}',
+    ('{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":1100,'
+    '"cache_write_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":20}}'),
 ]) + "\n"
 CODEX_TOKENS = 1200 + 1500 + 90 + 60  # cached input is inside the input count
 
@@ -404,7 +412,7 @@ class StandInRunTests(unittest.TestCase):
         self.approve(command)
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(project),
                                  "run", "--provider", "claude", "--reviewer-provider", "codex", "--trust-host"],
-                                env=self.env, capture_output=True, text=True, cwd=self.repo)
+                                env=self.env, capture_output=True, text=True, cwd=self.repo, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("--provider is deprecated", result.stderr)
         attempt = json.loads(result.stdout)["attempts"][-1]

@@ -7,9 +7,9 @@ Importing this module sets, unless a test chose another value:
   (found at P2-G: test calls in the real ledger distorted plan estimates)."""
 import atexit
 import os
-from pathlib import Path
 import shutil
 import tempfile
+from pathlib import Path
 
 STAND_IN = Path(__file__).resolve().parents[1] / "examples" / "stand_in_confirmer.py"
 os.environ.setdefault("VESPER_TEST_CONFIRMER", str(STAND_IN))

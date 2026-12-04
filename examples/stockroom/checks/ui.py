@@ -1,8 +1,7 @@
-from html.parser import HTMLParser
-from pathlib import Path
-import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

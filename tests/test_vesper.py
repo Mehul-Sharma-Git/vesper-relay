@@ -1,13 +1,14 @@
-from test_planning import narrow
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+from test_planning import narrow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,7 +40,7 @@ class VesperTests(unittest.TestCase):
 
     def cli(self, *args, code=0, cwd=None, binary=False, checkout=ROOT):
         p = subprocess.run([sys.executable, "-B", str(checkout / "vesper.py"), *map(str, args)],
-                           cwd=cwd or self.repo, env=self.env, capture_output=True)
+                           cwd=cwd or self.repo, env=self.env, capture_output=True, check=False)
         self.assertEqual(p.returncode, code, p.stdout.decode() + p.stderr.decode())
         return p.stdout if binary else json.loads(p.stdout) if p.stdout else p.stderr.decode()
 
@@ -79,7 +80,7 @@ class VesperTests(unittest.TestCase):
         sheets = self.root / "sheets"
         self.env.update(VESPER_TEST_CONFIRM_ANSWER="yes", VESPER_TEST_SHEETS=str(sheets))
         command("review-candidate", "--report", report_path, "--attest-independent")
-        sheet = sorted(sheets.glob("*-attest-independence.txt"))[-1].read_text()
+        sheet = max(sheets.glob("*-attest-independence.txt")).read_text()
         for field in ("Review of: job J1", "Reviewer session it claims: not stated", "Verdict: approve, 0 blockers",
                       "this report came from a separate reviewer session, not the author", "Report: "):
             self.assertIn(field, sheet)
@@ -116,7 +117,7 @@ class VesperTests(unittest.TestCase):
         (self.repo / "app.js").write_text("export const loading = true;\n")
         self.env["VESPER_TEST_CONFIRMER"] = stand_in_path
         command("apply", "--digest", result["digest"])
-        sheet = sorted((self.root / "sheets").glob("*-apply-patch.txt"))[-1].read_text()
+        sheet = max((self.root / "sheets").glob("*-apply-patch.txt")).read_text()
         for field in (f"Repository: {result['repository']}", "Branch: ", "app.js: +1 −1 lines",
                       "J1: approve (operator)", "What changed: first confirmation",
                       f"Patch digest: {result['digest'][:12]}"):
