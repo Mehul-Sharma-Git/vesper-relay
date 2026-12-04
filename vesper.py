@@ -291,7 +291,7 @@ def main():
     checkup.add_argument("--json", action="store_true", help="Print the report as JSON")
     usage_command = commands.add_parser("usage", help="Plan usage readings for estimates").add_subparsers(
         dest="action", required=True)
-    reading = usage_command.add_parser("record", help="Log observed plan usage % (calibrates estimates)")
+    reading = usage_command.add_parser("record", help="Log observed plan usage %% (calibrates estimates)")
     reading.add_argument("--account", required=True, help="claude, chatgpt or gemini")
     reading.add_argument("--session", required=True, type=float, help="Current session usage %%")
     reading.add_argument("--week", required=True, type=float, help="Current weekly usage %%")

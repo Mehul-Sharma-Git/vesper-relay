@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -212,6 +213,30 @@ class VesperTests(unittest.TestCase):
         self.assertIn("reproduce-first", result["guidance"])
         result = self.cli("start", "--mode", "design", "--idea", "New colors")
         self.assertNotIn("reproduce-first", result["guidance"])
+
+
+class HelpTests(unittest.TestCase):
+    """Every command's --help prints. Python 3.14 checks each help string when the parser is
+    built, so one bare % in a help string stopped every vesper command there (P4-T10 CI)."""
+
+    def walk(self, script, *words):
+        done = subprocess.run([sys.executable, "-B", str(ROOT / script), *words, "--help"],
+                              capture_output=True, text=True, timeout=60, check=False)
+        if script == "vesper.py" and "Pass --project PATH before the command" in done.stderr:
+            return 0  # a core command vesper forwards: build_local.py's walk prints its help
+        self.assertEqual(done.returncode, 0, f"{script} {' '.join(words)} --help:\n{done.stderr[-800:]}")
+        seen = 1
+        # Subcommands are listed as a positional "{a,b,c}" on a line of its own (flag choices
+        # such as "--brain {x,y}" never start a line).
+        choices = re.search(r"^ {2}\{([\w,-]+)\}", done.stdout, re.MULTILINE)
+        for word in choices.group(1).split(",") if choices else ():
+            seen += self.walk(script, *words, word)
+        return seen
+
+    def test_every_command_of_both_clis_prints_its_help(self):
+        for script in ("vesper.py", "build_local.py"):
+            with self.subTest(script=script):
+                self.assertGreater(self.walk(script), 10)
 
 
 if __name__ == "__main__":
