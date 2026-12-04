@@ -447,7 +447,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   `builder/runner.py` (the attempt loop, retries, `reviewer_for`), `builder/review_gate.py`
   (`LENSES`), `builder/usage.py` (`estimate` with P4-T0's per-model rates),
   `builder/approvals.py` and `builder/sheets.py` (human-only confirmation, P2-T2),
-  `examples/specialist_evals/` (matched trials with a blind grader), `docs/USAGE.md`
+  `builder/wizard.py` (`setup`), `builder/doctor.py`, `examples/specialist_evals/`
+  (matched trials with a blind grader), `docs/USAGE.md`
   ("Choose brains"), P4-T0 above, P5-T4 (the full evaluation bench, later).
 - **Change:**
   1. **Task kinds.** A model choice applies to a task kind: a worker role (`backend`,
