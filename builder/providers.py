@@ -5,6 +5,7 @@ diagnostic only."""
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 
 from .contracts import require, reviewed_text
@@ -36,6 +37,126 @@ SHELL_PROMPT = ("You can run commands inside your workspace. Run the project's o
                 "app before finishing. Report the exact commands and results.")
 
 
+# Workers write no reasoning note (P3-T1b; owner, 23 Nov 2026): at P3-G Claude's
+# reasoning_extraction safeguard refused a brief that asked for one (appendix B, finding 65). The
+# design rationale lives in the plan (`options`, the architecture handoff). A worker that writes a
+# note-shaped section anyway (P3-T1's fields) still keeps all of it from the reviewer.
+REASONING_FIELDS = ("Understanding", "Assumptions", "Options considered", "Choice and why", "Pre-mortem",
+                    "How I'd know I'm wrong")
+# A note starts at a line naming it in any form (a heading of any level, bold, "Reasoning note:")
+# or at its first field, and ends at the blank line after its last field has content, at a
+# heading, or at the end of the message. Review of PR #56: the hand-off may follow the note with
+# no heading, and a note in another form must not reach the reviewer either.
+NOTE_MARKER = re.compile(r"^[ \t>#*_-]*reasoning note\b", re.I)
+ANY_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]")
+FIELD_LABEL = r"^[ \t]*(?:[-*+][ \t]+)?[*_]*({})[*_]*[ \t]*:[*_]*"
+FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.I)
+LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.I)
+HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [inferred] or [assumed], as the "
+                  "critical-thinking skill describes. Write one claim per bullet, with its label on the same "
+                  "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
+# What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
+# is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
+CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.I)
+CLAIMS_LIMIT = 60
+CLAIM_LENGTH = 500
+LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+
+
+def note_spans(lines):
+    """The (start, end) line ranges of every note-shaped section, marked or not, in message order."""
+    spans, start, last_seen, last_filled = [], None, False, False
+    for index, line in enumerate(lines):
+        marker = NOTE_MARKER.match(line)
+        if marker and start is not None:
+            spans.append((start, index))
+            start = None
+        if marker or FIELD_LINE.match(line):
+            if start is None:
+                start, last_seen, last_filled = index, False, False
+            found = LAST_FIELD.match(line)
+            if found:
+                last_seen, last_filled = True, bool(line[found.end():].strip(" \t*_-"))
+            elif last_seen:
+                last_filled = True  # another field after the last one: keep going
+            continue
+        if start is None:
+            continue
+        if ANY_HEADING.match(line) or (not line.strip() and last_filled):
+            spans.append((start, index))
+            start = None
+        elif line.strip() and last_seen:
+            last_filled = True
+    if start is not None:
+        spans.append((start, len(lines)))
+    return spans
+
+
+def indent(line):
+    return len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+
+
+def bare_label(line):
+    """A line holding a label and nothing else but a list marker, spaces or punctuation."""
+    rest = LIST_ITEM.sub("", CLAIM_LABEL.sub("", line), count=1)
+    return not rest.strip(" \t*_.,:;()>-")
+
+
+def group_start(lines, index, inside):
+    """Where the claim that the lone label on line ``index`` closes begins (P3-T1c): the list item
+    above that owns it. An item owns the label when every non-blank line between them is nested
+    deeper than the item: the nearest such item shallower than the label (the heading item of a
+    group), else the item directly above a label written as its sibling bullet. The search stops at
+    a heading, a labelled line or a note-shaped section, so a group never takes in another claim,
+    a section or any line of a note, and never a line outside the item's nesting (review of PR
+    #69). None when no item owns it."""
+    depth, fallback = indent(lines[index]), None
+    between = float("inf")  # the shallowest non-blank line between a candidate item and the label
+    for above in range(index - 1, -1, -1):
+        line = lines[above]
+        if above in inside or ANY_HEADING.match(line) or CLAIM_LABEL.search(line):
+            break
+        if not line.strip():
+            continue
+        level = indent(line)
+        if LIST_ITEM.match(line) and level < between:
+            if level < depth:
+                return above
+            if fallback is None and level == depth:
+                fallback = above
+        between = min(between, level)
+    return fallback
+
+
+def labelled_claims(text):
+    """(claims, labels left out) from a worker's final message, outside every note-shaped section.
+    A claim is a label with the text it labels: a line that carries a label and other text is kept
+    as it is; a label alone on its line labels the list item above it with every line nested under
+    that item, joined into one claim (P3-T1c, finding 67). A lone label with no list item to attach
+    to is left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
+    CLAIMS_LIMIT."""
+    lines = (text or "").replace("\u2019", "'").splitlines()
+    inside = {index for start, end in note_spans(lines) for index in range(start, end)}
+    claims, left_out = [], 0
+    for index, line in enumerate(lines):
+        if index in inside or not CLAIM_LABEL.search(line):
+            continue
+        if not bare_label(line):
+            claims.append(line.strip())
+            continue
+        start = group_start(lines, index, inside)
+        if start is None:
+            left_out += 1
+            continue
+        claims.append(" ".join(part.strip() for part in lines[start:index + 1] if part.strip()))
+    return [claim[:CLAIM_LENGTH] for claim in claims][:CLAIMS_LIMIT], left_out
+
+
+def handoff_claims(text):
+    """The labelled claims of a worker's final message (see labelled_claims)."""
+    return labelled_claims(text)[0]
+
+
 def gate_lines(gates):
     lines = []
     for check in gates:
@@ -50,11 +171,12 @@ def gate_lines(gates):
 
 
 def worker_prompt(contract, job, plans, manifest, failure, intake=None, specialist=None, planning=None,
-                  shell=False, gates=(), origin=None):
+                  shell=False, gates=(), origin=None, knowledge_path=None):
     """The job brief. ``shell`` (granted only inside a real sandbox) adds the run-your-code
     instruction. ``gates`` are the checks this job must pass, copied into the workspace under
     GATES_DIR; ``failure`` is every earlier failure of the job and ``origin`` says which files
-    the workspace starts from."""
+    the workspace starts from. The brief carries the top passages of the role's frozen pack for the
+    goal; ``knowledge_path`` is where the run's frozen packs are readable (/knowledge in the sandbox)."""
     ids = set(job["checks"])
     requirements = [item for item in contract["requirements"] if ids.intersection(item["checks"])]
     sections = [
@@ -63,6 +185,7 @@ def worker_prompt(contract, job, plans, manifest, failure, intake=None, speciali
         "Use workspace files as context. Keep secrets and external actions out of this job. "
         "The coordinator independently checks and publishes your changes. "
         "Finish with a short summary or explain the blocker.",
+        HANDOFF_PROMPT,
         *([SHELL_PROMPT] if shell else []),
         "Approved contract (task subset)\n" + json.dumps({
             "title": contract["title"], "delivery": contract["delivery"], "requirements": requirements,
@@ -72,6 +195,14 @@ def worker_prompt(contract, job, plans, manifest, failure, intake=None, speciali
     if specialist:
         from .team import render
         sections.append(render(specialist))
+        if specialist.get("knowledge"):
+            from .knowledge import prompt_section
+            found = prompt_section(specialist["knowledge"], job["goal"], specialist["role"])
+            if found:
+                sections.append(found)
+    if knowledge_path:
+        from .knowledge import where
+        sections.append(where(knowledge_path))
     artifacts = ["product.md", "design.md", "architecture.md", "decisions.md"]
     if planning:
         manifest_data = planning["manifest"]
