@@ -320,8 +320,9 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   11. Update the README's "CI and macOS" rule and `CLAUDE.md`'s merge rule: macOS is no
       longer a PR check; a PR that changes only ignored paths has no checks, which counts as
       green and is stated in the PR.
-- **Do not:** weaken any existing check (every test and the replay still run on every PR);
-  add a third-party import to the runner; use `pull_request_target`.
+- **Do not:** weaken any existing check (every test and the replay still run on Ubuntu for
+  every PR that changes a path that is not ignored); add a third-party import to the runner;
+  use `pull_request_target`.
 - **Acceptance:** one workflow run per PR commit; a second push to a PR cancels the first
   run; a unit test proves the shard guard fails on a missing test file (and on one in two
   shards); the shard counts add up to every test file, and every test still runs; `ruff
@@ -351,7 +352,7 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Change:**
   1. A check that a project's `.github/workflows/ci.yml` runs exactly the contract's command
      gates: none missing, none added that the contract lacks.
-  2. `actionlint` in the sandbox image (pinned), offered as a gate for any project with a
+  2. `actionlint` in the sandbox image (pinned), run as a gate for any project with a
      workflow file.
   3. Git mode: read the repository's existing CI and record each gap against `ci.md` as an
      advisory (P2-T7). Never edit it unless the task is about CI.
