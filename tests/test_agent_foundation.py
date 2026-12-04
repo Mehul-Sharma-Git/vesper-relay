@@ -250,6 +250,14 @@ class HandoffClaimsTests(unittest.TestCase):
         lone = "- [verified] Todos:\n  - Add works.\n- **Lists:**\n  - Inbox exists.\n  [verified]\n"
         self.assertEqual(handoff_claims(lone), ["- [verified] Todos: - Add works.",
                                                 "- **Lists:** - Inbox exists. [verified]"])  # P3-T1c unchanged
+        # Review round 1 on PR #73: an item a lone label labels is that label's claim, never also
+        # joined into the labelled line above it.
+        self.assertEqual(handoff_claims("- [verified] Todos:\n  - Add works.\n    [assumed]\n  - Done works.\n"),
+                         ["- [verified] Todos:", "- Add works. [assumed]"])
+        self.assertEqual(handoff_claims("- [verified] Todos:\n  - Add works.\n  - Done works.\n  [assumed]\n"),
+                         ["- [verified] Todos: - Add works.", "- Done works. [assumed]"])
+        self.assertEqual(handoff_claims("[verified] Lists:\n- Inbox.\n  [assumed]\n"),
+                         ["[verified] Lists:", "- Inbox. [assumed]"])
 
     def test_a_labelled_line_never_takes_in_a_note(self):
         # Do not: no line of a note-shaped section reaches the claims, nested or not.

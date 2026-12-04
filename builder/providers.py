@@ -133,7 +133,8 @@ def group_end(lines, index, inside):
     exclusive (P3-T1d, finding 70). A list item takes the lines nested deeper than it. A line that
     is not a list item and ends with ":" takes the list that starts on the next line, with its
     nested lines. The group ends at the first line at the item's depth or shallower (outside that
-    list), a heading, a line that carries its own label, or a note-shaped section."""
+    list), a heading, a line that carries its own label, or a note-shaped section; at a lone label,
+    before the item that label labels."""
     line, start = lines[index], index + 1
     if LIST_ITEM.match(line):
         depth, items = indent(line), False
@@ -145,8 +146,13 @@ def group_end(lines, index, inside):
     end = start
     for below in range(start, len(lines)):
         text = lines[below]
-        if below in inside or ANY_HEADING.match(text) or CLAIM_LABEL.search(text):
+        if below in inside or ANY_HEADING.match(text):
             break
+        if CLAIM_LABEL.search(text):
+            # The item a lone label labels is that label's claim (P3-T1c), never also this one
+            # (review round 1 on PR #73).
+            owned = group_start(lines, below, inside) if bare_label(text) else None
+            return end if owned is None else min(end, owned)
         if not text.strip():
             continue
         level = indent(text)
