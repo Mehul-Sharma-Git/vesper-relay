@@ -86,6 +86,8 @@ reported about $1.26 at list price (informational; the owner's plans are fixed-f
 | 67 | P3-G rerun (23 Nov–1 Dec 2026): `handoff_claims` (`builder/providers.py:99`) keeps each line that carries a label, so a grouped claim (a bold heading, nested bullets, then the label alone on its own line) reaches `review.json` as a bare `[verified]`. Run G2's J_API hand-off had 16 labelled claims; 5 arrived with no text (Inbox and lists, Todos, `rev` guard, Browser safety, Static files), reproduced by running `handoff_claims` on the worker's final message. J_UI's labels sat inside each line and all its claims arrived whole (8, then 3) | P3-T1c |
 | 68 | P3-G rerun (1 Dec 2026): the first live sandboxed exploratory sessions (`run --explore`, J_UI, Playwright in the image) ran 5.6 and 2.4 min and found real bugs in a browser (the rename field keeps the previous list's name, a draft typed during a slow save is wiped, focus falls to `BODY` after a delete), with two proposed checks. Both times `exploratory.json` was rejected: "finding 1 repro must be non-empty text". The brief asks for `"repro" (the numbered steps)`, and the validator accepts only a string; a list of steps fails this way [inferred: the file was not kept]. One bad field discards the whole report, and the report and proposed checks were in a throwaway folder, so none of the findings reached the backlog and J_UI was accepted with them. Only the session's final message in `qa.log` survives | P3-T5b |
 | 69 | P3-G rerun (23 Nov 2026), smaller: (a) the plan sheet prints a 12-character digest but `approve --digest` needs all 64 characters, so the sheet's own value is refused ("Approval digest changed"); (b) the reserve guard used a claude reading from 21 Nov, counted two days of logged calls as this session (100.3%), and gave no hint that a fresh `vesper usage record` was needed; (c) `vesper --project RUN usage --help` crashes with an argparse traceback; (d) J_API's first attempt hit its 600 s limit (exit 124) with an empty `worker.log`, because Claude Code's print mode writes only at exit, so the cause can't be seen | Open: small fixes, one follow-up task |
+| 70 | P3-G second rerun (4 Dec 2026): `labelled_claims` (`builder/providers.py:131`) keeps a labelled line as it is when the line has text besides the label, so a label on a group's opening line ("- [verified] Lists:", then nested bullets) reaches `review.json` as the heading alone. J_API's first attempt in run G3 had 11 claims; 4 were headings (Lists, the revision guard, Todos, Browser safety) and the 19 bullets nested under them, the substance of those claims, were left out. J_API's second attempt and J_UI wrote one claim per line and arrived whole (8 and 18). P3-T1c joined a lone label below a group; this is the other placement | Open: follow-up task (P3-T1d) |
+| 71 | P3-G second rerun (4 Dec 2026): on a Mac running on battery, sleep stretched the run: J_API's second attempt took about 98 min of wall time and its correctness review hit the 180 s limit (exit 124) with an empty log, leaving the tested candidate `pending` until the next `run`. `time.monotonic` does not advance in sleep, and DarkWakes let the job run only in bursts. Rerunning on AC power under `caffeinate -i -s` finished it. Separately, `docker image inspect` reported "No such image: vesper-sandbox:acbcacc59f3b" once for an image that exists; the next call succeeded | Open: hold a power assertion during a run on macOS; make a review timeout retryable; with finding 69's fixes |
 
 What worked and must be kept: plan digests, scope enforcement, the final full-gate rerun,
 export, the Claude adapter flags, and reviewers that traced every fetch against the
@@ -611,3 +613,68 @@ the owner ran each `decide` and `approve` from a terminal and confirmed by dialo
   P3-T1b goal holds: no refusal anywhere.
 - Finding 69's small fixes (digest on the sheet, stale reading, `usage --help`, worker logs on a
   timeout) as one task; not needed to rerun the gate.
+
+## Gate P3-G — 2026-12-02 00:22
+
+Result: **FAILED** on criterion 3, narrowly. Criteria 1 and 2 stand from the 23 Nov 11:17 run.
+This second rerun measured criterion 3 only (phase 3 file, "P3-G second rerun"). No safeguard
+refusal anywhere. The exploratory session's findings reached the backlog (finding 68 fixed).
+J_UI's 18 claims and J_API's accepted attempt's 8 claims all reached `review.json` with their
+text. But J_API's first attempt put 4 of its 11 labels on a group's opening line ("[verified]
+Lists:") with the substance in the bullets nested under it. Those 4 reached `review.json` as the
+heading alone, so the reviewer never saw what they claimed (finding 70). P3-T1c handled a label
+written alone below a group, not a label on the group's own first line.
+
+Setup: owner's Mac, sandbox image `vesper-sandbox:acbcacc59f3b`. Runner code: `dev` at
+`39734e1` (P3-T1c and P3-T5b merged), gate branch at `c1d1cc9`. Brains as in G2 (`[brains.strong]`
+and `[brains.reviewer]` both `claude-code`, `reserve_percent = 25`, macOS-dialog confirmer). Run
+folder **G3** under `~/.local/state/vesper-relay/gates/p3-g/`, set up as G2 was: the fixture's
+plan, run G's stand-in gates and managed intake, a fresh frozen team.
+
+- Plan critique: 16 findings, `request_changes`; the 3 blockers are the stand-in gates, as in G
+  and G2. The owner accepted them (and 9 advisories) by dialog and approved with the full
+  digest. `prove-checks`: the stand-ins have no broken variants (`missing`), as before.
+- `run --explore`, three runner invocations: 4 Dec 00:08 (J_API attempts 1 and 2; attempt 2's
+  correctness review timed out while the Mac slept, finding 71); 14:04 (the review reran,
+  J_API accepted, then the reserve guard paused J_UI on the stale 0 % reading taken before the
+  session window reset); 19:02 (J_UI and its exploratory session, stopped at the owner's
+  decision on F38 and F39).
+
+### Criterion 3
+
+| Part | Result | Evidence |
+| --- | --- | --- |
+| Every job runs as a launched Claude Code worker in the sandbox | **Pass** | J_API `925d0475` and `7541519b`, J_UI `9cdea48d`: all `claude-code`, `sandbox docker`, plus one QA session in the sandbox |
+| No safeguard refusal | **Pass** | No "safeguard", `reasoning_extraction`, "usage policy" or "can't help/assist with" in any worker, reviewer, QA or runner log. The one empty log is the correctness review that timed out during sleep (exit 124) and was rerun |
+| Each claim in `review.json` carries its text | **Fail** | J_API `925d0475`: 11 claims, 4 of them a group heading only ("[verified] Lists:", "The revision guard works:", "Todos:", "Browser safety:"); the worker's 19 nested bullets under them (status codes, the Host and Origin refusals) are not in the packet (finding 70). J_API `7541519b`: 8 claims, all whole. J_UI `9cdea48d`: 18 claims, all whole (label at the end of each line); `review.json` holds the same 18 |
+| J_UI's exploratory session records its findings in the backlog | **Pass** | Session `c00e7592` (19:03–19:06, Playwright in the sandbox, phone and laptop viewports) wrote 3 findings; all 3 are in the backlog with source `exploratory`: F38 (blocking, a failed tick leaves the box ticked), F39 (blocking, focus falls to `body` after a tick or a list delete), awaiting the owner's decision under P2-T7's rule, and F40 (advisory, `maxlength` counts UTF-16 units, so 100 emoji fill a 200-character title), noted. Each finding's `repro` was a list of steps, the shape that sank both G2 reports; 0 malformed. The report, `exploratory.md` and two proposed checks (`failed-save-reverts-checkbox.py`, `keyboard-focus-kept-after-toggle.py`) are kept in the attempt folder |
+
+Reviews (four lenses each): J_API `925d0475` 2 blockers (strings with lone surrogates are not
+refused) and 10 advisories, returned; `7541519b` fixed them and was approved with 9
+advisories. J_UI `9cdea48d` 1 blocker and 11 advisories: a failed tick is not reverted, the same
+bug QA found in a browser as F38. The reviewer read it from the code; QA reproduced it by
+aborting the request. J_UI is left at the owner's decision on F38 and F39; the gate does not need
+the build finished.
+
+### Time and usage
+
+Elapsed: 2 Dec 00:22 (gate branch) to 4 Dec 19:09; the run itself from 4 Dec 00:04 (critique,
+approval, J_API attempt 1 in about 6 min), then attempt 2 and its reviews stretched over the
+night by sleep (finding 71), 14:04–14:06 (review rerun, J_API accepted, the guard's pause) and
+19:02–19:09 (J_UI, 7 min, with QA). Plan usage (owner's `/usage`, session / weekly): 0 / 7
+before (4 Dec 00:04); 0 / 11 before J_UI (4 Dec 19:02, a fresh session window); 13 / 12
+after. 18 AI calls were logged for G3 (critique 1, workers 3, QA 1, reviewer 13, one of them
+the rerun of the timed-out lens). `usage check`: the J_UI part rose 13 session points and 1
+weekly point, inside the approved bands (0–100.5 % and 0–17.6 %), but is `unchecked` because
+the J_API part has no `--after` reading before the session window reset.
+
+### Next
+
+- Finding 70: a label on a list item whose text ends with ":" and whose next lines are nested
+  under it labels the whole group. Join the item with its nested lines into one claim, as
+  P3-T1c does for a label below a group. One follow-up task (P3-T1d), then rerun criterion 3's
+  claims part on a fresh run. The exploratory part and the no-refusal part passed here and need
+  no rerun unless the owner wants the whole criterion on one run.
+- Finding 71: hold off macOS sleep while a run is active (the runner can wrap itself in
+  `caffeinate -i`) and treat a review timeout as retryable rather than leaving the candidate
+  pending; with finding 69's small fixes.
