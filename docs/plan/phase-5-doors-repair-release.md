@@ -148,8 +148,57 @@ criteria agreed before it runs.
   critical failure. Move it from `examples/` into `bench/specialists/`, and run it through
   the brain adapters (P1-T8) instead of calling Codex CLI directly. Add its per-role scores
   to the scorecard.
+- **A cheaper model only where measured (owner, 5 Dec 2026; moved here from P4-T12):** every
+  role runs the top model (P4-T12) until a task kind is cleared for a cheaper one here.
+  1. **Task kinds:** a worker role (`backend`, `frontend`, `designer`, `qa`, ...), a review
+     lens (`review:correctness`, `review:security`, `review:performance`,
+     `review:readability`), `critic` (the plan critique) and `explore`.
+  2. **Known defects per kind.** Bench items declare, in `bench/<item>/defects.json`, their
+     known defects (an id, the kinds it targets, where it is, and what a finding must say to
+     count) and their clean inputs. Every kind that can be evaluated has at least one known
+     defect: the Pocket Todo CSRF hole and broken variants (correctness, security); a seeded
+     performance defect and a seeded readability defect; for `critic`, the Pocket Todo plan
+     with stand-in gates that only check the files exist and parse (copied into the bench
+     from P3-G run G, appendix B "Gate P3-G — 2026-11-23 11:17"), each stand-in gate a known
+     defect; for `explore`, the reference app with a broken variant applied; a `designer`
+     job in `landing-bakery`; a `qa` job (`draft-checks`) on `todo-app`. The clean inputs
+     are the reference app and plans with real gates. `eval-model` refuses a kind with no
+     known defect in the bench.
+  3. **`vesper eval-model --kind KIND [--trials N]`** runs N matched trials (default and
+     minimum 3) with the kind's top brain (the brain its role maps to under `[roles]`) and
+     the brain named for that kind in a `[cheaper]` config table. Trials run the brain
+     under test directly, outside routing, and every attempt in a trial stays on that brain
+     (no escalation). For review, `critic` and `explore` kinds, whether a known defect was
+     found is decided by the blind grader of `bench/specialists/` running on the top brain:
+     it gets the defect's description and the trial's findings, not which brain wrote them,
+     and answers found or not found. Per brain it records: worker kinds, trials whose gates
+     passed and attempts in total; review, `critic` and `explore`, each known defect and in
+     how many trials it was found, and blockers raised on the clean inputs; every kind,
+     tokens and plan usage. A **loss** is any measure on which the cheaper brain is worse:
+     fewer trials passed, more attempts in total, a known defect found in fewer trials, or
+     more blockers on the clean inputs than the top brain raised. Doing better is not a
+     loss. The report says "no loss" only when there is none, else lists each loss with both
+     values, and is written to the program's records with its digest. The reserve guard
+     checks each trial first; running `eval-model` again resumes with the remaining trials.
+  4. **`vesper clear-model --kind KIND --report DIGEST`** takes a report only from the
+     program's records, by digest, and refuses a missing, altered or lossy one. The owner
+     confirms on a plain-language sheet built only from that record (P2-T2): the kind, both
+     brains (adapter and model), the trials and each measure for both, their usage, and what
+     changed since the last clearance of this kind. A clearance is bound to the kind and both
+     brains' adapter and model; a model change voids it.
+  5. **Routing and escalation.** In normal runs a kind uses its `[cheaper]` brain only while
+     a matching clearance exists, else its top brain (with a note when an entry is ignored).
+     An attempt on a cheaper brain that is sent back retries on the top brain and records
+     the switch; a cheaper review lens that finds nothing is not escalated, and the other
+     lenses still run. The plan sheet prices that retry in its high end.
 - **Acceptance:** a dry-run mode with stand-in brains produces a full scorecard in CI,
-  including the specialist-eval section.
+  including the specialist-eval section. Model clearance: tests that `eval-model` refuses a
+  kind with no known defect; trials bypass routing and never escalate; a cheaper brain that
+  finds no defect the top brain found shows a loss, and one with more blockers on a clean
+  input shows a loss; fewer attempts is not a loss; `clear-model` refuses a missing, altered
+  or lossy report and its sheet shows every field in item 4; a cleared kind routes to the
+  cheaper brain and a sent-back attempt there retries on the top brain; a model change voids
+  the clearance.
 
 ## P5-T5 — Design bench with blind owner rating
 

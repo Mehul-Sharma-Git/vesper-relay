@@ -8,7 +8,7 @@ default stack.
 testing; design stays generic. Tasks P4-T1 to P4-T4 come first in this phase, after
 P4-T10 (Vesper's own CI, size S), which comes first of all, P4-T0 (estimates the reserve
 guard can trust), which comes second (owner, 4 Dec 2026), and P4-T12 (top model by
-default, a cheaper one only where measured), which comes third (owner, 5 Dec 2026).
+default), which comes third (owner, 5 Dec 2026).
 
 **Phase gate (P4-G):** two briefs (Pocket Todo again, and a bakery landing page) run
 through the new flow. All design gates pass, the components-first step happens, and the
@@ -432,110 +432,45 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   points.
 
 
-## P4-T12 — Top model by default; a cheaper model only where measured
+## P4-T12 — Top model by default
 
 - **Owner decisions (5 Dec 2026):** quality first. Every role runs on the top model of its
   brain's AI by default (for the owner: Opus 5.5); quota is recoverable, because a run
-  pauses for limits and resumes after the reset (P2-T4, P4-T0). A task kind moves to a
-  cheaper model only after an evaluation on the fixtures shows no loss, and the owner
-  confirms that clearance. An attempt on a cheaper model that is sent back retries on the
-  top model. This replaces "top model only for judgement roles" in `00-context.md`.
+  pauses for limits and resumes after the reset (P2-T4, P4-T0). A cheaper model comes only
+  later, for a task kind that an evaluation shows no loss on and the owner clears; that
+  evaluation needs fixtures with known defects for each kind, so it is part of P5-T4 (the
+  evaluation bench). Until then nothing runs on a cheaper model. This replaces "top model
+  only for judgement roles" in `00-context.md`.
 - **Why:** at P3-G every worker and reviewer ran Sonnet 5.5, because the owner's brains name
   no model and the CLI's own default ran; nothing recorded which model ran (`model: None`
-  in the usage ledger). The owner wants the top model wherever the model affects the
-  result, and a cheaper one only where it is known not to. "Known" has to be measured:
-  guessing difficulty from the plan failed at G4, where the security-heavy J_API passed
-  first time and J_UI needed a second attempt. Reviewers made 12 of G4's 17 calls, so a
-  clearance there saves the most and also risks the most.
-- **Read first:** `builder/brains/__init__.py` (`resolve`, `Brain`, `worker`, `reviewer`),
+  in the usage ledger), and nothing told the owner.
+- **Read first:** `builder/brains/__init__.py` (`resolve`, `Brain`, `note_call`),
   `builder/brains/base.py` (`Capabilities`), `builder/brains/claude_code.py`,
   `builder/brains/codex.py` and `builder/brains/gemini_cli.py` (model selection),
-  `builder/runner.py` (the attempt loop, retries, `reviewer_for`), `builder/review_gate.py`
-  (`LENSES`), `builder/usage.py` (`estimate`, `limit_check` with P4-T0's per-model rates),
-  `builder/approvals.py` and `builder/sheets.py` (human-only confirmation and sheets, P2-T2),
-  `builder/wizard.py` (`setup`), `builder/doctor.py`, `examples/specialist_evals/`
-  (matched trials with a blind grader), `docs/USAGE.md` ("Choose brains"), P2-T2, P4-T0
-  above, P5-T4 (the full evaluation bench, later).
+  `builder/runner.py` (attempt records), `builder/usage.py` (`estimate`, `limit_check` with
+  P4-T0's per-model rates), `builder/sheets.py` (the plan sheet), `builder/wizard.py`
+  (`setup`), `builder/doctor.py`, `docs/USAGE.md` ("Choose brains"), P4-T0 above.
 - **Change:**
   1. **The default is the top model.** Each adapter that accepts a model declares its
      `top_model` (the vendor's name lives in the adapter, never in the core). A brain that
-     names no `model` runs its adapter's `top_model`, and the call records it. Estimates and
-     the guard (P4-T0) project such a brain under the model it will run, its `top_model`,
-     not under the `None` key; the adapter maps `top_model` to the model id its CLI reports,
-     so the projected key and the logged key are the same, and marked readings around its
-     runs calibrate it. `vesper setup` shows the top model as each brain's default; `vesper
-     doctor`'s dry call checks that the CLI accepts it and says which model each brain will
-     run.
-  2. **"Top" and "cheaper" are config, not ranking.** A kind's top brain is the brain its
-     role maps to under `[roles]` (`reviewer` for the review lenses and the critique, `qa`
-     for exploratory sessions), exactly as today; Vesper never ranks models by name. A
-     cheaper brain is named per task kind in a new `[cheaper]` table, for example
-     `"review:readability" = "fast"`. Kinds: a worker role (`backend`, `frontend`,
-     `designer`, `qa`, ...), a review lens (`review:correctness`, `review:security`,
-     `review:performance`, `review:readability`), `critic` (the plan critique) and
-     `explore`. Existing `[roles]` mappings, including a role mapped to a `fast` brain,
-     keep their meaning.
-  3. **Evaluation.** `vesper eval-model --kind KIND [--trials N]` runs N matched trials
-     (default and minimum 3) of that kind with the kind's top brain and its `[cheaper]`
-     brain, in the sandbox, on the Pocket Todo fixture: a worker kind builds its job from
-     the fixture plan against the real gates; a review kind reviews `solution/`, each broken
-     variant and the clean `reference/`; `critic` critiques the fixture plan with the P3-G
-     run G stand-in gates and with its real gates; `explore` explores `reference/` with and
-     without a broken variant applied. Known defects are the fixture's: the CSRF hole
-     in `solution/`, each broken variant applied to `reference/`, and, for `critic`, each
-     stand-in gate of the P3-G run G plan. The clean inputs are `reference/` (it passes
-     every real gate) and the fixture plan with its real gates. Per brain and kind it
-     records:
-     - worker kinds: trials whose gates passed, and attempts in total;
-     - review lenses, `critic` and `explore`: each known defect and in how many trials it
-       was found, and the blockers raised on the clean input;
-     - every kind: tokens and plan usage.
-     A **loss** is any measure on which the cheaper brain is worse: fewer trials passed,
-     more attempts in total, a known defect found in fewer trials, or more blockers raised
-     on the clean input than the top brain raised. Doing better is not a loss.
-     The report says "no loss" only when there is none, and otherwise lists each loss with
-     both values. It is written to the program's own records under the state dir, with its
-     digest. Each trial is checked by the reserve guard first (`limit_check`); a pause keeps
-     the finished trials, and running `eval-model` again resumes with the rest.
-  4. **Clearance (human-only).** `vesper clear-model --kind KIND --report DIGEST` takes a
-     report only from the program's own records, found by its digest, and refuses a missing
-     report, one whose content no longer matches its digest, or one with any loss. The
-     owner confirms on a plain-language sheet built only from that record (P2-T2): the
-     kind; the top and cheaper brains (adapter and model); the trials and each measure for
-     both brains; their usage; and what changed since the last clearance of this kind (new,
-     or the clearance it replaces). The clearance is bound to the kind and to the adapter
-     and model of both brains; changing either brain's model voids it. `vesper config show`
-     lists the clearances.
-  5. **Routing.** A kind runs on its `[cheaper]` brain only while a clearance matches that
-     brain and the kind's top brain; otherwise it runs on the top brain, with a note when a
-     `[cheaper]` entry is ignored. With no `[cheaper]` table, or one brain configured,
-     nothing changes.
-  6. **Escalation.** An attempt that ran on a cheaper brain and is sent back (a failed gate
-     or a review blocker) is retried on the top brain, and the attempt records the switch.
-     A review lens on a cheaper brain that finds nothing is not escalated (no evidence of a
-     miss); the other lenses still run.
-  7. **Estimates and records.** The plan sheet shows each job's brain and model, and its
-     high end prices a retry on the top brain (P4-T0's per-model rates). Every attempt
-     records the adapter and model that ran.
-  8. `docs/USAGE.md` ("Choose brains") explains the default and how to evaluate and clear a
-     cheaper model.
-- **Do not:** route a kind to a cheaper brain without a matching confirmed clearance; let the
-  AI confirm a clearance (human-only, P2-T2); accept a report from outside the program's
-  records; put a vendor's model name in the core (adapters only); rank models by name;
-  weaken the gates, the reviews or the number of review lenses; run `eval-model` past the
-  reserve; build P5-T4's bench here.
-- **Acceptance:** tests: a brain with no model runs its adapter's `top_model` and records it;
-  with no clearance a `[cheaper]` entry is ignored, with a note; a report with any loss,
-  a report not in the records and a report altered after its digest are each refused by
-  `clear-model`; a clearance confirmed through the stand-in confirmer routes the kind to
-  the cheaper brain, and its sheet shows every field in Change 4; a clearance is void after
-  either brain's model changes; a cheaper brain that needs fewer attempts than the top brain
-  is not a loss, and a review kind whose cheaper brain raises more blockers on `reference/`
-  than the top brain shows a loss; a brain with no model is projected under its adapter's
-  `top_model` key, and with only Sonnet or `None`-key samples on the account the guard
-  projects it at their maximum, with the note; a sent-back attempt on a cheaper brain retries on the top brain and records
-  it; `eval-model` pauses before a trial that would cross the reserve and resumes with the
-  remaining trials; the plan sheet shows each job's model and prices the escalation; a
-  one-brain config behaves as before except that it runs the top model. Live: one
-  `eval-model` run on the fixture for `review:readability` (Sonnet against Opus, 3 trials),
-  its report kept in appendix B, whatever it shows.
+     names no `model` runs its adapter's `top_model`. A brain that names a model keeps it.
+  2. **Projected and logged under the same model.** Estimates and the guard (P4-T0)
+     project such a brain under its `top_model`, not under the `None` key; the adapter maps
+     `top_model` to the model id its CLI reports, so the projected key and the logged key
+     are the same, and marked readings around its runs calibrate it (until then P4-T0's
+     uncalibrated rule applies).
+  3. **Records.** Every attempt records the adapter and model that ran, and the plan sheet
+     shows each job's brain and model.
+  4. **Setup and doctor.** `vesper setup` shows the top model as each brain's default;
+     `vesper doctor`'s dry call checks that the CLI accepts it and says which model each
+     brain will run.
+  5. `docs/USAGE.md` ("Choose brains") explains the default.
+- **Do not:** put a vendor's model name in the core (adapters only); rank models by name;
+  add any routing to a cheaper model (P5-T4); change a model a brain names.
+- **Acceptance:** tests: a brain with no model runs its adapter's `top_model` and the call
+  and the attempt record it; the plan sheet shows each job's model; a brain with no model
+  is projected under its adapter's `top_model` key, and with only Sonnet or `None`-key
+  samples on the account the guard projects it at their maximum, with P4-T0's note; a brain
+  that names a model runs that model; `doctor` reports each brain's model and fails when
+  the CLI refuses the `top_model`; a one-brain config runs the top model and otherwise
+  behaves as before.

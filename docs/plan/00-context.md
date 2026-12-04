@@ -83,7 +83,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Brains named by purpose | The config defines `[brains.strong]`, `[brains.fast]`, `[brains.reviewer]` etc. with `use = "<adapter>"`; roles point at those names |
 | Sandbox logins | Only for automatic mode. Claude Code: token from `claude setup-token` (the Mac keeps the normal login in Keychain, which the sandbox can't reach). Others per adapter |
 | The owner's own setup | Claude Pro + a ChatGPT plan; the owner will set the reviewer brain to Codex. This is the owner's config, not a requirement |
-| Quality first: top model by default | Every role runs on the top model of its brain's AI by default (for the owner: Opus 5.5). Quota is recoverable: a run pauses for limits and resumes after the reset. A role or task kind moves to a cheaper model only after an evaluation on the fixtures shows no loss and the owner confirms it; an attempt on a cheaper model that is sent back retries on the top model (owner, 5 Dec 2026; P4-T12) |
+| Quality first: top model by default | Every role runs on the top model of its brain's AI by default (for the owner: Opus 5.5). Quota is recoverable: a run pauses for limits and resumes after the reset. A task kind moves to a cheaper model only after an evaluation on the bench shows no loss and the owner confirms it; an attempt on a cheaper model that is sent back retries on the top model. Until then nothing runs on a cheaper model (owner, 5 Dec 2026; P4-T12, P5-T4) |
 
 ### Cost and limits
 
