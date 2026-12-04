@@ -199,7 +199,8 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-T1b | Worker hand-off without a reasoning note (P3-G finding 65) | P3-T1 | S | done |
 | P3-T1c | Grouped hand-off claims reach the reviewer whole (P3-G finding 67) | P3-T1b | S | done |
 | P3-T5b | Exploratory report survives a bad field; nothing found is lost (P3-G finding 68) | P3-T5 | S | done |
-| P3-G | Phase 3 gate (rerun the third criterion after P3-T1c and P3-T5b; the 23 Nov 11:17 run's first two stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b | S | blocked (criterion 3: 4 heading-line claims reached `review.json` without their nested text, finding 70; follow-up P3-T1d) |
+| P3-T1d | A labelled line takes the lines nested under it (P3-G finding 70) | P3-T1c | S | todo |
+| P3-G | Phase 3 gate (rerun criterion 3's claims part after P3-T1d; the 23 Nov 11:17 run's first two criteria and G3's exploratory part stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b, P3-T1d | S | todo |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |
 | P4-T2 | Designer tools and design artifacts | P4-T1 | M | todo |
 | P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | todo |
