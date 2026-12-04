@@ -343,10 +343,12 @@ launched Claude Code worker in the sandbox with no safeguard refusal, and each c
   attempt over its claims' form; raise `CLAIM_LENGTH` or `CLAIMS_LIMIT`.
 - **Acceptance:** `handoffs/j-api-heading-claims.md` gives 11 claims; the Lists claim
   includes "Inbox is created on first start", the revision guard claim "A stale `rev` gives
-  409", the Todos claim "Ids are not reused" and the Browser safety claim "give 403"; the
-  "Not checked" and "Choices the contract left open" bullets stay out.
-  `handoffs/j-api-grouped-claims.md` still gives 16 claims and `handoffs/j-ui-inline-claims.md`
-  the same 8; a labelled line ending in ":" followed by an unindented list takes that list;
-  a nested line with its own label stays a separate claim; a note-shaped section nested
-  under a labelled line stays out; a launched stand-in worker's heading-line claims reach
-  `review.json` whole. The live check is the P3-G third rerun.
+  409", the Todos claim "Ids are not reused" and the Browser safety claim "give 403"; the 3
+  `[assumed]` bullets under "Not checked" stay separate claims, no text from "Not checked" or
+  "Choices the contract left open" is joined into a `[verified]` claim, and the unlabelled
+  "Choices" bullets reach no claim. `handoffs/j-api-grouped-claims.md` still gives 16 claims
+  and `handoffs/j-ui-inline-claims.md` the same 8; a labelled line that is not a list item,
+  ends in ":" and is followed by an unindented list takes that list; a nested line with its
+  own label stays a separate claim; a note-shaped section nested under a labelled line stays
+  out; a launched stand-in worker's heading-line claims reach `review.json` whole. The live
+  check is the P3-G third rerun.
