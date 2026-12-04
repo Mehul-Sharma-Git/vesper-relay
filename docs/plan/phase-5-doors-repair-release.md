@@ -64,7 +64,9 @@ criteria agreed before it runs.
      copies the skill for assistants without plugins (today's `install` behaviour).
   3. **Sandbox image:** a GitHub Actions workflow builds `sandbox/Dockerfile` for arm64 and
      amd64 and pushes it to GitHub's container registry with the release version tag;
-     `vesper setup` pulls it instead of building locally.
+     `vesper setup` pulls it instead of building locally. The workflow uses buildx with
+     `cache-from`/`cache-to` `type=gha,mode=max`, builds arm64 on native `ubuntu-24.04-arm`
+     runners (not QEMU), and Trivy scans the pushed image (`ci.md`, P4-T7).
   4. **`vesper open`:** writes a small static HTML index of the current run (plan files,
      wireframes, design directions, check results) and opens it in the default browser.
 - **Acceptance:** a fresh macOS user account can install via the plugin and via `uv tool`,
