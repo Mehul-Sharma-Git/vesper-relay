@@ -5,11 +5,14 @@ builds faithfully; the Go backend, planner and tech lead work at a senior level 
 default stack.
 
 **Owner's priority:** the designer is the most important agent. AI code works after
-testing; design stays generic. Tasks P4-T1 to P4-T4 come first in this phase.
+testing; design stays generic. Tasks P4-T1 to P4-T4 come first in this phase, after
+P4-T10 (Vesper's own CI, size S), which comes first of all (owner, 4 Dec 2026).
 
 **Phase gate (P4-G):** two briefs (Pocket Todo again, and a bakery landing page) run
 through the new flow. All design gates pass, the components-first step happens, and the
-owner rates both designs above the same brief done by the same AI without Vesper.
+owner rates both designs above the same brief done by the same AI without Vesper. The
+exported Pocket Todo includes a CI file that passes `actionlint` and runs the same commands
+as its gates (P4-T11).
 
 Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
@@ -189,8 +192,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      queue, CDN, realtime, search, storage → now / later + trigger / no); decision record
      (ADR) template; library rubric (maturity, maintenance, licence, size, security
      history, lock-in); light threat model; operations plan (logs, alerts, backups,
-     migrations, recovery). The architecture artifact named in `planning.json` must follow
-     the options-memo and component-table templates at `full` depth.
+     migrations, recovery, and a CI/CD section: which jobs run, on which triggers, what
+     they cache, and which gates they run). The architecture artifact named in
+     `planning.json` must follow the options-memo and component-table templates at `full`
+     depth.
   2. Decision records persist: in Git runs under `docs/adr/` of the target repo; in new
      builds inside the exported app. Later runs must follow or explicitly supersede them.
   3. Default stance "simple now, scale later when a named trigger is hit"; boring tech.
@@ -200,6 +205,13 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      `appendix-a-research.md` section 3, plus the external database once chosen (open item).
   6. Changing the role file changes its revision: update the fixture's
      `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks it).
+  7. `team/knowledge/technical-lead/ci.md` with `last_checked`: the one CI rule set for
+     Vesper's own CI (P4-T10) and the projects it builds (owner, 4 Dec 2026). It covers
+     fresh runners; caches keyed on lockfile hashes; buildx `type=gha,mode=max`; parallel
+     lint, test and scan jobs; sharding slow tests; shallow checkout; narrow path filters
+     and the required-checks catch (a filtered-out run reports no checks); concurrency with
+     `cancel-in-progress` on pull requests; one trigger per event; timeouts; least
+     permissions; actions pinned to commit SHAs.
 - **Acceptance:** a `full`-depth fixture includes an options memo, component table and ADR;
   `spike` refuses to run without owner confirmation; the hosting pack warns when a design
   stores data on local disk.
@@ -214,7 +226,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   - `go-api`: `net/http`, `slog`, health and readiness, `api/openapi.yaml`, `migrations/`,
     Makefile targets for every P4-T5 quality gate.
   Pin exact versions checked at implementation time; commit lockfiles; each seed's own
-  command gates pass out of the box inside the sandbox.
+  command gates pass out of the box inside the sandbox. Each seed ships
+  `.github/workflows/ci.yml` following `team/knowledge/technical-lead/ci.md` (P4-T7) and
+  running its command gates; Trivy scans its lockfiles, and its image when it has a
+  Dockerfile (owner, 4 Dec 2026).
 - **Acceptance:** `vesper start --mode build --seed vite-app` produces a seed that passes its
   gates; the same for the other two seeds.
 
@@ -259,3 +274,89 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   claims in `review.json`; the fallback with its warning. Live: one launched Claude Code
   worker in the Docker sandbox hands off through the tool, and Codex too when its sandbox
   login is set up.
+
+## P4-T10 — Vesper's own CI
+
+- **Owner decisions (4 Dec 2026):** Vesper's own CI and the CI of the projects it builds
+  follow one rule set, `team/knowledge/technical-lead/ci.md` (written in P4-T7).
+  `verify (macos-latest)` leaves pull requests and runs on pushes to `dev` and `main`; the
+  owner's local step-6 run covers macOS for PRs. CI gets a `ruff` lint job (CI only: the
+  runner stays standard-library). This is the first task of phase 4.
+- **Why:** `.github/workflows/checks.yml` is triggered `on: [push, pull_request]`, so every
+  PR commit runs twice (push and pull_request pairs on every plan branch); it has no
+  `concurrency` and no `timeout-minutes` on `verify`. The critical path is one unittest
+  process: 186 s on Ubuntu and 266 s on macOS (430 tests then; 491 on 4 Dec). The macOS job
+  often waits for a runner and is cancelled at about 900 s (4 of 15 recent runs).
+  `playwright install --with-deps` takes 23–49 s with no cache. There is no lint, the
+  actions are pinned to `@v6` tags rather than commit SHAs, there is no Dependabot, and the
+  stockroom job installs Playwright 1.62.1 with `--no-package-lock` while
+  `sandbox/Dockerfile` pins 1.65.1. The repo is public.
+- **Read first:** `.github/workflows/checks.yml`, `docs/plan/README.md` ("CI and macOS",
+  "Branches, PRs and merging"), `CLAUDE.md` (merge rule), `examples/stockroom-browser/`
+  (`package.json`), `sandbox/Dockerfile` (the Playwright pin), `tests/` (which test files
+  read `docs/` or `team/` paths: 16 do, including `docs/plan/fixtures/`).
+- **Change:**
+  1. Triggers: `push` on branches `dev` and `main`, plus `pull_request`. One workflow run per
+     PR commit.
+  2. `concurrency` group `${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`,
+     `cancel-in-progress` true only for `pull_request` events.
+  3. `timeout-minutes` on every job.
+  4. Shards: a standard-library `scripts/ci_shard.py` sorts `tests/test_*.py` and assigns
+     them to about 4 shards deterministically; a guard fails when a test file is in no shard
+     or in two. Ubuntu runs the shards on Python 3.11, 3.12, 3.13 and 3.14 in parallel.
+  5. The macOS job runs only on push events.
+  6. `actions/cache` for `~/.cache/ms-playwright`, keyed on the Playwright version. Pin the
+     stockroom's Playwright version and commit its lockfile.
+  7. Pin every action to a commit SHA, and add `.github/dependabot.yml` for
+     `github-actions`.
+  8. `persist-credentials: false` on every checkout; keep `permissions: contents: read`.
+  9. `paths-ignore` only for files that no test and no runner code reads, each confirmed by
+     grep. Candidates: `README.md`, `START-HERE.md`, the top-level `docs/plan/*.md`. Never
+     `docs/plan/fixtures/`, `team/` or `docs/` files a test reads.
+  10. Lint: a parallel `lint` job installs a pinned `ruff` in CI and runs `ruff check` with
+      its default rules, configured in `ruff.toml`. Fix what it reports in the same PR
+      without changing behaviour (the tests prove it), or ignore a rule per file with a
+      reason in `ruff.toml`.
+  11. Update the README's "CI and macOS" rule and `CLAUDE.md`'s merge rule: macOS is no
+      longer a PR check; a PR that changes only ignored paths has no checks, which counts as
+      green and is stated in the PR.
+- **Do not:** weaken any existing check (every test and the replay still run on Ubuntu for
+  every PR that changes a path that is not ignored); add a third-party import to the runner;
+  use `pull_request_target`.
+- **Acceptance:** one workflow run per PR commit; a second push to a PR cancels the first
+  run; a unit test proves the shard guard fails on a missing test file (and on one in two
+  shards); the shard counts add up to every test file, and every test still runs; `ruff
+  check` passes in CI; the PR records PR wall-clock time before and after (today about
+  200 s on Ubuntu, plus the macOS wait).
+
+## P4-T11 — CI runs the gates, not a second list
+
+- **Owner decisions (4 Dec 2026):** generated projects get CI on GitHub Actions only for
+  v1.0. Trivy scans the lockfiles, and also the image when the project has a Dockerfile.
+  In Git mode Vesper never edits a user's existing CI unless the task is about CI; gaps go
+  to the advisory backlog (P2-T7). No DevOps agent: the tech lead decides the CI shape (the
+  operations plan, P4-T7), the starter seeds carry it (P4-T8), QA's command gates are its
+  single source, and the reviewer's security lens covers workflow edits
+  (`builder/review_gate.py`, `SECURITY_PATH` already treats `workflows` paths as
+  security-sensitive).
+- **Why:** Vesper writes no CI for the projects it builds. Its local equivalents are the
+  command gates in a throwaway sandbox copy, the dependency caches under
+  `<run>/.builder/cache/` (`builder/runner.py`) and the sandbox image tagged by a hash of
+  its Dockerfile. A project's CI that lists its own commands drifts from the gates that
+  approved it.
+- **Read first:** `builder/contracts.py` (the contract's command gates), `builder/runner.py`
+  (gates, the dependency cache), `builder/review_gate.py` (`SECURITY_PATH`),
+  `builder/git_bridge.py`, `builder/decisions.py` (the advisory backlog),
+  `team/knowledge/technical-lead/ci.md` (P4-T7), the seeds' `ci.yml` (P4-T8),
+  `sandbox/Dockerfile`.
+- **Change:**
+  1. A check that a project's `.github/workflows/ci.yml` runs exactly the contract's command
+     gates: none missing, none added that the contract lacks.
+  2. `actionlint` in the sandbox image (pinned), run as a gate for any project with a
+     workflow file.
+  3. Git mode: read the repository's existing CI and record each gap against `ci.md` as an
+     advisory (P2-T7). Never edit it unless the task is about CI.
+- **Do not:** edit a user's existing CI outside a CI task; add a CI provider other than
+  GitHub Actions; add a DevOps role.
+- **Acceptance:** a fixture whose workflow drops a gate fails the check; a broken workflow
+  fails `actionlint`; a Git-mode fixture with weak CI produces advisories and no edit.
