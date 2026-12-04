@@ -380,7 +380,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Read first:** `builder/usage.py` (`record_call`, `total_tokens`, `calibrate`,
   `samples_for`, `percent_band`, `estimate`, `limit_check`), `builder/runner.py` (`run`, the
   `limit_check` call before a job's first attempt), `builder/brains/claude_code.py` and
-  `builder/brains/codex.py` (what each reports: token detail, model), `tests/test_usage.py`,
+  `builder/brains/codex.py` (what each reports: token detail, model), `builder/brains/__init__.py`
+  (`note_call`, which passes an adapter's counts to `record_call`), `tests/test_usage.py`,
   P2-T3, P2-T4 and P2-T9 in the phase 2 file, `docs/USAGE.md`.
 - **Change:**
   1. **Weighted tokens.** Calibration, estimates and the guard count a call's tokens with
