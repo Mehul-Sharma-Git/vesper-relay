@@ -1,24 +1,25 @@
 """Configurable gate timeouts and reviewer limits (P1-T3)."""
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.contracts import BuilderError
-from builder.brains import ADAPTERS, Brain, LEGACY, command as brain_command
-from builder.providers import review_limits
-from builder.runner import Runner
-
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 import test_builder
 import test_rc1
 from test_rc1 import verdict
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
+from builder.brains import ADAPTERS, LEGACY, Brain
+from builder.brains import command as brain_command
+from builder.contracts import BuilderError
+from builder.providers import review_limits
+from builder.runner import Runner
 
 CLAUDE = Brain("claude-code", ADAPTERS["claude-code"])
 SLOW_GATE = ("import time\ntime.sleep(1.5)\n"
@@ -253,7 +254,7 @@ class ReviewPlanLimitTests(unittest.TestCase):
         import subprocess
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(self.case.root),
                                  "review-plan", "--brain", "claude-code", "--trust-host",
-                                 "--review-timeout", "0"], capture_output=True, text=True)
+                                 "--review-timeout", "0"], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("Review timeout", result.stderr)
 

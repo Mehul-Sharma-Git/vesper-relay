@@ -30,7 +30,7 @@ suspected advisory (P3-T4) and waits for the owner too.
 """
 from pathlib import Path
 
-from .contracts import fingerprint, read_json, require
+from .contracts import read_json, require
 from .review_gate import DECISION_CATEGORIES
 
 FILE = "backlog.json"

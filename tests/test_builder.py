@@ -1,13 +1,14 @@
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
+
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,7 @@ class BuilderTests(unittest.TestCase):
         return [*CLI, "--project", str(self.project), *args]
 
     def command(self, *args, code=0, env=None):
-        result = subprocess.run(self.args(*args), capture_output=True, text=True, env=env)
+        result = subprocess.run(self.args(*args), capture_output=True, text=True, env=env, check=False)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return json.loads(result.stdout) if result.stdout else result.stderr
 

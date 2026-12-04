@@ -16,13 +16,22 @@ keep running on their jobs; nothing is removed, edited or reassigned. Adding a c
 protected action (P2-T2): a human confirms it on the add-check sheet.
 """
 import json
-from pathlib import Path
 import shlex
 import shutil
+from pathlib import Path
 from uuid import uuid4
 
-from .contracts import (BuilderError, fingerprint, id_list, inventory, read_json, require, safe_path,
-                        validate_check, validate_command)
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    id_list,
+    inventory,
+    read_json,
+    require,
+    safe_path,
+    validate_check,
+    validate_command,
+)
 
 FOLDER = "amendments"
 RECORD = "amendment.json"

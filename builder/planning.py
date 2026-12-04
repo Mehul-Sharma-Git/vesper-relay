@@ -1,11 +1,20 @@
 """Impact-proportionate architecture handoffs and digest-bound plan criticism."""
 import json
-from pathlib import Path
 import re
 import tempfile
+from pathlib import Path
 from uuid import uuid4
 
-from .contracts import BuilderError, fingerprint, inventory, nonempty, read_json, require, reviewed_text, safe_path
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    inventory,
+    nonempty,
+    read_json,
+    require,
+    reviewed_text,
+    safe_path,
+)
 from .review_gate import CATEGORIES, CATEGORY_PROMPT
 from .team import profile, render
 
@@ -347,7 +356,8 @@ def citable_files(bundle):
 def review_plan(runner, report=None, *, external_attested=False, brain=None, launcher=None, trust_host=False,
                 review_timeout=PLAN_REVIEW_TIMEOUT, review_max_turns=20):
     """Independent critique of the exact plan packet: an attested report or a launched reviewer brain."""
-    from .brains import command as brain_command, launch, parse_result, reply_path
+    from .brains import command as brain_command
+    from .brains import launch, parse_result, reply_path
     from .contracts import review_bundle
     from .providers import review_limits
     from .review_gate import STRICT_ENDING

@@ -11,8 +11,8 @@ Planning depth is not a config key; it comes from ``plan/planning.json``.
 """
 import json
 import os
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
 from .contracts import BuilderError, require
 from .providers import review_limits

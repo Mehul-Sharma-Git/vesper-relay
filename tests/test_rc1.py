@@ -1,14 +1,12 @@
-from test_planning import narrow
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
+from pathlib import Path
 
-import test_vesper
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_vesper
+from test_planning import narrow
 
 
 def verdict(preview, decision="approve"):
@@ -155,7 +153,7 @@ class TeamTests(unittest.TestCase):
         (Path(attempt["workspace"]) / "app.js").write_text("export const loading = false;\n")
         done = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project", str(project),
                                "submit", attempt["id"]], cwd=self.repo, env=self.env, capture_output=True,
-                              timeout=120)
+                              timeout=120, check=False)
         self.assertEqual(done.returncode, 0, done.stdout.decode() + done.stderr.decode())
         preview = json.loads(done.stdout)
         self.assertEqual(preview["outcome"], "awaiting_review")
@@ -377,7 +375,7 @@ class RepairTests(unittest.TestCase):
         sheets = self.root / "sheets"
         self.env.update(VESPER_TEST_CONFIRM_ANSWER="yes", VESPER_TEST_SHEETS=str(sheets))
         fixed = cmd("repair-commit", "--digest", patch["digest"])
-        sheet = sorted(sheets.glob("*-commit-repair.txt"))[-1].read_text()
+        sheet = max(sheets.glob("*-commit-repair.txt")).read_text()
         for field in ("Failure: fixture-marker", "vesper.py: +2 −0 lines", "Tests added: none",
                       "Independent review:", ": approve (codex)", f"Patch digest: {patch['digest'][:12]}"):
             self.assertIn(field, sheet)

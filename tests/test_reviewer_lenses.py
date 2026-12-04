@@ -11,23 +11,24 @@ big diffs get a note, and each finding's outcome calibrates the reviewer.
   per lens."""
 import json
 import os
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_agent_foundation
+import test_planning
+
 from builder import calibration, review_gate
 from builder.brains import Selection
 from builder.contracts import BuilderError
 from builder.learning import summary
 from builder.planning import review_plan
 from builder.usage import estimate
-import test_agent_foundation
-import test_planning
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 PACKET = {"attempt_id": "a", "base_digest": "b", "candidate_digest": "c", "checks": []}

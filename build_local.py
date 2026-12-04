@@ -2,15 +2,15 @@
 """Local Builder command-line entry point."""
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from builder.brains import ADAPTERS, LEGACY, Selection, legacy, load_settings
 from builder.contracts import BuilderError, read_json, require
-from builder.providers import check_launcher
-from builder.sandbox import BACKENDS, backend
-from builder.runner import Runner
 from builder.learning import record
+from builder.providers import check_launcher
+from builder.runner import Runner
+from builder.sandbox import BACKENDS, backend
 
 
 def review_limit_options(parser):

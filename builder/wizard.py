@@ -10,10 +10,10 @@ for the plan-usage reserve, writes the personal config, and finishes with `vespe
 Running commands for the user (Homebrew installs, ``colima start``, the image build) is
 always offered, never done without a yes, and never uses sudo.
 """
-from datetime import date
 import os
-from pathlib import Path
 import tempfile
+from datetime import date
+from pathlib import Path
 
 from .brains import ADAPTERS
 from .config import DEFAULTS, load_config, personal_path

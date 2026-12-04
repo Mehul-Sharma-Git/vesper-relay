@@ -1,16 +1,15 @@
 """Stockroom local HTTP service."""
 import argparse
-from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from pathlib import Path
 import re
-from socketserver import TCPServer
 import sqlite3
 import sys
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
-
 
 ROOMS = ("Kitchen", "Bedroom", "Bath", "General")
 STATUSES = ("needed", "bought")

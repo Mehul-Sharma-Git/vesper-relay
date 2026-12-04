@@ -2,11 +2,10 @@
 import ast
 import difflib
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 from .contracts import BuilderError, nonempty, require, safe_path
-
 
 AREAS = ("requirements", "correctness", "scope", "tests", "maintainability", "security")
 # Every finding names its kind (P2-T7); a security or data advisory waits for the owner's decision.
@@ -81,15 +80,15 @@ LENSES = ("correctness", "security", "performance", "readability")
 LENS_FOCUS = {
     "correctness": ("does every requirement, failure path, retry and concurrent change behave as the plan says",
                     "correctness race condition retry idempotency stale state error handling partial write"),
-    "security": ("what can a threat inside the owner's threat model reach: authorization and object ownership, "
-                 "injection, CSRF, CORS and Origin, secrets in logs, unbounded input, error leakage",
-                 "security authorization object ownership injection CSRF CORS Origin secret log unbounded input "
-                 "error leakage"),
-    "performance": ("what grows with data or traffic: N+1 queries, unbounded reads or bodies, work repeated per "
-                    "request, missing limits and timeouts",
+    "security": (("what can a threat inside the owner's threat model reach: authorization and object ownership, "
+                 "injection, CSRF, CORS and Origin, secrets in logs, unbounded input, error leakage"),
+                 ("security authorization object ownership injection CSRF CORS Origin secret log unbounded input "
+                 "error leakage")),
+    "performance": (("what grows with data or traffic: N+1 queries, unbounded reads or bodies, work repeated per "
+                    "request, missing limits and timeouts"),
                     "performance N+1 query unbounded input pagination timeout"),
-    "readability": ("what will mislead the next person to change this code: names, structure, duplicated sources of "
-                    "truth, hidden control flow, conventions of the language",
+    "readability": (("what will mislead the next person to change this code: names, structure, duplicated sources of "
+                    "truth, hidden control flow, conventions of the language"),
                     "readability naming structure Go TypeScript style"),
 }
 LENS_PASSAGES = 5
@@ -187,10 +186,10 @@ def merge(reports, packet):
 def lens_prompt(lens, passages=()):
     """The part of a lens reviewer's prompt that names its lens and its knowledge passages."""
     focus = LENS_FOCUS[lens][0]
-    lines = [f"Lens: {lens}. This candidate gets four independent reviews, one per lens (correctness, security, "
+    lines = [(f"Lens: {lens}. This candidate gets four independent reviews, one per lens (correctness, security, "
              f"performance, readability), merged by Vesper. Yours is {lens}: {focus}. Report what this lens finds "
              "in full, by the blocking rule above; still fill every evidence area, saying where it is outside "
-             "your lens."]
+             "your lens.")]
     if passages:
         lines.append(f"Knowledge passages for the {lens} lens from the reviewer knowledge pack (approved reference, "
                      "best match first):")
@@ -198,7 +197,7 @@ def lens_prompt(lens, passages=()):
             body = "\n".join("  " + line for line in hit["text"].split("\n"))
             lines.append(f"- {hit['file']} > {hit['heading']}\n{body}")
     return "\n".join(lines) + "\n"
-SECURITY_PATH = re.compile(r"(^|[/_.-])(auth\w*|acl|permissions?|secrets?|tokens?|crypto\w*|tenants?|workflows)([/_.-]|$)", re.I)
+SECURITY_PATH = re.compile(r"(^|[/_.-])(auth\w*|acl|permissions?|secrets?|tokens?|crypto\w*|tenants?|workflows)([/_.-]|$)", re.IGNORECASE)
 
 
 def needs_security(job, paths):
@@ -239,7 +238,7 @@ def validate_report(data, packet):
     return blockers
 
 
-FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)```", re.S)
+FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)```", re.DOTALL)
 # A report is an object with keys, so only these "{" positions can start one. Each failed
 # start costs time in proportion to its position, so a reply with more failed starts than
 # any real one has is treated as holding no report; this keeps hostile replies linear.
@@ -385,7 +384,7 @@ JS_DEFINITION = re.compile(r"""
     | \bclass\s+(?P<class>[A-Za-z_$][\w$]*)
     | (?P<arrow>[A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s+)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?=\{)
     | (?P<method>[A-Za-z_$][\w$]*)\s*\([^()]*\)\s*(?::\s*[^{;=]+)?(?=\{)
-""", re.X)
+""", re.VERBOSE)
 GO_DEFINITION = re.compile(r"\bfunc\s*(?:\([^()]*\)\s*)?(?P<function>[A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*\(")
 
 

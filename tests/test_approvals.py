@@ -2,18 +2,18 @@
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import stand_in  # noqa: F401  (sets VESPER_TEST_CONFIRMER for this process)
-import test_vesper
 import test_planning
+import test_vesper
 
 from builder import approvals
 from builder.contracts import BuilderError
@@ -172,7 +172,7 @@ class PocketTodoSheetTests(unittest.TestCase):
 
     def text(self, project, *args):
         p = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project", str(project),
-                            *args], cwd=self.repo, env=self.env, capture_output=True, text=True)
+                            *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         return p.stdout
 

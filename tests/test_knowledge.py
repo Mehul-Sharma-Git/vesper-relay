@@ -1,29 +1,27 @@
 """Knowledge packs (P3-T2): front matter, BM25 search over paragraphs, the top passages in the
 worker's brief with the pack mounted read-only at /knowledge, the pack in the role's revision,
 and a staleness warning for facts not rechecked in 180 days."""
-from datetime import date, timedelta
-import io
 import json
-import os
-from pathlib import Path
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import warnings
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import test_agent_foundation as foundation
+
 from builder import knowledge, team
-from builder.brains import Selection
 from builder.contracts import BuilderError
 from builder.providers import worker_prompt
 from builder.sandbox import agent_job
-import test_agent_foundation as foundation
 
 TODAY = date.today().isoformat()
 
@@ -198,7 +196,7 @@ class FingerprintTests(unittest.TestCase):
     def test_a_pack_file_change_changes_the_role_revision(self):
         before = team.profile("qa")
         self.assertTrue(before["knowledge"])
-        name = sorted(before["knowledge"])[0]
+        name = min(before["knowledge"])
         path = self.team / "knowledge" / "qa" / name
         path.write_text(path.read_text() + "\nOne more line.\n")
         after = team.profile("qa")
@@ -279,7 +277,7 @@ class CommandTests(unittest.TestCase):
                                "designer", "anything"], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(none.stdout)["passages"], [])
         bad = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
-                              "nobody", "x"], capture_output=True, text=True)
+                              "nobody", "x"], capture_output=True, text=True, check=False)
         self.assertNotEqual(bad.returncode, 0)
 
 

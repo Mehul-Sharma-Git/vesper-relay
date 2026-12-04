@@ -1,7 +1,7 @@
 """Repair contract validation with command gates (appendix-b finding 21)."""
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 import stand_in  # noqa: F401  (test-only environment: confirmer and state folder)
 

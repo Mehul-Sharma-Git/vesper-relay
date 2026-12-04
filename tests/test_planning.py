@@ -1,17 +1,17 @@
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
 from build_local import initialize
 from builder.brains import ADAPTERS, Brain
 from builder.contracts import BuilderError
 from builder.runner import Runner
 from builder.team import profile
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
-
 
 SKIP_SECTIONS = ("problem", "assumptions", "estimate")
 FOCUSED_SECTIONS = ("risks", "stack", "threat_model", "reachability", "concurrency", "failure_paths")

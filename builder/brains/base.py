@@ -88,7 +88,7 @@ class Adapter:
 
     def usage(self, text):
         """Token counts from a call's reply file or log, or None. Called only when ``usage_report``."""
-        return None
+        return
 
     def environment(self, launcher, environ=None):
         """The variables the brain's process sees. A launcher logs in on its own side."""

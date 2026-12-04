@@ -12,13 +12,13 @@ Everything the checks ask the machine goes through ``Probe``, so tests can give 
 environment. ``vesper setup`` (builder/wizard.py) shares the probe and the fix texts.
 """
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from uuid import uuid4
 
 from .contracts import BuilderError
@@ -75,7 +75,7 @@ class Probe:
         """Run quietly; return (exit status, combined output). 127: not found, 124: timed out."""
         try:
             result = subprocess.run(list(map(str, argv)), env=self.environ, capture_output=True, text=True,
-                                    timeout=timeout, stdin=subprocess.DEVNULL)
+                                    timeout=timeout, stdin=subprocess.DEVNULL, check=False)
         except FileNotFoundError as exc:
             return 127, str(exc)
         except subprocess.TimeoutExpired:
@@ -87,7 +87,7 @@ class Probe:
     def show(self, argv):
         """Run with the output on the terminal (installs, builds); return the exit status."""
         try:
-            return subprocess.run(list(map(str, argv)), env=self.environ).returncode
+            return subprocess.run(list(map(str, argv)), env=self.environ, check=False).returncode
         except OSError as exc:
             print(f"vesper: {exc}", file=sys.stderr)
             return 127

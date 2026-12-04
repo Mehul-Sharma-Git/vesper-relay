@@ -15,16 +15,16 @@ act; neither is authentication against an AI that controls the machine itself.
 The only way around a confirmer is the test-only VESPER_TEST_CONFIRMER variable, which names a
 stand-in program; `vesper doctor` warns whenever it is set.
 """
-from contextlib import contextmanager
 import fcntl
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import secrets
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 
 from .contracts import BuilderError, read_json, require
@@ -78,7 +78,7 @@ def tty_confirm(action, sheet, stdin=None, stderr=None):
 
 
 def osascript(argv):
-    done = subprocess.run(argv, capture_output=True, text=True, timeout=1000)
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=1000, check=False)
     return done.stdout.strip() if done.returncode == 0 else "Cancel"
 
 
@@ -103,7 +103,7 @@ def stand_in_confirm(action, sheet, digest, program):
     """Test only: the stand-in gets the action, the digest and the full sheet; exit 0 confirms."""
     try:
         done = subprocess.run([program, action], input=sheet.full, text=True, capture_output=True, timeout=120,
-                              env={**os.environ, "VESPER_CONFIRM_DIGEST": digest})
+                              env={**os.environ, "VESPER_CONFIRM_DIGEST": digest}, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise refused(action, f"the test confirmer failed: {exc}") from exc
     if done.returncode != 0:

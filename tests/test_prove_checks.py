@@ -8,23 +8,23 @@ checks/; checks may be recorded only (`"blocking": false`, mutation scores)."""
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_planning
+
 from builder import qa
 from builder.brains import Selection
 from builder.contracts import BuilderError, inventory, validate
 from builder.planning import review_plan
-from builder.runner import Runner
-import test_planning
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 GATE = "from pathlib import Path\nimport sys\nassert 'VERSION_CHECK = True' in (Path(sys.argv[1]) / 'server.py').read_text()\n"
@@ -238,14 +238,14 @@ class ProveChecksTests(unittest.TestCase):
         self.project({"G": {"change.patch": COSMETIC}})
         command = [sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(self.root), "prove-checks",
                    "--sandbox", "none"]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertEqual(json.loads(done.stdout)["checks"][0]["outcome"], "passes_broken")
         (self.root / "checks" / "_broken" / "G" / "change.patch").write_text(BREAKS)
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual((done.returncode, json.loads(done.stdout)["passed"]), (0, True), done.stderr)
         helped = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "draft-checks", "--help"],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, check=False)
         self.assertIn("--brain", helped.stdout)
 
     def test_the_plan_sheet_shows_the_proof(self):

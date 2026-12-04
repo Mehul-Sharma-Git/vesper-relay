@@ -1,16 +1,22 @@
 """Turn a reproduced Vesper defect into an isolated, reviewed Git commit."""
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
-import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
 from .brains import ADAPTERS
-from .contracts import BuilderError, fingerprint, inventory, nonempty, read_json, require, review_bundle, safe_path
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    nonempty,
+    read_json,
+    require,
+    review_bundle,
+    safe_path,
+)
 from .git_bridge import change, file_entries, git, git_file_entries
-
 
 REPRO = "vesper_repro.py"
 RESULT_PREFIX = "VESPER_REPRO "

@@ -22,15 +22,23 @@ approval. `draft-checks` runs QA as a writer over a copy of plan/ and checks/ be
 what it changes reaches the run like any plan change, so the owner reviews it and the plan
 critique and proof are redone.
 """
-from hashlib import sha256
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import tempfile
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from .contracts import BuilderError, fingerprint, inventory, read_json, require, reviewed_contract, safe_path
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    inventory,
+    read_json,
+    require,
+    reviewed_contract,
+    safe_path,
+)
 
 BROKEN = "_broken"
 RECORD = "check-proof.json"
@@ -444,12 +452,12 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
             require(inventory(runner.root / area) == originals[area],
                     f"{area}/ changed in the run while QA drafted; nothing was copied")
         if changed:
-            for area in drafted:
-                if originals[area] == drafted[area]:
+            for area, draft in drafted.items():
+                if originals[area] == draft:
                     continue
                 staged = directory / ("staged-" + area)
                 copy_tree(workspace / area, staged)
-                require(inventory(staged) == drafted[area], "The draft changed while it was copied")
+                require(inventory(staged) == draft, "The draft changed while it was copied")
                 old = directory / ("old-" + area)
                 os.replace(runner.root / area, old)
                 os.replace(staged, runner.root / area)

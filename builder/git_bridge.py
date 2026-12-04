@@ -1,11 +1,11 @@
 """Materialize a Git baseline and deliver a guarded patch to its checkout."""
-from hashlib import sha256
 import os
-from pathlib import Path
 import shutil
 import stat
 import subprocess
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 
 from .contracts import BuilderError, inventory, require, safe_path
 
@@ -18,7 +18,7 @@ def git(cwd, *args, data=None, valid=(0,), index_file=None):
         env["GIT_INDEX_FILE"] = str(index_file)
     try:
         result = subprocess.run(["git", "--literal-pathspecs", "-C", str(cwd), *args],
-                                input=data, capture_output=True, timeout=120, env=env)
+                                input=data, capture_output=True, timeout=120, env=env, check=False)
     except FileNotFoundError as exc:
         raise BuilderError("Git is required for repository mode") from exc
     except subprocess.TimeoutExpired as exc:
