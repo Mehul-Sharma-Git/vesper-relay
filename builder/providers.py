@@ -128,12 +128,47 @@ def group_start(lines, index, inside):
     return fallback
 
 
+def group_end(lines, index, inside):
+    """Where the claim that the labelled line ``index`` (a label with other text) opens ends,
+    exclusive (P3-T1d, finding 70). A list item takes the lines nested deeper than it. A line that
+    is not a list item and ends with ":" takes the list that starts on the next line, with its
+    nested lines. The group ends at the first line at the item's depth or shallower (outside that
+    list), a heading, a line that carries its own label, or a note-shaped section; at a lone label,
+    before the item that label labels."""
+    line, start = lines[index], index + 1
+    if LIST_ITEM.match(line):
+        depth, items = indent(line), False
+    elif (line.rstrip(" \t*_").endswith(":") and start < len(lines) and start not in inside
+          and LIST_ITEM.match(lines[start])):
+        depth, items = indent(lines[start]), True  # the list's own items belong to the group
+    else:
+        return start
+    end = start
+    for below in range(start, len(lines)):
+        text = lines[below]
+        if below in inside or ANY_HEADING.match(text):
+            break
+        if CLAIM_LABEL.search(text):
+            # The item a lone label labels is that label's claim (P3-T1c), never also this one
+            # (review round 1 on PR #73).
+            owned = group_start(lines, below, inside) if bare_label(text) else None
+            return end if owned is None else min(end, owned)
+        if not text.strip():
+            continue
+        level = indent(text)
+        if level < depth or (level == depth and not (items and LIST_ITEM.match(text))):
+            break
+        end = below + 1
+    return end
+
+
 def labelled_claims(text):
     """(claims, labels left out) from a worker's final message, outside every note-shaped section.
-    A claim is a label with the text it labels: a line that carries a label and other text is kept
-    as it is; a label alone on its line labels the list item above it with every line nested under
-    that item, joined into one claim (P3-T1c, finding 67). A lone label with no list item to attach
-    to is left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
+    A claim is a label with the text it labels: a line that carries a label and other text takes
+    the lines that belong to it (see group_end; P3-T1d, finding 70); a label alone on its line
+    labels the list item above it with every line nested under that item (P3-T1c, finding 67).
+    Either way the lines are joined into one claim. A lone label with no list item to attach to is
+    left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
     CLAIMS_LIMIT."""
     lines = (text or "").replace("\u2019", "'").splitlines()
     inside = {index for start, end in note_spans(lines) for index in range(start, end)}
@@ -142,7 +177,8 @@ def labelled_claims(text):
         if index in inside or not CLAIM_LABEL.search(line):
             continue
         if not bare_label(line):
-            claims.append(line.strip())
+            end = group_end(lines, index, inside)
+            claims.append(" ".join(part.strip() for part in lines[index:end] if part.strip()))
             continue
         start = group_start(lines, index, inside)
         if start is None:
