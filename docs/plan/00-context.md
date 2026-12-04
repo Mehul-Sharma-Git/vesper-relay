@@ -106,6 +106,18 @@ Dates are 2026. "Owner" is the repository owner.
 | Phase 1 gate scope | P1-G passes with one brain (Claude) for every role. The repeat with Codex as reviewer moved to P2-G, after P2-T5 and P2-T7 (2026-11-19) |
 | Automatic repair | Detect → sort → reproduce → plan (one-tap owner OK) → repair in the sandbox → branch or PR with evidence → owner merges. Never auto-merge. Protected safety files are off-limits. Tests may be added, never edited or removed. Weekly cap. Local after failed runs in v1.0; nightly CI after v1.0 |
 
+### CI (owner, 4 Dec 2026)
+
+| Decision | Detail |
+| --- | --- |
+| One CI rule set | Vesper's own CI and the CI of the projects it builds follow one rule set, `team/knowledge/technical-lead/ci.md` (P4-T7, P4-T10) |
+| macOS off pull requests | `verify (macos-latest)` runs on pushes to `dev` and `main`, not on pull requests; the owner's local step-6 run covers macOS for PRs (P4-T10) |
+| Lint in Vesper's CI | A `ruff` lint job in CI only; the runner stays standard-library Python (P4-T10) |
+| Don't touch a user's CI | In Git mode Vesper never edits a repository's existing CI unless the task is about CI; gaps go to the advisory backlog (P2-T7, P4-T11) |
+| GitHub Actions only | Generated projects get CI on GitHub Actions only for v1.0 (P4-T8, P4-T11) |
+| Trivy | Trivy scans lockfiles, and also the image when the project has a Dockerfile (P4-T8, P5-T2) |
+| No DevOps agent | The tech lead decides the CI shape (operations plan), the starter seeds carry it, QA's command gates are its single source, and the reviewer's security lens covers workflow edits (P4-T7, P4-T8, P4-T11) |
+
 ### Default stack (per project the planner confirms or records an exception)
 
 | Layer | Choice |
