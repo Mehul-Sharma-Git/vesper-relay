@@ -97,8 +97,8 @@ def plan_sheet(root, contract, bundle, digest, store):
               "Look further: the plan/ and checks/ folders of this run"
               + (f"; wireframes: {', '.join('plan/' + name for name in wireframes[:6])}" if wireframes else ""),
               f"Digest: {short_digest(digest)}"]
-    facts = [f"Delivers: {contract['title']}", f"{len(contract['requirements'])} requirements, "
-             f"{len(contract['jobs'])} jobs", verdict, f"Risks you accept: {len(risks) + len(proposed) + len(decided)}"]
+    facts = [f"Delivers: {contract['title']}", (f"{len(contract['requirements'])} requirements, "
+             f"{len(contract['jobs'])} jobs"), verdict, f"Risks you accept: {len(risks) + len(proposed) + len(decided)}"]
     return Sheet("\n".join(lines) + "\n", short_form("Vesper Relay: approve this plan", facts, changed, digest),
                  files)
 
@@ -175,8 +175,8 @@ def repair_sheet(store, repository, summary, before, after, state):
              f"Repository: {repository}", "", "Files and lines:", *file_rows(counts), "",
              "Tests added: " + (", ".join(tests) if tests else "none"), "", "Independent review:",
              *verdicts(state), "", changed, "", f"Patch digest: {short_digest(summary['digest'])}"]
-    facts = [f"Failure: {failure}", f"{len(counts)} file{'' if len(counts) == 1 else 's'}, "
-             f"{len(tests)} test{'' if len(tests) == 1 else 's'} added"]
+    facts = [f"Failure: {failure}", (f"{len(counts)} file{'' if len(counts) == 1 else 's'}, "
+             f"{len(tests)} test{'' if len(tests) == 1 else 's'} added")]
     return Sheet("\n".join(lines) + "\n", short_form(lines[0], facts, changed, summary["digest"]), files)
 
 
@@ -207,6 +207,7 @@ def add_check_sheet(contract, record, digest, folder, changed, earlier, files, s
     """Each new check's id and its script or command, its jobs and the reason, all from the
     amendment record the confirmation locks."""
     import shlex
+
     from .approvals import entry
     check = record["check"]
     if "script" in check:

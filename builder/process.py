@@ -1,10 +1,10 @@
 """Launch bounded jobs and stop their process group if the runner disappears."""
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def stop_group(pid, sig):

@@ -5,16 +5,16 @@ Every finding the owner accepted in the four P2-G Pocket Todo runs (exported to
 gate assertion that now catches it, **covered** names the assertion that already did, and a **risk**
 cites the decision or plan item that keeps it out of the gates. The plan's two failure-path matrices
 (`plan/acceptance.md` and `planning.json`'s `failure_paths`) stay row for row in step."""
-from collections import Counter
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
@@ -112,7 +112,7 @@ class GateMessageTests(unittest.TestCase):
             page = candidate / "index.html"
             page.write_text(page.read_text().replace("<button ", '<button onclick="go()" ', 1))
             done = subprocess.run([sys.executable, "-B", str(FIXTURE / "checks" / "ui.py"), str(candidate)],
-                                  capture_output=True, text=True, timeout=60)
+                                  capture_output=True, text=True, timeout=60, check=False)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("AssertionError: No inline style or handlers: ['button onclick']", done.stderr)
 

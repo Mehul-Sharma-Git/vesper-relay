@@ -17,12 +17,13 @@ calibrates from the owner's own runs:
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
-from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
+import itertools
 import json
 import math
 import os
+from contextlib import contextmanager
+from datetime import UTC, datetime
 
 from .contracts import BuilderError, require
 
@@ -80,7 +81,7 @@ def entries(path=None):
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def total_tokens(counts):
@@ -136,7 +137,7 @@ def marked_pairs(rows, account):
     """(before, after) for each marked pair: a ``before`` reading followed directly, with no other
     reading of the account between, by the same run's ``after`` reading."""
     readings = readings_of(rows, account)
-    return [(before, after) for before, after in zip(readings, readings[1:])
+    return [(before, after) for before, after in itertools.pairwise(readings)
             if before.get("mark") == "before" and after.get("mark") == "after"
             and before.get("run") and before.get("run") == after.get("run")]
 
@@ -331,14 +332,14 @@ def for_project(contract, bundle):
 
 # Limit-aware scheduling (P2-T4) ---------------------------------------------------------------
 
-from datetime import timedelta  # noqa: E402
+from datetime import timedelta
 
 WINDOWS = {"session": timedelta(hours=5), "week": timedelta(days=7)}
 
 
 def parse_time(text):
     when = datetime.fromisoformat(text)
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 def last_reading(rows, account):
@@ -351,7 +352,7 @@ def next_reset(rows, account, limit, now):
     the one before it) plus whole windows, the first after `now`. None when no reset is recorded."""
     readings = sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account),
                       key=lambda row: row["at"])
-    resets = [later for earlier, later in zip(readings, readings[1:]) if later[limit] < earlier[limit]]
+    resets = [later for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
     if not resets:
         return None
     reset = parse_time(resets[-1]["at"])
@@ -371,7 +372,7 @@ def certain_reset(rows, account, limit, reading, now):
     P + window, the earliest end, so calls after it are never dropped (round-3 review)."""
     readings = sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account),
                       key=lambda row: row["at"])
-    drops = [(earlier, later) for earlier, later in zip(readings, readings[1:]) if later[limit] < earlier[limit]]
+    drops = [(earlier, later) for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
     if not drops:
         return None
     before, after = drops[-1]
@@ -437,7 +438,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
             # A window that certainly reset after the reading starts again from 0 at the reset.
             reset_since = certain_reset(rows, account, limit, reading, now)
             if reset_since:
-                base, start = 0.0, reset_since.astimezone(timezone.utc).isoformat(timespec="seconds")
+                base, start = 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
             else:
                 base, start = reading[limit], reading["at"]
             since = sum(row.get("tokens") or 0 for row in rows if row.get("kind") == "call"

@@ -11,13 +11,13 @@ environment (the container sees it by name, ``-e NAME``), never a command line.
 ``security -i`` on standard input, so it never appears on a command line.
 """
 import os
-from pathlib import Path
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from ..contracts import require
 
@@ -47,7 +47,7 @@ def keychain(name, environ=os.environ):
     if not security:
         return None
     result = subprocess.run([security, "find-generic-password", "-s", SERVICE, "-a", name, "-w"],
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, timeout=30, check=False)
     value = result.stdout.rstrip("\n")
     return value if result.returncode == 0 and value else None
 
@@ -87,7 +87,7 @@ def store(name, value, where, environ=os.environ):
                                                  "store it in the secrets file")
         command = f"add-generic-password -U -s {SERVICE} -a {name} -w {value}\n"
         subprocess.run([security, "-i"], input=command, capture_output=True, text=True, timeout=30,
-                       env={key: environ[key] for key in ("PATH", "HOME", "USER", "LOGNAME") if key in environ})
+                       env={key: environ[key] for key in ("PATH", "HOME", "USER", "LOGNAME") if key in environ}, check=False)
         require(keychain(name, environ) == value, f"The Keychain did not store {name}")
         return "keychain"
     require(where == "file", f"Unknown secrets store {where!r}")

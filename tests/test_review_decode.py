@@ -1,16 +1,17 @@
 import json
-from pathlib import Path
 import re
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.contracts import BuilderError
-from builder.brains import ADAPTERS, Brain
-from builder.review_gate import decode_provider_report
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
+from builder.brains import ADAPTERS, Brain
+from builder.contracts import BuilderError
+from builder.review_gate import decode_provider_report
 
 REPLIES = ROOT / "docs/plan/fixtures/pocket-todo/reviewer-replies"
 REPORT = {"attempt_id": "a1", "base_digest": "b2", "candidate_digest": "c3", "verdict": "approve",

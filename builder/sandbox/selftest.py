@@ -8,9 +8,9 @@ provider (must work, so the refusal means something). Every operation checks tha
 works, which servers started by gates need.
 """
 import json
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 from . import agent_job, backend, check_job, command_job
 

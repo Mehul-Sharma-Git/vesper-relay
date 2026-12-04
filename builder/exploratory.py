@@ -32,13 +32,13 @@ report files are now kept before anything is checked; repro may be a list of ste
 that fails its checks never discards the others: it reaches the owner as a blocker carrying the
 reason and QA's raw JSON. Only a report that can't be read at all ends the session.
 """
-from hashlib import sha256
 import json
-from pathlib import Path, PurePosixPath
 import re
 import stat
 import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from .contracts import BuilderError, fingerprint, inventory, require

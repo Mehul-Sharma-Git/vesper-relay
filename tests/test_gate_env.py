@@ -1,16 +1,16 @@
 """Gate environment pass-through (P1-T4)."""
 import json
 import os
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import CREDENTIALS
-
-import test_builder
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_builder
+
+from builder.brains import CREDENTIALS
 
 ENV_GATE = ("import json, os, sys\n"
             "from pathlib import Path\n"

@@ -1,12 +1,13 @@
 """P2-T3: usage ledger and plan-limit estimates, in % of the owner's limits and wall time."""
-from datetime import datetime, timedelta, timezone
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 import stand_in  # noqa: F401
@@ -16,7 +17,7 @@ import test_vesper
 from builder import usage
 from builder.brains import ADAPTERS, Brain
 
-START = datetime(2026, 11, 20, 8, 0, tzinfo=timezone.utc)
+START = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
 BASE = 0.5  # session % per 1k tokens in the synthetic data; the week moves a tenth as fast
 
 
@@ -31,7 +32,7 @@ def synthetic(runs, account="claude", model="sonnet", factors=(1.0, 0.92, 1.08, 
     for index in range(runs):
         tokens = [4000 + 1000 * index, 2500]
         rate = BASE * factors[index % len(factors)]
-        mark = (lambda side: {"mark": side, "run": f"run-{index}"}) if marked else (lambda side: {})
+        mark = (lambda side, index=index: {"mark": side, "run": f"run-{index}"}) if marked else (lambda side: {})
         entries.append({"kind": "reading", "account": account, "session": round(session, 2),
                         "week": round(week, 2), "at": at(clock), **mark("before")})
         for number, count in enumerate(tokens):
@@ -136,7 +137,7 @@ class LedgerTests(unittest.TestCase):
             usage.record_reading("chatgpt", 10, 20, before=run)
             self.codex_call(run, CODEX_EVENTS)
             usage.record_reading("chatgpt", 13, 20.3, after=run)
-            call = [row for row in usage.entries() if row["kind"] == "call"][0]
+            call = next(row for row in usage.entries() if row["kind"] == "call")
             self.assertEqual((call["account"], call["tokens"]), ("chatgpt", CODEX_TOKENS))
             sample, = usage.calibrate(usage.entries())[("chatgpt", None)]
             self.assertEqual(sample["tokens"], CODEX_TOKENS)
@@ -185,13 +186,13 @@ class LedgerTests(unittest.TestCase):
 
 
 class EstimateTests(unittest.TestCase):
-    contract = {"title": "Pocket Todo", "delivery": "app", "requirements": [],
+    contract: ClassVar[dict] = {"title": "Pocket Todo", "delivery": "app", "requirements": [],
                 "checks": [{"id": "G1", "script": "g.py"}],
                 "jobs": [{"id": "J_API", "role": "backend", "paths": ["server.py"], "depends_on": [],
                           "checks": ["G1"], "max_attempts": 2},
                          {"id": "J_UI", "role": "frontend", "paths": ["app.js"], "depends_on": ["J_API"],
                           "checks": ["G1"]}]}
-    bundle = {"team": {}, "planning": {"depth": "skip"}}
+    bundle: ClassVar[dict] = {"team": {}, "planning": {"depth": "skip"}}
     claude = Brain("strong", ADAPTERS["claude-code"], "sonnet")
 
     def estimate(self, entries):
@@ -374,13 +375,13 @@ class CommandTests(unittest.TestCase):
     def test_estimate_command_and_review_sheet_show_the_estimate(self):
         project = self.plan_only()
         text = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project", str(project),
-                               "estimate"], cwd=self.repo, env=self.env, capture_output=True, text=True)
+                               "estimate"], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
         self.assertEqual(text.returncode, 0, text.stderr)
         self.assertIn("Estimate", text.stdout)
         data = self.cli("--project", project, "estimate", "--json")
         self.assertEqual(data["jobs"], 1)
         sheet = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project",
-                                str(project), "review"], cwd=self.repo, env=self.env, capture_output=True, text=True)
+                                str(project), "review"], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
         self.assertIn("Estimate", sheet.stdout)
 
     def plan_only(self):

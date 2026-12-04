@@ -1,27 +1,52 @@
 """Single-writer state machine with frozen checks and verified snapshots."""
-from contextlib import ExitStack, contextmanager
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
 import sys
 import tempfile
+from contextlib import ExitStack, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
-from .amendments import package as checks_package  # the approved checks plus any added after (P2-T6)
-from .contracts import (BuilderError, fingerprint, inventory, owned, read_json,
-                        require, review_bundle, reviewed_contract, safe_path)
-from .knowledge import MOUNT as KNOWLEDGE_MOUNT, write_tree
+from .amendments import (
+    package as checks_package,  # the approved checks plus any added after (P2-T6)
+)
+from .brains import REPLY_LIMIT, launch, parse_result, reply_path, usage
+from .brains import command as brain_command
+from .brains import tools as brain_tools
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    inventory,
+    owned,
+    read_json,
+    require,
+    review_bundle,
+    reviewed_contract,
+    safe_path,
+)
+from .knowledge import MOUNT as KNOWLEDGE_MOUNT
+from .knowledge import write_tree
 from .process import run_process
-from .brains import REPLY_LIMIT, command as brain_command, launch, parse_result, reply_path, \
-    tools as brain_tools, usage
 from .providers import GATES_DIR, labelled_claims, review_limits, worker_prompt
-from .review_gate import (LENSES, LENS_FOCUS, LENS_PASSAGES, changed_line_count, downgrade, merge as merge_lenses,
-                          needs_security, prompt as review_prompt, report_schema, size_note, touched_code,
-                          validate_report, write_diff)
+from .review_gate import (
+    LENS_FOCUS,
+    LENS_PASSAGES,
+    LENSES,
+    changed_line_count,
+    downgrade,
+    needs_security,
+    report_schema,
+    size_note,
+    touched_code,
+    validate_report,
+    write_diff,
+)
+from .review_gate import merge as merge_lenses
+from .review_gate import prompt as review_prompt
 from .sandbox import Sandbox, check_job, command_job
 
 # VESPER_REGRESSION runs Vesper's whole baseline suite; 300 s stopped fitting on a Mac at P1-G.
@@ -129,7 +154,7 @@ def attempt_history(previous, limit=HISTORY_LIMIT):
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def sync_dir(path):
@@ -1228,8 +1253,9 @@ class Runner:
                 current = ready
                 pause, found = plan_usage.limit_check(
                     contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
-                    brains=lambda role: reviewer_for(current) if role == "reviewer" else selection.worker(role),
-                    now=clock() if clock else datetime.now(timezone.utc))
+                    brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
+                                                          else selection.worker(role)),
+                    now=clock() if clock else datetime.now(UTC))
                 notes += found
                 if pause:
                     return {**self.status(), "status": "paused_for_limits", "pause": pause,
@@ -1253,7 +1279,7 @@ class Runner:
             log = self.attempt_dir(attempt) / "worker.log"
             print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}", file=sys.stderr, flush=True)
 
-            def record_child(pid):
+            def record_child(pid, attempt=attempt, state=state):
                 attempt["child_pid"] = pid
                 self.save(state)
 

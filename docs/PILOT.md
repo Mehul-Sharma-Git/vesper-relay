@@ -31,7 +31,7 @@ Python 3.11+ and Node.js 22:
 
 ```sh
 cd examples/stockroom-browser
-npm install --ignore-scripts --no-package-lock
+npm ci --ignore-scripts
 npx playwright install --only-shell chromium
 npm test
 ```

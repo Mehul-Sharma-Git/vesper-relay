@@ -1,0 +1,24 @@
+# Lint for Vesper's own Python (P4-T10). It runs in CI only; ruff is never a dependency of
+# the runner, which stays standard-library Python 3.11+. Rules are ruff's defaults.
+target-version = "py311"
+extend-exclude = [
+  # Recorded evidence from the live Pocket Todo run (plan, gates, reference server): tests
+  # read these files byte for byte as they were approved, so lint never rewrites them.
+  "docs/plan/fixtures",
+]
+
+[lint.per-file-ignores]
+# SIM117: a subTest, assertRaises or patch block frames the call it checks; one `with` per
+# line keeps that frame visible. The stockroom gate starts its server inside the temp folder.
+"tests/*.py" = ["SIM117"]
+"examples/stockroom/checks/ui.py" = ["SIM117"]
+# UP031: the stand-in CLIs are Python source filled in with %, so the braces of the code
+# they hold stay literal (an f-string or format() would need every brace doubled).
+"tests/test_agent_foundation.py" = ["UP031"]
+"tests/test_exploratory.py" = ["UP031"]
+"tests/test_prove_checks.py" = ["UP031"]
+"tests/test_reviewer_lenses.py" = ["UP031"]
+# UP031 as above; FLY002: recorded CLI output and scripted answers are listed one line per
+# item, which reads as the transcript it stands for.
+"tests/test_brains.py" = ["UP031", "FLY002"]
+"tests/test_setup_doctor.py" = ["FLY002"]

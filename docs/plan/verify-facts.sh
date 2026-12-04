@@ -137,6 +137,10 @@ import json, sys; sys.path.insert(0, '.')
 from builder.team import profile
 plan = json.load(open('$PLAN_DIR/fixtures/pocket-todo/plan/planning.json'))
 sys.exit(0 if plan['architecture']['revision'] == profile('technical-lead')['revision'] else 1)"
+check "Vesper's CI: one run per PR commit, unit tests in 4 shards (scripts/ci_shard.py) on 3.11-3.14, macOS on push only, actions pinned to SHAs, ruff lint (P4-T10)" "P4-T11" \
+    sh -c 'W=.github/workflows/checks.yml; "$0" -B scripts/ci_shard.py --shards 4 --list \
+        && grep -q "scripts/ci_shard.py --shards 4 --index" $W && grep -q "if: github.event_name == .push." $W \
+        && grep -q "ruff check" $W && test -f ruff.toml && ! grep -Eq "uses: [^ ]+@v[0-9]" $W' "$PYTHON"
 
 echo
 if [ "$fail" -eq 0 ]; then

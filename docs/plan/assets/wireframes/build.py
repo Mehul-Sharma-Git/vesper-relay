@@ -1,6 +1,6 @@
 """Generate pen-and-paper wireframes for Pocket Todo directions A, B, C."""
-from pathlib import Path
 import sys
+from pathlib import Path
 
 OUT = Path(sys.argv[1])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -136,7 +136,7 @@ b_laptop = f"""<div class="flex" style="align-items:stretch;height:100%">
 <div class="flex mb" style="font-size:20px"><span>Inbox</span><span class="grow"></span><span class="hint" style="font-size:14px">rename · delete (not for Inbox)</span></div>
 <div class="r mb">{SEG}</div>{ADD}{todos(INBOX)}</div></div>"""
 
-menu_open = f"""<div class="flex mb"><span class="btn">☰ Inbox ▴</span></div>
+menu_open = """<div class="flex mb"><span class="btn">☰ Inbox ▴</span></div>
 <div class="overlay"></div><div class="drawer">
 <div style="font-size:13px;color:#777;margin-bottom:4px">LISTS</div>
 <div class="li on"><span>Inbox</span><span class="count">1</span></div>

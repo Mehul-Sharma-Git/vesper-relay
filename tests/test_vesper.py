@@ -1,13 +1,15 @@
-from test_planning import narrow
 import json
 import os
-from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+from test_planning import narrow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,7 +41,7 @@ class VesperTests(unittest.TestCase):
 
     def cli(self, *args, code=0, cwd=None, binary=False, checkout=ROOT):
         p = subprocess.run([sys.executable, "-B", str(checkout / "vesper.py"), *map(str, args)],
-                           cwd=cwd or self.repo, env=self.env, capture_output=True)
+                           cwd=cwd or self.repo, env=self.env, capture_output=True, check=False)
         self.assertEqual(p.returncode, code, p.stdout.decode() + p.stderr.decode())
         return p.stdout if binary else json.loads(p.stdout) if p.stdout else p.stderr.decode()
 
@@ -79,7 +81,7 @@ class VesperTests(unittest.TestCase):
         sheets = self.root / "sheets"
         self.env.update(VESPER_TEST_CONFIRM_ANSWER="yes", VESPER_TEST_SHEETS=str(sheets))
         command("review-candidate", "--report", report_path, "--attest-independent")
-        sheet = sorted(sheets.glob("*-attest-independence.txt"))[-1].read_text()
+        sheet = max(sheets.glob("*-attest-independence.txt")).read_text()
         for field in ("Review of: job J1", "Reviewer session it claims: not stated", "Verdict: approve, 0 blockers",
                       "this report came from a separate reviewer session, not the author", "Report: "):
             self.assertIn(field, sheet)
@@ -116,7 +118,7 @@ class VesperTests(unittest.TestCase):
         (self.repo / "app.js").write_text("export const loading = true;\n")
         self.env["VESPER_TEST_CONFIRMER"] = stand_in_path
         command("apply", "--digest", result["digest"])
-        sheet = sorted((self.root / "sheets").glob("*-apply-patch.txt"))[-1].read_text()
+        sheet = max((self.root / "sheets").glob("*-apply-patch.txt")).read_text()
         for field in (f"Repository: {result['repository']}", "Branch: ", "app.js: +1 −1 lines",
                       "J1: approve (operator)", "What changed: first confirmation",
                       f"Patch digest: {result['digest'][:12]}"):
@@ -211,6 +213,30 @@ class VesperTests(unittest.TestCase):
         self.assertIn("reproduce-first", result["guidance"])
         result = self.cli("start", "--mode", "design", "--idea", "New colors")
         self.assertNotIn("reproduce-first", result["guidance"])
+
+
+class HelpTests(unittest.TestCase):
+    """Every command's --help prints. Python 3.14 checks each help string when the parser is
+    built, so one bare % in a help string stopped every vesper command there (P4-T10 CI)."""
+
+    def walk(self, script, *words):
+        done = subprocess.run([sys.executable, "-B", str(ROOT / script), *words, "--help"],
+                              capture_output=True, text=True, timeout=60, check=False)
+        if script == "vesper.py" and "Pass --project PATH before the command" in done.stderr:
+            return 0  # a core command vesper forwards: build_local.py's walk prints its help
+        self.assertEqual(done.returncode, 0, f"{script} {' '.join(words)} --help:\n{done.stderr[-800:]}")
+        seen = 1
+        # Subcommands are listed as a positional "{a,b,c}" on a line of its own (flag choices
+        # such as "--brain {x,y}" never start a line).
+        choices = re.search(r"^ {2}\{([\w,-]+)\}", done.stdout, re.MULTILINE)
+        for word in choices.group(1).split(",") if choices else ():
+            seen += self.walk(script, *words, word)
+        return seen
+
+    def test_every_command_of_both_clis_prints_its_help(self):
+        for script in ("vesper.py", "build_local.py"):
+            with self.subTest(script=script):
+                self.assertGreater(self.walk(script), 10)
 
 
 if __name__ == "__main__":

@@ -2,9 +2,9 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HEALTHY = 'return {"runs": output}'
@@ -101,7 +101,7 @@ def replay(destination):
     env = dict(os.environ, VESPER_STATE_DIR=str(state), VESPER_TEST_CONFIRMER=str(Path(__file__).resolve().parent / "stand_in_confirmer.py"))
 
     def run(*args, cwd=destination, code=0):
-        result = subprocess.run(args, cwd=cwd, env=env, text=True, capture_output=True)
+        result = subprocess.run(args, cwd=cwd, env=env, text=True, capture_output=True, check=False)
         if result.returncode != code:
             raise RuntimeError(f'{args}: expected exit {code}, got {result.returncode}\n{result.stdout}\n{result.stderr}')
         return result.stdout

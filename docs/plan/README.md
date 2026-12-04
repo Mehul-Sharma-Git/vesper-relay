@@ -69,8 +69,9 @@ and only the owner merges into it.
 - Branch every task from an up-to-date `dev`, and open every PR into `dev`.
 - Merge into `dev` yourself only when all three are true:
   1. every step-6 check passes locally;
-  2. the PR's CI is green: every check in `gh pr checks <n>` passes, except that
-     `verify (macos-latest)` counts only when it actually ran (see "CI and macOS" below);
+  2. the PR's CI is green: every check in `gh pr checks <n>` passes. macOS is not a PR
+     check, and a PR that changes only ignored paths has no checks, which counts as green
+     and is stated in the PR (see "CI and macOS" below);
   3. an independent review passes.
 
   Then run `gh pr merge <n> --squash --delete-branch` (`--merge` only for a `/plan-sync`
@@ -92,16 +93,17 @@ and only the owner merges into it.
 
   The review passes on `VERDICT: APPROVE`. Record each round's verdict in the PR as a
   comment.
-- **CI and macOS:** the step-6 checks run locally on the owner's Mac, so they cover
-  macOS. GitHub's macOS runners are often unavailable, so `verify (macos-latest)` counts
-  only when it actually ran:
-  - It passed: fine.
-  - It ran and a test failed: CI is red. Read the log and fix it.
-  - It is still queued, or ended `cancelled` or failed with no steps run (no runner;
-    check with `gh run view <run> --json jobs`): ignore it and say so in the PR.
-
-  Wait for the other checks, not for a queued macOS job: `gh pr checks <n> --watch` can
-  sit 15 minutes on one.
+- **CI and macOS** (P4-T10): a PR runs every check on Ubuntu: the unit tests in four
+  shards on Python 3.11, 3.12, 3.13 and 3.14, the repo-fix replay, `ruff` lint and the
+  stockroom browser check. A second push to a PR cancels the first push's run.
+  - **macOS is not a PR check.** The step-6 checks run locally on the owner's Mac, so they
+    cover macOS for a PR. `verify (macos-latest)` runs on pushes to `dev` and `main`.
+    If it ran there and a test failed, `dev` is red: fix it in a new task branch. If it is
+    still queued, or ended `cancelled` or failed with no steps run (no runner; check with
+    `gh run view <run> --json jobs`), ignore it.
+  - **Ignored paths.** A PR that changes only `START-HERE.md` or the top-level
+    `docs/plan/*.md` (the `paths-ignore` list in `.github/workflows/checks.yml`: files no
+    test and no runner code reads) gets no checks. That counts as green; say so in the PR.
 - Never push to or merge into `main`. At each phase gate, `/phase-gate` opens a
   `dev` → `main` PR with the gate results; only the owner merges it.
 
@@ -201,7 +203,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-T5b | Exploratory report survives a bad field; nothing found is lost (P3-G finding 68) | P3-T5 | S | done |
 | P3-T1d | A labelled line takes the lines nested under it (P3-G finding 70) | P3-T1c | S | done |
 | P3-G | Phase 3 gate (rerun criterion 3's claims part after P3-T1d; the 23 Nov 11:17 run's first two criteria and G3's exploratory part stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b, P3-T1d | S | done |
-| P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | todo |
+| P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | done |
 | P4-T0 | Estimates the reserve guard can trust (P3-G finding 74) | P3-G | M | todo |
 | P4-T12 | Top model by default (adapter `top_model`, recorded and projected per model) | P4-T0 | M | todo |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |

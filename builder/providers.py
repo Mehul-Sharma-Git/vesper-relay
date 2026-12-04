@@ -4,9 +4,9 @@ The commands for each kind of AI live in ``builder/brains/`` (P1-T8). Brain outp
 diagnostic only."""
 import json
 import os
-from pathlib import Path
 import re
 import shlex
+from pathlib import Path
 
 from .contracts import require, reviewed_text
 from .playbook import matching_guidance
@@ -47,17 +47,17 @@ REASONING_FIELDS = ("Understanding", "Assumptions", "Options considered", "Choic
 # or at its first field, and ends at the blank line after its last field has content, at a
 # heading, or at the end of the message. Review of PR #56: the hand-off may follow the note with
 # no heading, and a note in another form must not reach the reviewer either.
-NOTE_MARKER = re.compile(r"^[ \t>#*_-]*reasoning note\b", re.I)
+NOTE_MARKER = re.compile(r"^[ \t>#*_-]*reasoning note\b", re.IGNORECASE)
 ANY_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]")
 FIELD_LABEL = r"^[ \t]*(?:[-*+][ \t]+)?[*_]*({})[*_]*[ \t]*:[*_]*"
-FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.I)
-LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.I)
+FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.IGNORECASE)
+LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.IGNORECASE)
 HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [inferred] or [assumed], as the "
                   "critical-thinking skill describes. Write one claim per bullet, with its label on the same "
                   "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
 # What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
 # is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
-CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.I)
+CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.IGNORECASE)
 CLAIMS_LIMIT = 60
 CLAIM_LENGTH = 500
 LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
@@ -217,10 +217,10 @@ def worker_prompt(contract, job, plans, manifest, failure, intake=None, speciali
     requirements = [item for item in contract["requirements"] if ids.intersection(item["checks"])]
     sections = [
         f"Job {job['id']} | Role {job['role']}\n{job['goal']}",
-        "You are in a disposable product workspace. Edit only the approved writable paths. "
+        ("You are in a disposable product workspace. Edit only the approved writable paths. "
         "Use workspace files as context. Keep secrets and external actions out of this job. "
         "The coordinator independently checks and publishes your changes. "
-        "Finish with a short summary or explain the blocker.",
+        "Finish with a short summary or explain the blocker."),
         HANDOFF_PROMPT,
         *([SHELL_PROMPT] if shell else []),
         "Approved contract (task subset)\n" + json.dumps({

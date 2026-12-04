@@ -10,6 +10,17 @@
 ## Global constraints
 No third-party imports in the runner; never weaken plan digests, scope checks, read-only review copies, independent review, human-only approvals or the Git bridge; one task per session on its own branch; stop and ask on any conflict with `docs/plan/00-context.md`.
 
+## Task P4-T10: Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff
+Depends on: P3-G · Size: S · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T10
+
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P4-T10 and every file under its "Read first"
+- [x] Create branch `plan/p4-t10-own-ci`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P4-T1: Designer knowledge pack (content)
 Depends on: P3-T2 · Size: L · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T1
 

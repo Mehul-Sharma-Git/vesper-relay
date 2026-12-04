@@ -17,15 +17,16 @@ Brains of kind 1 (the host assistant in supervised mode) need no adapter: they d
 through its commands (``prepare``/``submit``, ``review-candidate --report``).
 """
 import os
-from pathlib import Path
 import re
 import shutil
 import sys
+from pathlib import Path
 from typing import NamedTuple
 from uuid import uuid4
 
 from ..contracts import BuilderError, require
-from ..team import CONSULT_TOOLS, PROFILES, REVIEWER_TOOLS, TOOLS, WRITER_TOOLS, tools as role_tools
+from ..team import CONSULT_TOOLS, PROFILES, REVIEWER_TOOLS, TOOLS, WRITER_TOOLS
+from ..team import tools as role_tools
 from .base import Adapter, Capabilities
 from .claude_code import ClaudeCode
 from .codex import Codex
@@ -301,6 +302,24 @@ def usage(brain, text):
     return brain.adapter.usage(text) if brain.adapter.capabilities.usage_report else None
 
 
-__all__ = ["ADAPTERS", "Brain", "Capabilities", "CREDENTIALS", "LEGACY", "Selection", "arguments", "brain",
-           "command", "environment", "job", "launch", "legacy", "load_settings", "parse_result", "reply_path",
-           "resolve", "tools", "usage"]
+__all__ = [
+    "ADAPTERS",
+    "CREDENTIALS",
+    "LEGACY",
+    "Brain",
+    "Capabilities",
+    "Selection",
+    "arguments",
+    "brain",
+    "command",
+    "environment",
+    "job",
+    "launch",
+    "legacy",
+    "load_settings",
+    "parse_result",
+    "reply_path",
+    "resolve",
+    "tools",
+    "usage",
+]

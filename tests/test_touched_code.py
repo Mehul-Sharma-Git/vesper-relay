@@ -1,8 +1,9 @@
 """P2-T8: a candidate review also sweeps the code a change touches (P2-G finding 53)."""
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 import stand_in  # noqa: F401  (test-only environment)
@@ -183,7 +184,7 @@ class TouchedCodeTests(unittest.TestCase):
 
 
 class PromptTests(unittest.TestCase):
-    PACKET = {"attempt_id": "a", "base_digest": "b", "candidate_digest": "c",
+    PACKET: ClassVar[dict] = {"attempt_id": "a", "base_digest": "b", "candidate_digest": "c",
               "touched": [{"path": "server.py", "definitions": [
                   {"name": "delete_list", "kind": "function", "start": 8, "end": 18}]}]}
 

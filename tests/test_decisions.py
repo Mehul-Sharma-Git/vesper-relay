@@ -1,9 +1,10 @@
 """P2-T7: advisory backlog and decision gate (advisories and blockers end in the owner's decision)."""
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
@@ -36,7 +37,7 @@ def sheets(folder):
 
 
 class CategoryTests(unittest.TestCase):
-    PACKET = {"attempt_id": "a", "base_digest": "b", "candidate_digest": "c"}
+    PACKET: ClassVar[dict] = {"attempt_id": "a", "base_digest": "b", "candidate_digest": "c"}
 
     def report(self, *findings):
         return {**self.PACKET, "verdict": "request_changes" if any(

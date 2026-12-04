@@ -1,9 +1,9 @@
 """Local product contracts and content-addressed file inventories."""
-from hashlib import sha256
 import json
-from pathlib import Path, PurePosixPath
 import re
 import stat
+from hashlib import sha256
+from pathlib import PurePosixPath
 
 from .maintenance import MAINTENANCE_GATE
 
@@ -301,7 +301,7 @@ def review_bundle(root, *, include_critique=True, estimating=False):
         validate_repair(contract, packet)
         bundle["repair"] = packet
     if "intake" in bundle:
-        from .planning import validate_planning, attach_critique
+        from .planning import attach_critique, validate_planning
         version = bundle["intake"].get("planning_version", 1)
         require(type(version) is int and version in (1, 2), "Unsupported managed planning version")
         bundle["planning"] = validate_planning(root, contract, bundle, estimating=estimating)

@@ -1,11 +1,11 @@
 """P2-T4: limit-aware scheduling. Pause before a job that would cross the reserve; never mid-job."""
-from datetime import datetime, timedelta, timezone
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 import stand_in  # noqa: F401
@@ -13,7 +13,8 @@ import test_usage
 
 from build_local import initialize
 from builder import usage
-from builder.brains import ADAPTERS, Brain, Selection
+from builder.brains import Selection
+from builder.contracts import BuilderError
 from builder.runner import Runner
 
 # A stand-in Claude worker: writes the job's file and reports the tokens the test chose.
@@ -44,7 +45,7 @@ class Clock:
         self.offset = timedelta()
 
     def __call__(self):
-        return (self.when or datetime.now(timezone.utc)) + self.offset
+        return (self.when or datetime.now(UTC)) + self.offset
 
     def sleep(self, seconds):
         self.offset += timedelta(seconds=seconds)
@@ -73,7 +74,7 @@ class ResetTests(unittest.TestCase):
         self.assertEqual((clock().hour, clock().minute), (9, 30))
         usage.wait_until("09:00", clock=clock, sleep=clock.sleep)
         self.assertEqual((clock().day, clock().hour), (21, 9))
-        with self.assertRaises(Exception):
+        with self.assertRaises(BuilderError):
             usage.wait_until("25:00", clock=clock, sleep=clock.sleep)
 
 
@@ -85,7 +86,7 @@ class CommandTests(unittest.TestCase):
             initialize(project, "Anything")
             done = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve().parents[1] / "build_local.py"),
                                    "--project", str(project), "run", "--start-after", "25:00"],
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 2)
         self.assertIn("24-hour time", done.stderr)
 

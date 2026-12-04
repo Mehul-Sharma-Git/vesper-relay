@@ -1,11 +1,11 @@
 """Personal and project config files, precedence and `vesper config show` (P1-T7)."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -250,7 +250,7 @@ class ConfigShowTests(unittest.TestCase):
 
     def show(self, *args, code=0, env=None):
         p = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "config", "show", *args],
-                           cwd=self.repo, env=env or self.env, capture_output=True, text=True)
+                           cwd=self.repo, env=env or self.env, capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, code, p.stdout + p.stderr)
         return json.loads(p.stdout) if code == 0 else p.stderr
 
