@@ -201,7 +201,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-T5b | Exploratory report survives a bad field; nothing found is lost (P3-G finding 68) | P3-T5 | S | done |
 | P3-T1d | A labelled line takes the lines nested under it (P3-G finding 70) | P3-T1c | S | done |
 | P3-G | Phase 3 gate (rerun criterion 3's claims part after P3-T1d; the 23 Nov 11:17 run's first two criteria and G3's exploratory part stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b, P3-T1d | S | done |
-| P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | todo |
+| P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | doing |
 | P4-T0 | Estimates the reserve guard can trust (P3-G finding 74) | P3-G | M | todo |
 | P4-T12 | Top model by default (adapter `top_model`, recorded and projected per model) | P4-T0 | M | todo |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |
