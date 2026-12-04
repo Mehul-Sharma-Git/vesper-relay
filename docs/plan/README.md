@@ -203,6 +203,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-G | Phase 3 gate (rerun criterion 3's claims part after P3-T1d; the 23 Nov 11:17 run's first two criteria and G3's exploratory part stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b, P3-T1d | S | done |
 | P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | todo |
 | P4-T0 | Estimates the reserve guard can trust (P3-G finding 74) | P3-G | M | todo |
+| P4-T12 | Top model by default; a cheaper model only where measured (evaluate, owner clears, escalate) | P4-T0 | L | todo |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |
 | P4-T2 | Designer tools and design artifacts | P4-T1 | M | todo |
 | P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | todo |
@@ -213,7 +214,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | todo |
 | P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | todo |
 | P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | todo |
-| P4-G | Phase 4 gate | P4-T0..T11 | M | todo |
+| P4-G | Phase 4 gate | P4-T0..T12 | M | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G | M | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
