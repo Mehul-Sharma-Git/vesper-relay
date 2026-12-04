@@ -81,6 +81,16 @@ GROUPED = """[verified]
 """
 GROUPED_CLAIM = ("- **Browser safety:** - A Host of `evil.example` returns 403. - No CORS header is sent. "
                  "[verified]")
+# P3-T1d, finding 70: the label on the group's opening line, the substance nested under it, as
+# J_API wrote it in run G3.
+HEADING = """**Verified**
+- [verified] Browser safety:
+  - A Host of `evil.example` gives 403.
+  - No CORS header is sent.
+- [assumed] IPv6 binding works.
+"""
+HEADING_CLAIMS = ["- [verified] Browser safety: - A Host of `evil.example` gives 403. - No CORS header is sent.",
+                  "- [assumed] IPv6 binding works."]
 
 
 def names_no_note(test, text):
@@ -175,6 +185,89 @@ class HandoffClaimsTests(unittest.TestCase):
         (claim,) = handoff_claims(text)
         self.assertEqual(len(claim), CLAIM_LENGTH)
         self.assertTrue(claim.startswith("- **Big:** - item 0"))
+
+    def test_heading_line_claims_reach_the_reviewer_whole(self):
+        # P3-T1d, finding 70: run G3's J_API sent 4 of its 11 claims as the heading alone.
+        claims, left_out = labelled_claims((HANDOFFS / "j-api-heading-claims.md").read_text())
+        self.assertEqual((len(claims), left_out), (11, 0))
+        self.assertTrue(all(len(claim) <= CLAIM_LENGTH for claim in claims))
+
+        def claim(start):
+            (found,) = [claim for claim in claims if claim.startswith(start)]
+            return found
+        self.assertIn("Inbox is created on first start", claim("- [verified] Lists:"))
+        self.assertIn("A stale `rev` gives 409", claim("- [verified] The revision guard works:"))
+        self.assertIn("Ids are not reused", claim("- [verified] Todos:"))
+        self.assertIn("give 403", claim("- [verified] Browser safety:"))
+        self.assertNotIn("20 parallel adds", claim("- [verified] Browser safety:"))  # its labelled sibling
+        assumed = [claim for claim in claims if claim.startswith("- [assumed]")]
+        self.assertEqual(len(assumed), 3)
+        self.assertEqual(assumed, [line.strip() for line in (HANDOFFS / "j-api-heading-claims.md").read_text()
+                                   .splitlines() if line.startswith("- [assumed]")])
+        verified = " ".join(claim for claim in claims if "[verified]" in claim)
+        for outside in ("Not checked", "heavier contention", "Choices the contract", "validate the body",
+                        "case-sensitive", "Connection: close", "Changed path"):
+            with self.subTest(outside=outside):
+                self.assertNotIn(outside, verified)
+        everything = " ".join(claims)
+        for choice in ("validate the body", "case-sensitive", "Connection: close"):
+            self.assertNotIn(choice, everything)  # unlabelled "Choices" bullets reach no claim
+
+    def test_a_labelled_line_ending_in_a_colon_takes_the_list_below_it(self):
+        # P3-T1d Change 1: a labelled line that is not a list item, ends in ":" and is followed by
+        # an unindented list takes that list, with its nested lines, and stops where the list ends.
+        text = ("[verified] Lists:\n- Inbox is created.\n  - with rev 1.\n- WORK gives 409.\n"
+                "Then I refactored the cache without testing it.\n- Uses HTTP/1.0.\n")
+        self.assertEqual(handoff_claims(text),
+                         ["[verified] Lists: - Inbox is created. - with rev 1. - WORK gives 409."])
+        bold = "**Lists** [verified]:\n- Inbox is created.\n"
+        self.assertEqual(handoff_claims(bold), ["**Lists** [verified]: - Inbox is created."])
+        strong = "[verified] **Lists:**\n- Inbox is created.\n"
+        self.assertEqual(handoff_claims(strong), ["[verified] **Lists:** - Inbox is created."])
+        no_colon = "Ran the server [verified].\n- Inbox is created.\n"
+        self.assertEqual(handoff_claims(no_colon), ["Ran the server [verified]."])  # no ":" takes nothing
+        gap = "[verified] Lists:\n\n- Inbox is created.\n"
+        self.assertEqual(handoff_claims(gap), ["[verified] Lists:"])  # only a list on the next line
+        heading = "[verified] Lists:\n## Next\n- Inbox is created.\n"
+        self.assertEqual(handoff_claims(heading), ["[verified] Lists:"])
+
+    def test_a_labelled_item_takes_only_its_nested_lines(self):
+        self.assertEqual(handoff_claims(HEADING), HEADING_CLAIMS)
+        loose = "- [verified] Todos:\n\n  - Add works.\n\n- Uses HTTP/1.0.\n"
+        self.assertEqual(handoff_claims(loose), ["- [verified] Todos: - Add works."])  # blank lines are fine
+        section = "- [verified] Todos:\n  - Add works.\n**Choices**\n  - Ids are strings.\n"
+        self.assertEqual(handoff_claims(section), ["- [verified] Todos: - Add works."])  # a shallower line ends it
+        heading = "- [verified] Todos:\n  - Add works.\n  ### Choices\n  - Ids are strings.\n"
+        self.assertEqual(handoff_claims(heading), ["- [verified] Todos: - Add works."])  # a heading ends it
+        numbered = "1. [verified] Todos:\n   - Add works.\n2. Ids are strings.\n"
+        self.assertEqual(handoff_claims(numbered), ["1. [verified] Todos: - Add works."])
+
+    def test_a_nested_line_with_its_own_label_stays_a_separate_claim(self):
+        text = ("- [verified] Todos:\n  - Add works.\n  - [assumed] Ids are never reused.\n"
+                "    - a deleted id stays gone.\n  - Done works.\n")
+        self.assertEqual(handoff_claims(text), ["- [verified] Todos: - Add works.",
+                                                "- [assumed] Ids are never reused. - a deleted id stays gone."])
+        lone = "- [verified] Todos:\n  - Add works.\n- **Lists:**\n  - Inbox exists.\n  [verified]\n"
+        self.assertEqual(handoff_claims(lone), ["- [verified] Todos: - Add works.",
+                                                "- **Lists:** - Inbox exists. [verified]"])  # P3-T1c unchanged
+
+    def test_a_labelled_line_never_takes_in_a_note(self):
+        # Do not: no line of a note-shaped section reaches the claims, nested or not.
+        nested = ("- [verified] Stale writes are refused:\n  - A stale rev gives 409.\n"
+                  "  - Options considered: a lock or a column\n  - How I'd know I'm wrong: an old write lands\n")
+        self.assertEqual(handoff_claims(nested), ["- [verified] Stale writes are refused: - A stale rev gives 409."])
+        below = "[verified] Stale writes are refused:\n" + NOTE.split("\n", 1)[1]
+        self.assertEqual(handoff_claims(below), ["[verified] Stale writes are refused:"])
+        marked = "- [verified] Stale writes:\n  - 409 on a stale rev.\n  **Reasoning note**\n  Understanding: x\n"
+        self.assertEqual(handoff_claims(marked), ["- [verified] Stale writes: - 409 on a stale rev."])
+
+    def test_a_heading_line_claim_is_cut_to_the_claim_length(self):
+        text = "- [verified] Big:\n" + "".join(f"  - item {n} {'x' * 60}\n" for n in range(20))
+        (claim,) = handoff_claims(text)
+        self.assertEqual(len(claim), CLAIM_LENGTH)
+        self.assertTrue(claim.startswith("- [verified] Big: - item 0"))
+        many = "".join(f"- [verified] claim {n}:\n  - detail {n}\n" for n in range(200))
+        self.assertEqual(len(handoff_claims(many)), CLAIMS_LIMIT)
 
     def test_the_brief_asks_for_one_claim_per_bullet(self):
         contract = {"title": "T", "delivery": "patch", "checks": [], "jobs": [],
@@ -326,6 +419,17 @@ class HandoffRunTests(unittest.TestCase):
         self.assertEqual(len(attempt["warnings"]), 1)
         self.assertIn("1 label", attempt["warnings"][0])
         self.assertIn("left out", attempt["warnings"][0])
+
+    def test_heading_line_claims_reach_review_json_whole(self):
+        # P3-T1d Acceptance: a launched stand-in worker's heading-line claims reach review.json whole.
+        bin_dir = self.stand_in()
+        (bin_dir / "said.md").write_text(HEADING)
+        self.approve_full()
+        self.assertEqual(self.run_once()["status"], "complete")
+        attempt = self.runner.state()["attempts"][-1]
+        self.assertEqual(attempt["outcome"], "accepted")
+        self.assertEqual(json.loads((bin_dir / "review.json").read_text())["claims"], HEADING_CLAIMS)
+        self.assertNotIn("warnings", attempt)
 
     def test_a_hand_off_without_labelled_claims_warns_at_full_depth(self):
         bin_dir = self.stand_in(claims=False)
