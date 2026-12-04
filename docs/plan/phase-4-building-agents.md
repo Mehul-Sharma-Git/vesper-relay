@@ -362,7 +362,7 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Acceptance:** a fixture whose workflow drops a gate fails the check; a broken workflow
   fails `actionlint`; a Git-mode fixture with weak CI produces advisories and no edit.
 
-## P4-T0 — Estimates the guard can trust (P3-G finding 74)
+## P4-T0 — Estimates the reserve guard can trust (P3-G finding 74)
 
 - **Owner decisions (4 Dec 2026):** the reserve guard may pause between a job's attempts
   (after one attempt is sent back, before the next starts); it never stops during an
@@ -378,7 +378,7 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   as 105.1 %. Phase 4's runs are longer, so a false pause costs more there (appendix B,
   finding 74, and "Gate P3-G — 2026-12-04 21:55").
 - **Read first:** `builder/usage.py` (`record_call`, `total_tokens`, `calibrate`,
-  `percent_band`, `estimate`, `limit_check`), `builder/runner.py` (`run`, the
+  `samples_for`, `percent_band`, `estimate`, `limit_check`), `builder/runner.py` (`run`, the
   `limit_check` call before a job's first attempt), `builder/brains/claude_code.py` and
   `builder/brains/codex.py` (what each reports: token detail, model), `tests/test_usage.py`,
   P2-T3, P2-T4 and P2-T9 in the phase 2 file, `docs/USAGE.md`.
@@ -392,8 +392,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      weighted tokens, and the whole call counts at that model's rate. Rates are kept per
      account and model, falling back to the account's rate as `samples_for` does now.
   3. **Typical-bad for the guard.** `limit_check` sizes each call at the 80th percentile of
-     its kind's logged calls and uses the 80th percentile of the calibrated rates; with
-     fewer than `CONFIDENT` (5) values it keeps the maximum. Calls since the last reading
+     its kind's logged calls and uses the 80th percentile of the calibrated rates. The 80th
+     percentile is `statistics.quantiles(values, n=10, method="inclusive")[7]` (linear
+     interpolation between the closest ranks, standard library); with fewer than
+     `CONFIDENT` (5) values the guard keeps the maximum. Calls since the last reading
      count at that rate too. The plan sheet's band and `usage check` keep min–max (P2-T9).
   4. **Before each attempt.** The guard checks before every attempt of a
      job, a retry included, and projects one attempt (its worker call, its reviews, its QA
@@ -406,11 +408,11 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Acceptance:** tests with synthetic ledgers: a call that is mostly cache reads weighs
   less than one of fresh output with the same total; a Claude call with no brain model is
   logged with the reported model and calibrates that model's rate, and a call whose
-  `modelUsage` lists two models is logged with the one holding more weighted tokens;
-  with 5 or more samples
-  the guard uses the 80th percentile, with 4 the maximum; a job's second attempt is checked
-  and can pause (status `paused_for_limits`, the next `run` starts attempt 2), and a running
-  attempt is never interrupted; for the same ledger the plan sheet's band and `usage
+  `modelUsage` lists two models is logged with the one holding more weighted tokens; with
+  5 or more samples the guard uses that 80th percentile (a test checks its exact value on 5
+  and on 8 samples), with 4 the maximum; a job's second attempt is checked and can pause
+  (status `paused_for_limits`, the next `run` starts attempt 2), and a running attempt is
+  never interrupted; for the same ledger the plan sheet's band and `usage
   check` still use the minimum and maximum (the 80th percentile is the guard's only).
   Replaying the usage ledger as it stood before run G4 (a fixture of its rows up to
   2026-12-04 16:25 UTC, run paths anonymised) with readings 45 % (J_API) and 48 % (J_UI)
