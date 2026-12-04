@@ -27,6 +27,14 @@ on a fresh run set up as G2 was (the fixture plan, run G's stand-in gates and ma
 intake) with `run --explore`. Each claim in `review.json` must carry its text, and J_UI's
 exploratory session must record its findings in the backlog.
 
+**P3-G third rerun (4 Dec 2026):** the second rerun on run G3 (appendix B, "Gate P3-G
+— 2026-12-02 00:22") had no safeguard refusal, and J_UI's exploratory findings reached the
+backlog, so those parts stand. 4 of J_API's first attempt's 11 claims reached `review.json`
+as a group's opening line without the bullets nested under it (finding 70). After P3-T1d,
+rerun the claims part of criterion 3 on a fresh run set up as G3 was: every job runs as a
+launched Claude Code worker in the sandbox with no safeguard refusal, and each claim in
+`review.json` carries its text. `--explore` is not needed.
+
 ---
 
 ## P3-T1 — Shared agent foundation
@@ -306,3 +314,39 @@ exploratory session must record its findings in the backlog.
   with one malformed finding records the valid ones, keeps the malformed one waiting for
   the owner with its reason, and keeps the files; invalid JSON ends the session and keeps
   the files; the existing P3-T5 tests pass. The live check is the P3-G rerun.
+
+## P3-T1d — A labelled line takes the lines nested under it
+
+- **Why:** at the P3-G second rerun (run G3) the J_API worker put the label on a group's
+  opening line ("- [verified] Lists:") and the substance in bullets nested under it.
+  `labelled_claims` keeps a labelled line that has other text as it is, so 4 of the
+  attempt's 11 claims (Lists, the revision guard, Todos, Browser safety) reached the
+  reviewer as the heading alone, without the 19 bullets beneath them (appendix B, finding
+  70). P3-T1c joined a label written alone below a group; this is the other placement.
+  J_UI and J_API's second attempt wrote one claim per line and arrived whole.
+- **Read first:** `builder/providers.py` (`labelled_claims`, `group_start`, `bare_label`,
+  `indent`, `LIST_ITEM`, `note_spans`, `CLAIM_LENGTH`, `CLAIMS_LIMIT`), `builder/runner.py`
+  (`keep_claims` and its warnings), `tests/test_agent_foundation.py` (P3-T1c's tests),
+  `docs/plan/fixtures/pocket-todo/handoffs/` (`j-api-heading-claims.md` is run G3's real
+  message), P3-T1c above, appendix B finding 70 and "Gate P3-G — 2026-12-02 00:22".
+- **Change:**
+  1. A labelled line with other text keeps every line that belongs to it, joined into one
+     claim: for a list item, the lines nested deeper than it; for a line that is not a list
+     item and ends with ":", the list that starts on the next line, with its nested lines.
+     The group ends at the first line at the item's depth or shallower (outside that list),
+     a heading, a line that carries its own label, or a note-shaped section.
+  2. A nested line that carries its own label is its own claim and is not joined into the
+     line above it. A label alone on its line is handled as P3-T1c does.
+  3. `CLAIM_LENGTH` and `CLAIMS_LIMIT` still apply, to the joined claim.
+- **Do not:** let any line of a note-shaped section reach `claims`; send unlabelled text
+  that is not nested under a labelled line; change what P3-T1c's fixtures give; reject an
+  attempt over its claims' form; raise `CLAIM_LENGTH` or `CLAIMS_LIMIT`.
+- **Acceptance:** `handoffs/j-api-heading-claims.md` gives 11 claims; the Lists claim
+  includes "Inbox is created on first start", the revision guard claim "A stale `rev` gives
+  409", the Todos claim "Ids are not reused" and the Browser safety claim "give 403"; the
+  "Not checked" and "Choices the contract left open" bullets stay out.
+  `handoffs/j-api-grouped-claims.md` still gives 16 claims and `handoffs/j-ui-inline-claims.md`
+  the same 8; a labelled line ending in ":" followed by an unindented list takes that list;
+  a nested line with its own label stays a separate claim; a note-shaped section nested
+  under a labelled line stays out; a launched stand-in worker's heading-line claims reach
+  `review.json` whole. The live check is the P3-G third rerun.
