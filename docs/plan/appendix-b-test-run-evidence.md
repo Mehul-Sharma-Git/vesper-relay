@@ -86,8 +86,11 @@ reported about $1.26 at list price (informational; the owner's plans are fixed-f
 | 67 | P3-G rerun (23 Nov–1 Dec 2026): `handoff_claims` (`builder/providers.py:99`) keeps each line that carries a label, so a grouped claim (a bold heading, nested bullets, then the label alone on its own line) reaches `review.json` as a bare `[verified]`. Run G2's J_API hand-off had 16 labelled claims; 5 arrived with no text (Inbox and lists, Todos, `rev` guard, Browser safety, Static files), reproduced by running `handoff_claims` on the worker's final message. J_UI's labels sat inside each line and all its claims arrived whole (8, then 3) | P3-T1c |
 | 68 | P3-G rerun (1 Dec 2026): the first live sandboxed exploratory sessions (`run --explore`, J_UI, Playwright in the image) ran 5.6 and 2.4 min and found real bugs in a browser (the rename field keeps the previous list's name, a draft typed during a slow save is wiped, focus falls to `BODY` after a delete), with two proposed checks. Both times `exploratory.json` was rejected: "finding 1 repro must be non-empty text". The brief asks for `"repro" (the numbered steps)`, and the validator accepts only a string; a list of steps fails this way [inferred: the file was not kept]. One bad field discards the whole report, and the report and proposed checks were in a throwaway folder, so none of the findings reached the backlog and J_UI was accepted with them. Only the session's final message in `qa.log` survives | P3-T5b |
 | 69 | P3-G rerun (23 Nov 2026), smaller: (a) the plan sheet prints a 12-character digest but `approve --digest` needs all 64 characters, so the sheet's own value is refused ("Approval digest changed"); (b) the reserve guard used a claude reading from 21 Nov, counted two days of logged calls as this session (100.3%), and gave no hint that a fresh `vesper usage record` was needed; (c) `vesper --project RUN usage --help` crashes with an argparse traceback; (d) J_API's first attempt hit its 600 s limit (exit 124) with an empty `worker.log`, because Claude Code's print mode writes only at exit, so the cause can't be seen | Open: small fixes, one follow-up task |
-| 70 | P3-G second rerun (4 Dec 2026): `labelled_claims` (`builder/providers.py:131`) keeps a labelled line as it is when the line has text besides the label, so a label on a group's opening line ("- [verified] Lists:", then nested bullets) reaches `review.json` as the heading alone. J_API's first attempt in run G3 had 11 claims; 4 were headings (Lists, the revision guard, Todos, Browser safety) and the 19 bullets nested under them, the substance of those claims, were left out. J_API's second attempt and J_UI wrote one claim per line and arrived whole (8 and 18). P3-T1c joined a lone label below a group; this is the other placement | Open: follow-up task (P3-T1d) |
+| 70 | P3-G second rerun (4 Dec 2026): `labelled_claims` (`builder/providers.py:131`) keeps a labelled line as it is when the line has text besides the label, so a label on a group's opening line ("- [verified] Lists:", then nested bullets) reaches `review.json` as the heading alone. J_API's first attempt in run G3 had 11 claims; 4 were headings (Lists, the revision guard, Todos, Browser safety) and the 19 bullets nested under them, the substance of those claims, were left out. J_API's second attempt and J_UI wrote one claim per line and arrived whole (8 and 18). P3-T1c joined a lone label below a group; this is the other placement | P3-T1d |
 | 71 | P3-G second rerun (4 Dec 2026): on a Mac running on battery, sleep stretched the run: J_API's second attempt took about 98 min of wall time and its correctness review hit the 180 s limit (exit 124) with an empty log, leaving the tested candidate `pending` until the next `run`. `time.monotonic` does not advance in sleep, and DarkWakes let the job run only in bursts. Rerunning on AC power under `caffeinate -i -s` finished it. Separately, `docker image inspect` reported "No such image: vesper-sandbox:acbcacc59f3b" once for an image that exists; the next call succeeded | Open: hold a power assertion during a run on macOS; make a review timeout retryable; with finding 69's fixes |
+| 72 | P3-G third rerun (4 Dec 2026): the first plan critique on run G4 was rejected ("Plan finding must cite a supplied file") because its proposed-risk findings cited `plan/architecture.md:A11` (and `:A9`, `:A12`, `:A13`, `:C5`, `:C6`, `:C8`). `validate_critique` (`builder/planning.py:262`) strips a `:12` or `:12-20` line suffix but not an item id, so one of the packet's 3 critique attempts was spent on a well-formed report. The retry cited plain paths and passed | Open: accept a `path:ID` citation of a supplied file; small follow-up |
+| 73 | P3-G third rerun (4 Dec 2026): `labelled_claims` cuts a claim to `CLAIM_LENGTH` (500) with no marker and no warning (`builder/providers.py:188`). J_API's joined "Browser safety:" claim in run G4 had 6 bullets; the cut fell after the fifth, so "The three security headers are on every response I checked, and there is no CORS header" never reached the reviewer, and nothing told the reviewer or the owner a claim was shortened. P3-T1d keeps the cap on a joined claim by design | Open: end a cut claim with a marker and give the attempt a warning (the cap stays); small follow-up |
+| 74 | P3-G third rerun (4 Dec 2026): the reserve guard paused a run twice that had room. It projected J_UI at 50.3 session points; J_UI used 27, even with its 2 attempts. `estimate`'s high end multiplies three worst cases: every attempt (`max_attempts`, 2), the largest call ever logged for each kind (worker 556,546 tokens against a median of 167,746; reviewer 268,177 against 89,098), and the highest calibrated rate (0.0222 % per 1k tokens; the 8 samples run from 0 to 0.0222). The token unit is noisy too: `total_tokens` adds cache reads at full weight (247,914 of J_UI's first worker call's 284,439), and every call is logged with `model: None` (the brains set no model; G4's calls were all Sonnet 5.5), so a future mix of models would share one rate. `used_since` also counts calls at the highest rate, which turned a real 48 % into a projected 105.1 %. The readings are account-wide, so they also count the coordinating assistant's session (Opus 5.5 here), which was active between J_UI's marked readings: J_UI's real cost was under 27 points, and each calibration sample carries that noise | Open: one follow-up task (weighted tokens or the logged cost, a rate per model, a percentile instead of the maximum, and a check before each attempt instead of the job's worst case); the assistant stays idle between marked readings |
 
 What worked and must be kept: plan digests, scope enforcement, the final full-gate rerun,
 export, the Claude adapter flags, and reviewers that traced every fetch against the
@@ -678,3 +681,74 @@ the J_API part has no `--after` reading before the session window reset.
 - Finding 71: hold off macOS sleep while a run is active (the runner can wrap itself in
   `caffeinate -i`) and treat a review timeout as retryable rather than leaving the candidate
   pending; with finding 69's small fixes.
+
+## Gate P3-G — 2026-12-04 21:55
+
+Result: **PASSED**. Criteria 1 and 2 stand from the 23 Nov 11:17 run, and criterion 3's
+exploratory and no-refusal parts from the 2 Dec 00:22 run (owner, phase 3 file). This third
+rerun measured criterion 3's claims part (phase 3 file, "P3-G third rerun"): every job ran as a
+launched Claude Code worker in the Docker sandbox with no safeguard refusal, and every claim in
+`review.json` carried its text. J_API again put labels on group headings ("[verified] Lists:",
+"Todos:", "Deleting a list needs its current `rev`:", "Browser safety:"), the shape that failed
+G3; all 4 reached the reviewer with their nested bullets (P3-T1d). One caveat: the joined
+"Browser safety:" claim hit the 500-character cap and its last bullet was cut, silently
+(finding 73). P3-T1d keeps the cap on a joined claim, so this counts as working to spec.
+
+Setup: owner's Mac on AC power, sandbox image `vesper-sandbox:acbcacc59f3b` (`vesper doctor`
+all ok on the second try; the first reported the image as missing, as in finding 71). Runner
+code: `dev` at `3b1e0b8` (P3-T1d merged). Brains from the owner's config: `[brains.strong]` and
+`[brains.reviewer]` both `claude-code`, macOS-dialog confirmer. Every runner call was wrapped in
+`caffeinate -i` (finding 71). Run folder **G4** under `~/.local/state/vesper-relay/gates/p3-g/`,
+set up as G3 was: the fixture's plan, run G's stand-in gates and managed intake, an empty seed.
+
+- `prove-checks --sandbox docker`: the stand-ins have no broken variants (`missing`), as before.
+- Plan critique: the first reply was rejected over a `path:ID` citation (finding 72); the retry
+  gave 12 findings, `request_changes`. The 4 blockers are the stand-in gates (three, as in G,
+  G2 and G3) and a fourth for the same gap ("no job writes the real gates"). The owner accepted
+  them by dialog and approved with the full digest (`0835fc35548a`).
+- `run`, three runner invocations: 21:59 paused before J_API (45 % reading + the job's 50.3-point
+  high estimate = 95.3 %, over 75 % with the 25 % reserve); the owner set `reserve_percent = 0`
+  for this run. 22:01 J_API, stopped at the owner's decision on F16. 22:06 paused before J_UI
+  (105.1 % projected from the 45 % reading and J_API's logged calls); a fresh reading of 48 %
+  let 22:07 J_UI run to the end (22:15, run `complete`).
+
+### Criterion 3, claims part
+
+| Part | Result | Evidence |
+| --- | --- | --- |
+| Every job runs as a launched Claude Code worker in the sandbox | **Pass** | J_API `65f1cba5`, J_UI `b97007a6` and `7dd8da4c`: adapter `claude-code`, each with a `worker.proxy.log` from the sandbox's egress proxy; `sandbox.backend = "docker"`, no `--trust-host` |
+| No safeguard refusal | **Pass** | 0 hits for "safeguard", `reasoning_extraction`, "usage policy" or "can't/cannot help/assist with" in G4's 44 logs (workers, reviewers, critique) |
+| Each claim in `review.json` carries its text | **Pass** (caveat: finding 73) | Each attempt's final message was compared with its `review.json`: every labelled line, and every line nested under one, must reach a claim, and no claim may be a bare label or a heading alone (the same check reports G3's 4 heading-only claims and 19 lost bullets). J_API `65f1cba5`: 16 labelled lines, 16 claims, 0 bare or heading-only; the 4 heading claims carry their bullets (Lists 4, Todos 3, the `rev` guard 3, Browser safety 5 of 6); 1 bullet lost to the 500-character cap. J_UI `b97007a6`: 11 and 11, all whole. J_UI `7dd8da4c`: 6 and 6, all whole. The 4 `[assumed]` "Not checked" lines stayed separate claims; the unlabelled "Judgement calls" bullets reached no claim |
+
+The reviewers used the claims: seven J_UI advisories (F27–F30, F35, F36, F40) challenge
+named `[verified]` claims (the 320px journey, markup shown as text, the 404/409 recovery) for
+having no backing log in the review copy.
+
+Reviews (four lenses each): J_API `65f1cba5` no blocker and 11 advisories; F16 (security, a
+stalled request body holds a thread; outside the threat model under A12) was accepted by the
+owner, and J_API was accepted. J_UI `b97007a6` 1 blocker (F24: `.actions{display:flex}` shows
+the `hidden` list actions; no `[hidden]` rule) and 11 advisories, returned; `7dd8da4c` fixed it
+and was accepted with 5 advisories.
+
+### Time and usage
+
+Elapsed: 21:55 (run G4 set up) to 22:18, 23 min including three pauses for the owner. The
+workers and reviews took 22:01–22:05 (J_API) and 22:07–22:15 (J_UI, two attempts). Plan usage
+(owner's `/usage`, session / weekly): 39 / 16 before (21:55); 45 / 16 after the critique;
+48 / 17 before J_UI; 75 / 18 after (22:18). 17 AI calls were logged for G4 (critique 2,
+workers 3, reviewer 12; 1,958,261 tokens). `usage check`: the J_UI part rose 27 session points
+and 1 weekly point, inside the approved bands (0–100.5 % and 0–17.6 %), but is `unchecked`
+because the 22:01 part's `--before` reading has no `--after` partner.
+
+The owner's `reserve_percent` was set to 0 for this run, to be put back to 25 afterwards.
+
+### Next
+
+- Phase 3 is done; phase 4 can start.
+- Finding 73: mark a cut claim (for example a trailing "…") and give the attempt a warning,
+  keeping `CLAIM_LENGTH`; finding 72: accept a `path:ID` citation in a plan critique. Both small,
+  with finding 69's and 71's fixes; neither blocks phase 4.
+- Finding 74: the reserve guard paused this run twice with room to spare (J_UI projected at
+  50.3 session points, used 27). One follow-up task before phase 4's longer runs: calibrate on
+  weighted tokens or the logged cost, keep a rate per model, use a percentile instead of the
+  largest call ever seen, and check before each attempt instead of reserving the job's worst case.
