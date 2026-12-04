@@ -459,9 +459,13 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Change:**
   1. **The default is the top model.** Each adapter that accepts a model declares its
      `top_model` (the vendor's name lives in the adapter, never in the core). A brain that
-     names no `model` runs its adapter's `top_model`, and the call records it. `vesper
-     setup` shows the top model as each brain's default; `vesper doctor`'s dry call checks
-     that the CLI accepts it and says which model each brain will run.
+     names no `model` runs its adapter's `top_model`, and the call records it. Estimates and
+     the guard (P4-T0) project such a brain under the model it will run, its `top_model`,
+     not under the `None` key; the adapter maps `top_model` to the model id its CLI reports,
+     so the projected key and the logged key are the same, and marked readings around its
+     runs calibrate it. `vesper setup` shows the top model as each brain's default; `vesper
+     doctor`'s dry call checks that the CLI accepts it and says which model each brain will
+     run.
   2. **"Top" and "cheaper" are config, not ranking.** A kind's top brain is the brain its
      role maps to under `[roles]` (`reviewer` for the review lenses and the critique, `qa`
      for exploratory sessions), exactly as today; Vesper never ranks models by name. A
@@ -474,13 +478,21 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   3. **Evaluation.** `vesper eval-model --kind KIND [--trials N]` runs N matched trials
      (default and minimum 3) of that kind with the kind's top brain and its `[cheaper]`
      brain, in the sandbox, on the Pocket Todo fixture: a worker kind builds its job from
-     the fixture plan against the real gates; a review kind reviews fixture candidates with
-     known defects (`solution/` and the broken variants); `critic` critiques the fixture
-     plan; `explore` explores `reference/` with a broken variant applied. Per brain it records:
-     trials whose gates passed, attempts per trial, each known defect and in how many trials
-     it was found, blockers raised, and tokens and plan usage. A **loss** is any measure on
-     which the cheaper brain is worse: fewer trials passed, more attempts in total, or a
-     known defect found in fewer trials. Doing better than the top brain is not a loss.
+     the fixture plan against the real gates; a review kind reviews `solution/`, each broken
+     variant and the clean `reference/`; `critic` critiques the fixture plan with the P3-G
+     run G stand-in gates and with its real gates; `explore` explores `reference/` with and
+     without a broken variant applied. Known defects are the fixture's: the CSRF hole
+     in `solution/`, each broken variant applied to `reference/`, and, for `critic`, each
+     stand-in gate of the P3-G run G plan. The clean inputs are `reference/` (it passes
+     every real gate) and the fixture plan with its real gates. Per brain and kind it
+     records:
+     - worker kinds: trials whose gates passed, and attempts in total;
+     - review lenses, `critic` and `explore`: each known defect and in how many trials it
+       was found, and the blockers raised on the clean input;
+     - every kind: tokens and plan usage.
+     A **loss** is any measure on which the cheaper brain is worse: fewer trials passed,
+     more attempts in total, a known defect found in fewer trials, or more blockers raised
+     on the clean input than the top brain raised. Doing better is not a loss.
      The report says "no loss" only when there is none, and otherwise lists each loss with
      both values. It is written to the program's own records under the state dir, with its
      digest. Each trial is checked by the reserve guard first (`limit_check`); a pause keeps
@@ -518,7 +530,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   `clear-model`; a clearance confirmed through the stand-in confirmer routes the kind to
   the cheaper brain, and its sheet shows every field in Change 4; a clearance is void after
   either brain's model changes; a cheaper brain that needs fewer attempts than the top brain
-  is not a loss; a sent-back attempt on a cheaper brain retries on the top brain and records
+  is not a loss, and a review kind whose cheaper brain raises more blockers on `reference/`
+  than the top brain shows a loss; a brain with no model is projected under its adapter's
+  `top_model` key, and with only Sonnet or `None`-key samples on the account the guard
+  projects it at their maximum, with the note; a sent-back attempt on a cheaper brain retries on the top brain and records
   it; `eval-model` pauses before a trial that would cross the reserve and resumes with the
   remaining trials; the plan sheet shows each job's model and prices the escalation; a
   one-brain config behaves as before except that it runs the top model. Live: one
