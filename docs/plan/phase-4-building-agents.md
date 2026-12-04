@@ -6,8 +6,9 @@ default stack.
 
 **Owner's priority:** the designer is the most important agent. AI code works after
 testing; design stays generic. Tasks P4-T1 to P4-T4 come first in this phase, after
-P4-T10 (Vesper's own CI, size S), which comes first of all, and P4-T0 (estimates the
-reserve guard can trust), which comes second (owner, 4 Dec 2026).
+P4-T10 (Vesper's own CI, size S), which comes first of all, P4-T0 (estimates the reserve
+guard can trust), which comes second (owner, 4 Dec 2026), and P4-T12 (top model by
+default), which comes third (owner, 5 Dec 2026).
 
 **Phase gate (P4-G):** two briefs (Pocket Todo again, and a bakery landing page) run
 through the new flow. All design gates pass, the components-first step happens, and the
@@ -391,7 +392,15 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      the adapter reports. Claude Code's `modelUsage` can list several models for one call
      (a helper model beside the main one): the call's model is the key with the most
      weighted tokens, and the whole call counts at that model's rate. Rates are kept per
-     account and model, falling back to the account's rate as `samples_for` does now.
+     account and model. Before a call, the model projected is the one its brain names; a
+     brain that names none is projected under the `None` key, which also holds every call
+     logged without a model (all calls before this task), as today. A model with fewer
+     than `CONFIDENT` (5) samples of its own is uncalibrated, in every projection (the plan
+     sheet's band, `usage check`'s band and the guard): its band uses the rates of all the
+     account's samples, of any model, and the guard projects it at their maximum, with a
+     note that marked readings around its runs will calibrate it (owner, 5 Dec 2026: every
+     sample so far is Sonnet, and Opus uses quota faster, so the Sonnet rate alone would
+     under-estimate an Opus job).
   3. **Typical-bad for the guard.** `limit_check` sizes each call at the 80th percentile of
      its kind's logged calls and uses the 80th percentile of the calibrated rates. The 80th
      percentile is `statistics.quantiles(values, n=10, method="inclusive")[7]` (linear
@@ -408,8 +417,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   the maximum when samples are few.
 - **Acceptance:** tests with synthetic ledgers: a call that is mostly cache reads weighs
   less than one of fresh output with the same total; a Claude call with no brain model is
-  logged with the reported model and calibrates that model's rate, and a call whose
-  `modelUsage` lists two models is logged with the one holding more weighted tokens; with
+  logged with the reported model and calibrates that model's rate; a model with 4 samples
+  of its own gets a band from all the account's samples and is projected by the guard at
+  their maximum, with the note; a call whose `modelUsage` lists two models is logged with the one holding more weighted
+  tokens; with
   5 or more samples the guard uses that 80th percentile (a test checks its exact value on 5
   and on 8 samples), with 4 the maximum; a job's second attempt is checked and can pause
   (status `paused_for_limits`, the next `run` starts attempt 2), and a running attempt is
@@ -419,3 +430,47 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   2026-12-04 16:25 UTC, run paths anonymised) with readings 45 % (J_API) and 48 % (J_UI)
   and a 25 % reserve: neither job pauses, and each projected attempt is below 15 session
   points.
+
+
+## P4-T12 — Top model by default
+
+- **Owner decisions (5 Dec 2026):** quality first. Every role runs on the top model of its
+  brain's AI by default (for the owner: Opus 5.5); quota is recoverable, because a run
+  pauses for limits and resumes after the reset (P2-T4, P4-T0). A cheaper model comes only
+  later, for a task kind that an evaluation shows no loss on and the owner clears; that
+  evaluation needs fixtures with known defects for each kind, so it is part of P5-T4 (the
+  evaluation bench). Until then nothing runs on a cheaper model. This replaces "top model
+  only for judgement roles" in `00-context.md`.
+- **Why:** at P3-G every worker and reviewer ran Sonnet 5.5, because the owner's brains name
+  no model and the CLI's own default ran; nothing recorded which model ran (`model: None`
+  in the usage ledger), and nothing told the owner.
+- **Read first:** `builder/brains/__init__.py` (`resolve`, `Brain`, `note_call`),
+  `builder/brains/base.py` (`Capabilities`), `builder/brains/claude_code.py`,
+  `builder/brains/codex.py` and `builder/brains/gemini_cli.py` (model selection),
+  `builder/runner.py` (attempt records), `builder/usage.py` (`estimate`, `limit_check` with
+  P4-T0's per-model rates), `builder/sheets.py` (the plan sheet), `builder/wizard.py`
+  (`setup`), `builder/doctor.py`, `docs/USAGE.md` ("Choose brains"), P4-T0 above.
+- **Change:**
+  1. **The default is the top model.** Each adapter that accepts a model declares its
+     `top_model` (the vendor's name lives in the adapter, never in the core). A brain that
+     names no `model` runs its adapter's `top_model`. A brain that names a model keeps it.
+  2. **Projected and logged under the same model.** Estimates and the guard (P4-T0)
+     project such a brain under its `top_model`, not under the `None` key; the adapter maps
+     `top_model` to the model id its CLI reports, so the projected key and the logged key
+     are the same, and marked readings around its runs calibrate it (until then P4-T0's
+     uncalibrated rule applies).
+  3. **Records.** Every attempt records the adapter and model that ran, and the plan sheet
+     shows each job's brain and model.
+  4. **Setup and doctor.** `vesper setup` shows the top model as each brain's default;
+     `vesper doctor`'s dry call checks that the CLI accepts it and says which model each
+     brain will run.
+  5. `docs/USAGE.md` ("Choose brains") explains the default.
+- **Do not:** put a vendor's model name in the core (adapters only); rank models by name;
+  add any routing to a cheaper model (P5-T4); change a model a brain names.
+- **Acceptance:** tests: a brain with no model runs its adapter's `top_model` and the call
+  and the attempt record it; the plan sheet shows each job's model; a brain with no model
+  is projected under its adapter's `top_model` key, and with only Sonnet or `None`-key
+  samples on the account the guard projects it at their maximum, with P4-T0's note; a brain
+  that names a model runs that model; `doctor` reports each brain's model and fails when
+  the CLI refuses the `top_model`; a one-brain config runs the top model and otherwise
+  behaves as before.
