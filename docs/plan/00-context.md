@@ -90,6 +90,7 @@ Dates are 2026. "Owner" is the repository owner.
 | --- | --- |
 | No dollar estimates | Users on subscription plans (the owner: Claude Pro, ChatGPT) pay a fixed fee and have session and weekly limits. Estimates are in % of session and week per account, plus wall time |
 | Reserve | Vesper must leave a user-set reserve of plan usage (suggested 25%) |
+| Guard between attempts | The reserve guard checks before every attempt of a job and may pause between attempts; it never stops during an attempt (owner, 4 Dec 2026, after P3-G finding 74; P4-T0) |
 
 ### Sandbox, config, doors, approvals, self-repair
 
