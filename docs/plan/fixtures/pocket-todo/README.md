@@ -41,6 +41,9 @@ The real artifacts from the 9 Nov 2026 test run.
   (run G2): `j-api-grouped-claims.md` (claims grouped under a heading with the label on its own
   line; 5 of its 16 reached `review.json` as a bare label, finding 67) and `j-ui-inline-claims.md`
   (each label inside its line; all 8 arrived whole). P3-T1c's tests use them.
+  `j-api-heading-claims.md` is J_API's first attempt from the P3-G second rerun (run G3): the
+  label on a group's opening line ("[verified] Lists:") with the substance nested under it; 4 of
+  its 11 claims reached `review.json` as the heading alone (finding 70). P3-T1d's tests use it.
 - `reviewer-replies/`: raw Claude reviewer outputs (`--output-format json`) whose
   `result` has a sentence before a fenced JSON block, which the current parser rejects;
   `approved-report.json` is the unwrapped verdict that was accepted.
