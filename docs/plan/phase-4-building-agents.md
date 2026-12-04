@@ -6,7 +6,8 @@ default stack.
 
 **Owner's priority:** the designer is the most important agent. AI code works after
 testing; design stays generic. Tasks P4-T1 to P4-T4 come first in this phase, after
-P4-T10 (Vesper's own CI, size S), which comes first of all (owner, 4 Dec 2026).
+P4-T10 (Vesper's own CI, size S), which comes first of all, and P4-T0 (estimates the
+reserve guard can trust), which comes second (owner, 4 Dec 2026).
 
 **Phase gate (P4-G):** two briefs (Pocket Todo again, and a bakery landing page) run
 through the new flow. All design gates pass, the components-first step happens, and the
@@ -360,3 +361,61 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   GitHub Actions; add a DevOps role.
 - **Acceptance:** a fixture whose workflow drops a gate fails the check; a broken workflow
   fails `actionlint`; a Git-mode fixture with weak CI produces advisories and no edit.
+
+## P4-T0 — Estimates the reserve guard can trust (P3-G finding 74)
+
+- **Owner decisions (4 Dec 2026):** the reserve guard may pause between a job's attempts
+  (after one attempt is sent back, before the next starts); it never stops during an
+  attempt. This refines P2-T4's "never stop in the middle of a job". P4-T0 comes second in
+  phase 4, after P4-T10.
+- **Why:** at the P3-G third rerun (run G4) the reserve guard paused a run twice that had room.
+  It projected J_UI at 50.3 session points; J_UI used at most 27, with both its attempts.
+  `estimate`'s high end multiplies three worst cases: every attempt (`max_attempts`, 2), the
+  largest call ever logged for each kind (worker 556,546 tokens against a median of 167,746),
+  and the highest calibrated rate. Its unit is noisy: `total_tokens` adds cache reads at full
+  weight (247,914 of one 284,439-token call), and every call is logged with `model: None`.
+  `used_since` counts calls already made at the highest rate, so a real 48 % was projected
+  as 105.1 %. Phase 4's runs are longer, so a false pause costs more there (appendix B,
+  finding 74, and "Gate P3-G — 2026-12-04 21:55").
+- **Read first:** `builder/usage.py` (`record_call`, `total_tokens`, `calibrate`,
+  `samples_for`, `percent_band`, `estimate`, `limit_check`), `builder/runner.py` (`run`, the
+  `limit_check` call before a job's first attempt), `builder/brains/claude_code.py` and
+  `builder/brains/codex.py` (what each reports: token detail, model), `builder/brains/__init__.py`
+  (`note_call`, which passes an adapter's counts to `record_call`), `tests/test_usage.py`,
+  P2-T3, P2-T4 and P2-T9 in the phase 2 file, `docs/USAGE.md`.
+- **Change:**
+  1. **Weighted tokens.** Calibration, estimates and the guard count a call's tokens with
+     cache reads at 0.1 (input, cache writes and output at 1), from `token_detail`. A call
+     with no detail counts its `tokens` as now. The ledger keeps the raw counts.
+  2. **The model that ran.** When the brain names no model, `record_call` stores the model
+     the adapter reports. Claude Code's `modelUsage` can list several models for one call
+     (a helper model beside the main one): the call's model is the key with the most
+     weighted tokens, and the whole call counts at that model's rate. Rates are kept per
+     account and model, falling back to the account's rate as `samples_for` does now.
+  3. **Typical-bad for the guard.** `limit_check` sizes each call at the 80th percentile of
+     its kind's logged calls and uses the 80th percentile of the calibrated rates. The 80th
+     percentile is `statistics.quantiles(values, n=10, method="inclusive")[7]` (linear
+     interpolation between the closest ranks, standard library); with fewer than
+     `CONFIDENT` (5) values the guard keeps the maximum. Calls since the last reading
+     count at that rate too. The plan sheet's band and `usage check` keep min–max (P2-T9).
+  4. **Before each attempt.** The guard checks before every attempt of a
+     job, a retry included, and projects one attempt (its worker call, its reviews, its QA
+     session with `--explore`). It may pause between attempts; it never stops during one.
+     A pause between attempts resumes with the next attempt on the next `run`.
+- **Do not:** add dollar figures (the logged `total_cost_usd` is not used); change the reserve
+  rule; stop a running attempt; change what `usage check` compares; apply the percentile to
+  the approval band (weighting moves the band, which stays min–max); drop the fallback to
+  the maximum when samples are few.
+- **Acceptance:** tests with synthetic ledgers: a call that is mostly cache reads weighs
+  less than one of fresh output with the same total; a Claude call with no brain model is
+  logged with the reported model and calibrates that model's rate, and a call whose
+  `modelUsage` lists two models is logged with the one holding more weighted tokens; with
+  5 or more samples the guard uses that 80th percentile (a test checks its exact value on 5
+  and on 8 samples), with 4 the maximum; a job's second attempt is checked and can pause
+  (status `paused_for_limits`, the next `run` starts attempt 2), and a running attempt is
+  never interrupted; for the same ledger the plan sheet's band and `usage
+  check` still use the minimum and maximum (the 80th percentile is the guard's only).
+  Replaying the usage ledger as it stood before run G4 (a fixture of its rows up to
+  2026-12-04 16:25 UTC, run paths anonymised) with readings 45 % (J_API) and 48 % (J_UI)
+  and a 25 % reserve: neither job pauses, and each projected attempt is below 15 session
+  points.
