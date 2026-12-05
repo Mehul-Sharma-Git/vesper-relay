@@ -41,6 +41,7 @@ from .providers import (
     worker_prompt,
 )
 from .review_gate import (
+    DESIGN_LENS,
     LENS_FOCUS,
     LENS_PASSAGES,
     LENSES,
@@ -51,6 +52,7 @@ from .review_gate import (
     size_note,
     touched_code,
     validate_report,
+    with_design,
     write_diff,
 )
 from .review_gate import merge as merge_lenses
@@ -64,6 +66,7 @@ REVIEW_LOG_LIMIT = 256_000
 REVIEW_ARTIFACTS_LIMIT = 20_000_000
 # A retry's review lists the blockers earlier reviews of its job raised (newest kept).
 EARLIER_BLOCKERS_LIMIT = 20
+DESIGN_SCREENS_LIMIT = 48  # side-by-side screenshots listed for the designer's review (P4-T3)
 EARLIER_EVIDENCE_LIMIT = 600
 # A retry's brief carries every earlier failure of its job, each cut to an equal share of this.
 HISTORY_LIMIT = 12_000
@@ -871,6 +874,11 @@ class Runner:
             # The gates' raw folder may hold links or pipes; only the checked copy stays. A folder a
             # gate left unremovable must not reject the candidate (sync_tree skips non-files anyway).
             shutil.rmtree(directory / "artifacts", ignore_errors=True)
+        if packet.get("design_review"):
+            # P4-T3: the fidelity gate's mock-beside-candidate screenshots, for the designer's review.
+            packet["design_screens"] = sorted(
+                path.relative_to(workspace).as_posix()
+                for path in (workspace / "artifacts").glob("*/*-side-by-side.png"))[:DESIGN_SCREENS_LIMIT]
         # The code the change touches, which the reviewer sweeps too (P2-T8, finding 53).
         packet["touched"] = touched_code(workspace / "base", workspace / "candidate", attempt["changed"])
         write_diff(workspace / "diff.patch", workspace / "base", workspace / "candidate", attempt["changed"],
@@ -923,8 +931,20 @@ class Runner:
         downgraded = 0
         if report is None:
             require(brain, "Provide an independent JSON report or choose a reviewer brain")
-            # P3-T4: at full depth four lens reviews, merged deterministically; otherwise one review.
-            lenses = LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)
+            design = None
+            if packet.get("design_review") and "designer" in state["bundle"]["team"]:
+                # P4-T3: gates, then the designer, then the code reviewer. The designer runs on the
+                # reviewer brain with its own frozen role; a design blocker returns the job here.
+                raw, used = self.launch_review(state, attempt, packet, directory, workspace, brain, launcher,
+                                               trust_host, review_timeout, review_max_turns, DESIGN_LENS)
+                validate_report(raw, packet)
+                design, count = downgrade(raw)
+                downgraded += count
+                design["findings"] = [{**item, "lenses": [DESIGN_LENS]} for item in design["findings"]]
+                design_spent = {"reported_verdict": raw["verdict"], "verdict": design["verdict"],
+                                "findings": len(raw["findings"]), **({"usage": used} if used else {})}
+            lenses = (LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)) \
+                if not (design and design["verdict"] == "request_changes") else ()
             reports, spent = {}, []
             for lens in lenses:
                 raw, used = self.launch_review(state, attempt, packet, directory, workspace, brain, launcher,
@@ -935,7 +955,10 @@ class Runner:
                 spent.append({"lens": lens, "reported_verdict": raw["verdict"], "verdict": reports[lens]["verdict"],
                               "findings": len(raw["findings"]), **({"usage": used} if used else {})})
             launched = {"provider": brain.name, "adapter": brain.adapter.name, "model": brain.model}
-            if lenses == LENSES:
+            if not lenses:
+                # The design review blocked: the code reviewer does not run on this candidate.
+                report, reported = design, design_spent["reported_verdict"]
+            elif lenses == LENSES:
                 report = merge_lenses(reports, packet)
                 reported = "request_changes" if any(item["reported_verdict"] == "request_changes"
                                                     for item in spent) else "approve"
@@ -944,6 +967,12 @@ class Runner:
                 report, reported = reports[None], spent[0]["reported_verdict"]
                 if "usage" in spent[0]:
                     launched["usage"] = spent[0]["usage"]
+            if design is not None:
+                launched["design"] = design_spent
+                if lenses:
+                    report = with_design(report, design)
+                    if design_spent["reported_verdict"] == "request_changes":
+                        reported = "request_changes"
         require(len(json.dumps(report)) <= 256_000, "Reviewer output exceeded the report limit")
         if reported is None:
             # An attested report: checked as given, then its blockers without repro downgraded (P3-T4).
@@ -1019,6 +1048,8 @@ class Runner:
             # Rebuild the prompt and evidence from the frozen role and recorded packet.
             role_key = "security_reviewer" if packet["reviewer_revision"] == (
                 state["bundle"]["team"]["security_reviewer"]["revision"]) else "reviewer"
+            if lens == DESIGN_LENS:
+                role_key = "designer"  # P4-T3: the frozen designer reviews the design
             profile = state["bundle"]["team"][role_key]
             (view / "review.json").write_text(json.dumps({key: value for key, value in packet.items()
                                                        if key not in ("workspace", "directory")}, indent=2))
@@ -1031,7 +1062,7 @@ class Runner:
             sandboxed = isinstance(launcher, Sandbox)
             knowledge_path = (KNOWLEDGE_MOUNT if sandboxed else str(packs)) if packs else None
             passages = ()
-            if lens:
+            if lens in LENS_FOCUS:
                 from .knowledge import search
                 files = state["bundle"].get("team", {}).get("knowledge", {}).get("reviewer")
                 passages = search(files, LENS_FOCUS[lens][1], LENS_PASSAGES) if files else ()
@@ -1047,7 +1078,7 @@ class Runner:
                           response=response, schema=schema, max_turns=review_max_turns,
                           ledger={"run": self.root, "job": attempt["job"], "role": "reviewer"},
                           knowledge=packs)
-            label = f"Reviewer ({lens} lens)" if lens else "Reviewer"
+            label = "Designer review" if lens == DESIGN_LENS else f"Reviewer ({lens} lens)" if lens else "Reviewer"
             require(code == 0, f"{label} exited {code}. Tested candidate remains pending.")
             require(fingerprint(inventory(view)) == view_digest, f"{label} modified its read-only input copy")
             # An adapter whose log is an event stream has no reply without the file (P2-T10).

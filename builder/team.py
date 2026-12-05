@@ -73,6 +73,9 @@ def freeze_team(contract):
         jobs[job["id"]] = selected
     frozen = {"jobs": jobs, "reviewer": profile("reviewer"),
               "security_reviewer": profile("reviewer", ["security-diff"])}
+    # P4-T3: the designer reviews every frontend candidate before the code reviewer does.
+    if any(job["role"] == "frontend" for job in contract["jobs"]):
+        frozen["designer"] = profile("designer")
     # Every role's pack as approved (P3-T2): mounted at /knowledge for workers and reviewers.
     packs = tree(ROOT / "knowledge")
     if packs:

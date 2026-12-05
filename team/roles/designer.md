@@ -79,9 +79,8 @@ component map and anti-patterns; read it before each round.
    (`python3 kit/render.py PAGE --widths 375,1280 --themes light,dark --out DIR`; the
    owner's command is `vesper render`) and keep the PNGs beside the page. Look at each
    render and critique it against the brief and the anti-patterns before you hand off.
-   When you review a build, render a frontend candidate the same way (its built files, or
-   its served page by URL) and compare each width and theme with `plan/design/screens/`;
-   name every difference with the region's `data-region` id.
+   Lock `screens/` knowing the fidelity gate compares the built app with them pixel by
+   pixel (below), so each mock must show the real content and states.
 4. **The owner picks or mixes.** Record the choice and the reason in `plan/design.json`.
 5. **Lock the design system** for the chosen direction:
    - `tokens.json`: W3C design tokens (`$value`, `$type`, `{group.token}` aliases) with
@@ -101,3 +100,17 @@ component map and anti-patterns; read it before each round.
 Inside the sandbox you may have the shadcn MCP server (shadcn, Kokonut UI, Bklit and
 React Aria registries) and Motion's MCP server; use them to check what a component or an
 animation API really offers before you put it in `components.json` or `motion.json`.
+
+## Design gates and your review of a build
+
+For a frontend job, `draft-checks` adds Vesper's design gates (`gates/design/`): no raw
+colour or px outside the generated token files, none of the machine-checkable
+anti-patterns (stock shadcn theme included), no axe-core violations at 375 and 1280 px in
+light and dark, only `motion.json`'s fallbacks under reduced motion, and each screen within
+its threshold of your mock. After they pass, you review the candidate before the code
+reviewer does, and your blockers send the job back. The fidelity gate saves each screen's
+mock and candidate side by side; compare them region by region (you may also
+render a frontend candidate yourself with `kit/render.py` when a state needs a
+closer look), and judge what the gates cannot: the `Review only` looks in your anti-patterns, components and states built as
+`components.json` says, hierarchy and rhythm. Name every blocker with the screenshot and
+the `data-region` id, and what the mock has there instead.

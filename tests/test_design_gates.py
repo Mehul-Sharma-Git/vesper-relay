@@ -1,0 +1,347 @@
+"""Design gates (P4-T3).
+
+gates/design/ is a reusable Playwright + TypeScript gate package that `draft-checks` copies into a
+frontend run's checks/, run as five command gates: token compliance, the anti-pattern lint (the
+rules in the designer's anti-patterns.md), accessibility (axe-core), reduced motion and visual
+fidelity against the approved mocks. A fixture site passes every gate, and a broken copy fails
+each one: a raw hex colour, the stock shadcn theme, a missing label, an animation that ignores
+reduced motion and a screen that departs from its mock. The browser gates are skipped when
+Playwright or axe-core is missing (set VESPER_DESIGN_MODULES to a node_modules folder that has
+both to run them outside the sandbox image).
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_design
+import test_prove_checks
+
+from builder import design, qa, review_gate
+from builder.brains import Selection
+from builder.team import freeze_team, profile
+from builder.usage import estimate
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "fixtures" / "design-gates"
+FONT = ROOT / "team" / "design-kit" / "fonts" / "PatrickHand-Regular.ttf"
+NODE = shutil.which("node")
+
+
+def node_runs_typescript():
+    """True when node can run the gate package's .ts files (type stripping, Node 22.18+)."""
+    if not NODE:
+        return False
+    result = subprocess.run([NODE, str(design.GATES / "gate.ts")], capture_output=True, text=True, timeout=60, check=False)
+    return result.returncode == 2 and "usage:" in result.stderr
+
+
+TYPESCRIPT = node_runs_typescript()
+
+
+def browser_ready():
+    if not TYPESCRIPT:
+        return False
+    script = ("const {createRequire} = require('node:module'), path = require('node:path');"
+              "const places = [process.env.VESPER_DESIGN_MODULES && path.join(process.env.VESPER_DESIGN_MODULES, '..', 'x.js'),"
+              " path.resolve(process.execPath, '..', '..', 'lib', 'x.js')].filter(Boolean);"
+              "for (const name of ['playwright', 'axe-core']) {"
+              " if (!places.some((p) => { try { createRequire(p).resolve(name); return true; } catch { return false; } }))"
+              "  process.exit(1); }")
+    return subprocess.run([NODE, "-e", script], capture_output=True, timeout=60, check=False).returncode == 0
+
+
+BROWSER = browser_ready()
+
+
+def gate(name, broken=None, artifacts=None):
+    """Run one design gate on a copy of the fixture site (with one broken variant laid over it)."""
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp) / "work"
+        shutil.copytree(FIXTURE / "site", work)
+        (work / "src" / "fonts").mkdir()
+        shutil.copyfile(FONT, work / "src" / "fonts" / "display.ttf")
+        if broken:
+            shutil.copytree(FIXTURE / "broken" / broken, work, dirs_exist_ok=True)
+        package = work / design.GATE_MOUNT
+        package.mkdir()
+        for path in design.GATES.iterdir():
+            if path.is_file() and path.name != "config.json":
+                shutil.copyfile(path, package / path.name)
+        shutil.copytree(FIXTURE / "package", package, dirs_exist_ok=True)
+        env = {**os.environ, **({"VESPER_ARTIFACTS": str(artifacts)} if artifacts else {})}
+        result = subprocess.run([NODE, f"{design.GATE_MOUNT}/gate.ts", name], cwd=work, capture_output=True,
+                                text=True, timeout=300, env=env, check=False)
+        return result.returncode, result.stdout + result.stderr
+
+
+class RulesTests(unittest.TestCase):
+    def test_rules_json_is_the_designer_packs_anti_patterns(self):
+        shipped = json.loads((design.GATES / "rules.json").read_text())
+        self.assertEqual(shipped, design.designer_rules()[0])
+
+    def test_every_dom_rule_has_a_browser_check(self):
+        source = (design.GATES / "browser.ts").read_text()
+        implemented = set(re.findall(r'^  "(AP-\d{2})": `', source, re.MULTILINE))
+        wanted = {rule["id"] for rule in design.designer_rules()[0]["rules"] if rule["check"] == "dom"}
+        self.assertTrue(wanted)
+        self.assertEqual(implemented, wanted)
+
+    def test_review_only_entries_stay_out_of_the_gate(self):
+        rules, review = design.designer_rules()
+        ids = {rule["id"] for rule in rules["rules"]}
+        self.assertTrue(review)
+        self.assertFalse(ids & {ident for ident, _, _ in review})
+
+    def test_an_entry_without_a_rule_or_review_line_is_refused(self):
+        text = "---\ntitle: t\ntags: [design]\nlast_checked: 2026-12-05\nsources: [https://example.org]\nlicence: x\n---\n## AP-01 Thing\n\nNo rule.\n"
+        with self.assertRaisesRegex(Exception, "AP-01 needs one json rule"):
+            design.antipattern_rules(text)
+
+
+@unittest.skipUnless(TYPESCRIPT, "node with TypeScript type stripping (22.18+) is not available")
+class SourceGateTests(unittest.TestCase):
+    def test_tokens_fail_on_a_raw_hex_colour_and_pass_when_fixed(self):
+        code, said = gate("tokens", "tokens")
+        self.assertEqual(code, 1, said)
+        self.assertIn("src/app.css:21: raw value #6b5d52", said)
+        code, said = gate("tokens")
+        self.assertEqual(code, 0, said)
+        self.assertIn("design gate tokens: passed", said)
+
+    def test_the_token_files_and_tests_may_hold_raw_values(self):
+        code, said = gate("tokens")
+        self.assertEqual(code, 0, said)
+
+    def test_an_unknown_gate_is_a_usage_error(self):
+        result = subprocess.run([NODE, str(design.GATES / "gate.ts"), "everything"], capture_output=True, text=True,
+                                check=False)
+        self.assertEqual(result.returncode, 2)
+
+
+@unittest.skipUnless(BROWSER, "Playwright and axe-core for Node are not available (VESPER_DESIGN_MODULES)")
+class BrowserGateTests(unittest.TestCase):
+    def test_antipatterns_fail_on_the_stock_shadcn_theme_and_pass_when_fixed(self):
+        code, said = gate("antipatterns", "antipatterns")
+        self.assertEqual(code, 1, said)
+        self.assertIn("AP-03 Stock shadcn theme: src/tokens.css:14", said)
+        code, said = gate("antipatterns")
+        self.assertEqual(code, 0, said)
+
+    def test_a11y_fails_on_a_missing_label_and_passes_when_fixed(self):
+        code, said = gate("a11y", "a11y")
+        self.assertEqual(code, 1, said)
+        self.assertIn("label", said)
+        self.assertEqual(len(re.findall(r"^FAIL DESIGN_A11Y home at (375|1280)px (light|dark): label", said,
+                                        re.MULTILINE)), 4, said)
+        code, said = gate("a11y")
+        self.assertEqual(code, 0, said)
+
+    def test_motion_fails_on_an_animation_that_ignores_reduced_motion_and_passes_when_fixed(self):
+        code, said = gate("motion", "motion")
+        self.assertEqual(code, 1, said)
+        self.assertIn("spin on span.spinner runs under prefers-reduced-motion: reduce; it repeats forever", said)
+        code, said = gate("motion")
+        self.assertEqual(code, 0, said)
+
+    def test_fidelity_fails_on_a_mock_mismatch_and_passes_when_fixed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            code, said = gate("fidelity", "fidelity", artifacts=Path(temp))
+            self.assertEqual(code, 1, said)
+            self.assertIn("differs from the approved mock", said)
+            saved = sorted(path.name for path in Path(temp).iterdir())
+            self.assertIn("home-1280-light-side-by-side.png", saved)
+            self.assertIn("home-375-dark-diff.png", saved)
+            self.assertIn("fidelity.txt", saved)
+        code, said = gate("fidelity")
+        self.assertEqual(code, 0, said)
+
+
+class SandboxImageTests(unittest.TestCase):
+    def test_the_image_has_node_playwright_and_axe_core_for_the_gates(self):
+        text = (ROOT / "sandbox" / "Dockerfile").read_text()
+        self.assertIn('"playwright@${PLAYWRIGHT_VERSION}"', text)
+        self.assertIn('"axe-core@${AXE_CORE_VERSION}"', text)
+        self.assertRegex(text, r"ARG AXE_CORE_VERSION=\d+\.\d+\.\d+")
+        self.assertRegex(text, r"ARG NODE_VERSION=(2[3-9]|[3-9]\d)\.")  # runs .ts directly
+
+
+class DraftChecksTests(test_design.Base):
+    """`draft-checks` copies the gate package in for a frontend job and adds the five checks."""
+
+    stand_in = test_prove_checks.DraftChecksTests.stand_in
+    brain = test_prove_checks.DraftChecksTests.brain
+
+    def test_a_frontend_run_gets_the_gate_package_and_the_five_checks(self):
+        test_design.write_design(self.root)
+        bin_dir = self.stand_in()
+        result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        package = self.root / "checks" / design.GATE_FOLDER
+        for name in ("gate.ts", "source.ts", "browser.ts", "package.json", "README.md", "rules.json",
+                     "config.json", "motion.json", "mocks/ledger.html"):
+            with self.subTest(file=name):
+                self.assertIn(f"checks/{design.GATE_FOLDER}/{name}", result["changed"])
+        self.assertIn("plan/contract.json", result["changed"])
+        self.assertEqual(json.loads((package / "rules.json").read_text()), design.designer_rules()[0])
+        self.assertEqual((package / "mocks" / "ledger.html").read_text(), test_design.SCREEN)
+        self.assertEqual(json.loads((package / "motion.json").read_text()), test_design.MOTION)
+        config = json.loads((package / "config.json").read_text())
+        self.assertEqual(config["screens"], {"ledger": {"path": "/ledger", "mock": "mocks/ledger.html",
+                                                        "threshold": 0.05}})
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        gates = {item["id"]: item for item in contract["checks"] if item["id"].startswith("DESIGN_")}
+        self.assertEqual(list(gates), ["DESIGN_TOKENS", "DESIGN_ANTIPATTERNS", "DESIGN_A11Y", "DESIGN_MOTION",
+                                       "DESIGN_FIDELITY"])
+        self.assertEqual(gates["DESIGN_A11Y"]["command"], ["node", ".vesper-design/gate.ts", "a11y"])
+        self.assertEqual(gates["DESIGN_A11Y"]["overlay"], {"from": "design-gates", "to": ".vesper-design"})
+        self.assertEqual(contract["jobs"][0]["checks"], ["G", *gates])
+        brief = (bin_dir / "brief.md").read_text()
+        for words in ("checks/design-gates/config.json", "DESIGN_FIDELITY", "an input without a label"):
+            self.assertIn(words, brief)
+        # QA's config survives a second draft; the gates, rules and mocks are refreshed.
+        config["serve"] = "dist"
+        (package / "config.json").write_text(json.dumps(config))
+        (package / "gate.ts").write_text("changed")
+        again = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        self.assertEqual(json.loads((package / "config.json").read_text())["serve"], "dist")
+        self.assertEqual((package / "gate.ts").read_text(), (design.GATES / "gate.ts").read_text())
+        self.assertNotIn("plan/contract.json", again["changed"])
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        self.assertEqual(len([item for item in contract["checks"] if item["id"].startswith("DESIGN_")]), 5)
+
+    def test_a_run_without_a_frontend_job_gets_no_design_gates(self):
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["role"] = "backend"
+        (self.root / "plan" / "contract.json").write_text(json.dumps(contract))
+        bin_dir = self.stand_in()
+        qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        self.assertFalse((self.root / "checks" / design.GATE_FOLDER).exists())
+        self.assertNotIn("DESIGN_", (self.root / "plan" / "contract.json").read_text())
+        self.assertNotIn("design-gates", (bin_dir / "brief.md").read_text())
+
+
+# A stand-in `claude` CLI. As a worker it writes server.py. As a reviewer it records which review
+# it is (the design lens, one of the four code lenses or a combined one) and what it was shown; the
+# designer blocks when a marker file sits beside it, and otherwise approves with one advisory.
+DESIGN_STAND_IN = r'''
+import json, sys
+from pathlib import Path
+HERE = Path(sys.argv[0]).parent
+prompt = sys.stdin.read()
+if not Path('review.json').is_file():
+    Path('server.py').write_text('VERSION = 2\n')
+    print(json.dumps({'type': 'result', 'result': 'Wrote server.py [verified: gate passed].'}))
+    raise SystemExit(0)
+packet = json.loads(Path('review.json').read_text())
+lens = next((name for name in ('design', 'correctness', 'security', 'performance', 'readability')
+             if f'Lens: {name}' in prompt), 'combined')
+with open(HERE / 'lenses.txt', 'a') as seen:
+    seen.write(lens + '\n')
+findings = []
+if lens == 'design':
+    (HERE / 'design-prompt.md').write_text(prompt)
+    (HERE / 'design-screens.json').write_text(json.dumps(packet.get('design_screens')))
+    blocking = (HERE / 'block').exists()
+    findings.append({'severity': 'blocking' if blocking else 'advisory', 'category': 'design', 'path': 'server.py',
+                     'confidence': 'high', 'evidence': 'The ledger region stacks where the mock shows a table.',
+                     'recommendation': 'Lay the ledger out as the mock does.',
+                     'repro': 'artifacts/G/home-1280-light-side-by-side.png, data-region ledger' if blocking else ''})
+report = {key: packet[key] for key in ('attempt_id', 'base_digest', 'candidate_digest')}
+areas = ('requirements', 'correctness', 'scope', 'tests', 'maintainability', 'security', 'design')
+report.update(verdict='request_changes' if any(f['severity'] == 'blocking' for f in findings) else 'approve',
+              summary=f'{lens} review.', findings=findings, evidence={key: f'{lens}: {key}.' for key in areas})
+print(json.dumps({'type': 'result', 'result': json.dumps(report)}))
+'''
+# The job's gate saves a side-by-side screenshot, as the fidelity gate does.
+SCREENSHOT_GATE = ("import os, pathlib\n"
+                   "pathlib.Path(os.environ['VESPER_ARTIFACTS'], 'home-1280-light-side-by-side.png')"
+                   ".write_bytes(b'\\x89PNG\\r\\n\\x1a\\n')\n")
+
+
+class DesignReviewTests(test_design.Base):
+    """For a frontend job the designer reviews after the gates and before the code reviewer, and a
+    design blocker returns the job (P4-T3)."""
+
+    def stand_in(self, block=False):
+        bin_dir = Path(self.temp.name) / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        exe = bin_dir / "claude"
+        exe.write_text(f"#!{sys.executable}\n" + DESIGN_STAND_IN)
+        exe.chmod(0o700)
+        if block:
+            (bin_dir / "block").write_text("")
+        patcher = mock.patch.dict(os.environ, {"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return bin_dir
+
+    def run_job(self, block=False):
+        bin_dir = self.stand_in(block)
+        test_design.write_design(self.root)
+        (self.root / "checks" / "gate.py").write_text(SCREENSHOT_GATE)
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["max_attempts"] = 1
+        (self.root / "plan" / "contract.json").write_text(json.dumps(contract))
+        self.approve()
+        self.runner.run(Selection(worker="claude-code", settings={}), trust_host=True, reserve=0)
+        return bin_dir, self.runner.state()["attempts"][-1]
+
+    def test_a_design_blocker_returns_the_job_before_the_code_reviewer_runs(self):
+        bin_dir, attempt = self.run_job(block=True)
+        self.assertEqual((bin_dir / "lenses.txt").read_text().split(), ["design"])
+        self.assertEqual(attempt["outcome"], "rejected")
+        self.assertEqual(attempt["failure_kind"], "review")
+        review = attempt["review"]
+        self.assertEqual(review["verdict"], "request_changes")
+        self.assertEqual(review["design"]["verdict"], "request_changes")
+        self.assertNotIn("lenses", review)
+        [blocker] = review["findings"]
+        self.assertEqual((blocker["category"], blocker["lenses"]), ("design", ["design"]))
+        self.assertIn("Lay the ledger out as the mock does", attempt["reason"])
+
+    def test_an_approving_design_review_comes_first_and_its_findings_join_the_code_review(self):
+        bin_dir, attempt = self.run_job()
+        self.assertEqual((bin_dir / "lenses.txt").read_text().split(), ["design", *review_gate.LENSES])
+        self.assertEqual(attempt["outcome"], "accepted")
+        review = attempt["review"]
+        self.assertEqual(review["design"]["verdict"], "approve")
+        self.assertEqual(review["evidence"]["design"], "design: design.")
+        self.assertIn("[design] design review.", review["summary"])
+        [advisory] = [item for item in review["findings"] if item.get("lenses") == ["design"]]
+        self.assertEqual((advisory["severity"], advisory["category"]), ("advisory", "design"))
+        self.assertEqual(json.loads((bin_dir / "design-screens.json").read_text()),
+                         ["artifacts/G/home-1280-light-side-by-side.png"])
+        prompt = (bin_dir / "design-prompt.md").read_text()
+        for words in ("# Product designer", "Lens: design", "side-by-side", "data-region",
+                      "AP-14 Announcement pill", "the design rule replaces the blocking rule"):
+            self.assertIn(words, prompt)
+
+    def test_the_designer_is_frozen_only_for_a_run_with_a_frontend_job(self):
+        test_design.write_design(self.root)
+        frozen = self.runner.review()["files"]["team"]["designer"]
+        self.assertEqual(frozen, profile("designer"))
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["role"] = "backend"
+        self.assertNotIn("designer", freeze_team(contract))
+
+
+class EstimateTests(unittest.TestCase):
+    def test_a_frontend_job_with_design_review_counts_the_designers_review(self):
+        contract = {"jobs": [{"id": "J", "role": "frontend", "max_attempts": 2}]}
+        bundle = {"team": {"designer": {}}, "design_review": True, "planning": {"depth": "focused"},
+                  "plan_critique": True}
+        calls = lambda bundle: estimate(contract, bundle, [], brains=lambda role: None)["calls"]
+        self.assertEqual(calls(bundle), [3, 6])  # worker, the designer's review and one code review
+        self.assertEqual(calls({**bundle, "design_review": False}), [2, 4])
+
+
+if __name__ == "__main__":
+    unittest.main()
