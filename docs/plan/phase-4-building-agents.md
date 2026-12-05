@@ -200,12 +200,12 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   8. **The skill:** `team/skills/owner-decisions/SKILL.md`, a core skill of the planner and the
      tech lead (in both roles' entries in `PROFILES` in `builder/team.py`, so it is always
      loaded) and named in both role files. Each `PROFILES` entry holds one core skill today:
-     make the core slot a tuple of core skills, the first staying `default_skill` in
-     `catalog()`, so `owner-decisions` joins `discovery` for the planner and
-     `interface-coordination` for the tech lead (the planner's revision changes too). That changes the tech lead's revision: update the
-     fixture's `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks
-     it, as P4-T7 item 6 says). The skill says how to run such
-     a decision: which questions to ask for each kind (stack, framework exception, database,
+     make every entry's core slot a tuple of core skills (one-skill roles keep theirs, so
+     their revisions do not change), the first staying `default_skill` in `catalog()`. Then
+     `owner-decisions` joins `discovery` for the planner and `interface-coordination` for the
+     tech lead, and both roles' revisions change: update the fixture's `planning.json`
+     `architecture.revision` (the tech lead's) in the same PR (`verify-facts.sh` checks it, as
+     P4-T7 item 6 says). The skill says how to run such a decision: which questions to ask for each kind (stack, framework exception, database,
      hosting, auth, deployment), how to build the options from the knowledge packs and check
      their dates, how to state the recommendation and its reason, and how to record the
      answer. Its database section asks about the data's shape and size, users and regions,
