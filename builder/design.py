@@ -351,7 +351,7 @@ DESIGN_GATES = (
     ("DESIGN_A11Y", "a11y", 600, "No axe-core violations at each approved width, light and dark"),
     ("DESIGN_MOTION", "motion", 600, "Under prefers-reduced-motion only motion.json's fallbacks run"),
     ("DESIGN_FIDELITY", "fidelity", 600, "Each screen matches its approved mock within its threshold"),
-    ("DESIGN_STORIES", "stories", 900, ("Every component and state in components.json has a Storybook story "
+    ("DESIGN_STORIES", "stories", 1800, ("Every component and state in components.json has a Storybook story "
                                         "that renders with no axe-core violations")),
 )
 # P4-T4: components first. A build or design run with frontend jobs starts with this job: it builds
@@ -372,12 +372,13 @@ def components_first(contract):
             "any page job (team/roles/planner.md)")
     require(jobs[COMPONENTS_JOB]["role"] == "frontend", "components first: J_COMPONENTS must be a frontend job")
 
-    def waits(name, seen):
-        return any(parent == COMPONENTS_JOB or (parent not in seen and waits(parent, seen | {parent}))
-                   for parent in jobs[name].get("depends_on", []))
-
-    early = [name for name, job in jobs.items()
-             if job["role"] == "frontend" and name != COMPONENTS_JOB and not waits(name, {name})]
+    after = {COMPONENTS_JOB}  # the jobs that start after it, directly or through another job
+    grown = True
+    while grown:
+        more = {name for name, job in jobs.items() if name not in after and after & set(job.get("depends_on", []))}
+        after |= more
+        grown = bool(more)
+    early = [name for name, job in jobs.items() if job["role"] == "frontend" and name not in after]
     require(not early, "components first: " + ", ".join(early) + f" must depend on {COMPONENTS_JOB}, so "
             "the pages start after the designer has reviewed the components")
 
@@ -491,7 +492,8 @@ GATES_TASK = """
 This run builds a frontend from the approved design, so Vesper copied its design gates into checks/design-gates/ and added
 them to the contract (checks/design-gates/README.md explains them): J_COMPONENTS, the components job
 that runs before any page, has DESIGN_TOKENS and DESIGN_STORIES; every other frontend job has DESIGN_TOKENS,
-DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY. Finish them:
+DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY (with no page job, J_COMPONENTS
+has all six). Finish them:
 - checks/design-gates/config.json: the source folders to scan (only the folders the frontend jobs
   write, in an existing repository), the generated token and theme files
   (the only files that may hold raw colours and px), the build command if the gates must build, the

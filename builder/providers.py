@@ -231,9 +231,14 @@ def design_deviations(text):
     end = next((index for index in range(start, len(lines)) if ANY_HEADING.match(lines[index])), len(lines))
     body = lines[start:end]
     depth = min((indent(line) for line in body if LIST_ITEM.match(line)), default=None)
-    found, current = [], []
+    found, current, intro = [], [], depth is not None
     for line in body:
         item = depth is not None and bool(LIST_ITEM.match(line)) and indent(line) == depth
+        if item and intro:
+            # The prose before a list's first item ending in ":" introduces it ("Two deviations:").
+            if current and current[-1].endswith(":"):
+                current = []
+            intro = False
         # A list splits at its top-level items (a blank line inside an item keeps it whole); prose
         # splits at blank lines.
         if current and (item or (depth is None and not line.strip())):
@@ -243,8 +248,7 @@ def design_deviations(text):
             current.append(LIST_ITEM.sub("", line, count=1).strip() if item else line.strip())
     if current:
         found.append(" ".join(current))
-    # An introduction to the list ("Two deviations:") and "None" are not deviations.
-    found = [item for item in found if not NOTHING.match(item) and not item.endswith(":")]
+    found = [item for item in found if not NOTHING.match(item)]
     return [item if len(item) <= DEVIATION_LENGTH else item[:DEVIATION_LENGTH - len(CUT_MARK)] + CUT_MARK
             for item in found][:DEVIATIONS_LIMIT]
 

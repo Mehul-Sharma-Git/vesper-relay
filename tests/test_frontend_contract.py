@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
@@ -28,6 +29,7 @@ import test_design_gates
 from builder import design, review_gate
 from builder.brains import Selection
 from builder.contracts import BuilderError, inventory, validate
+from builder.decisions import designer_decides, record_deviations
 from builder.decisions import load as backlog
 from builder.providers import design_deviations
 from builder.team import PROFILES, profile
@@ -305,6 +307,12 @@ class DeviationTests(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertEqual(design_deviations(said), [])
 
+    def test_only_the_lists_introduction_is_dropped(self):
+        said = ("## Design deviations\nTwo deviations:\n- The footer is one column:\n  six links do not fit.\n"
+                "- The toolbar wraps at 375px, as follows:\n")
+        self.assertEqual(design_deviations(said), ["The footer is one column: six links do not fit.",
+                                                   "The toolbar wraps at 375px, as follows:"])
+
     def test_deviations_are_cut_and_capped(self):
         said = "## Design deviations\n" + "".join(f"- {'x' * 900} {n}\n" for n in range(30))
         found = design_deviations(said)
@@ -322,13 +330,13 @@ class DeviationRunTests(test_design.Base):
                   .replace("'Wrote server.py [verified: gate passed].'", repr(said))
                   .replace("(HERE / 'design-screens.json').write_text(json.dumps(packet.get('design_screens')))",
                            "(HERE / 'design-screens.json').write_text(json.dumps(packet.get('design_screens')))\n"
-                           "    (HERE / 'deviations.json').write_text(json.dumps(packet.get('deviations')))"))
+                           "    (HERE / 'deviations.json').write_text(json.dumps(packet.get('deviations')))\n"
+                           "    (HERE / 'omitted.json').write_text(json.dumps(packet.get('design_screens_omitted')))"))
         bin_dir = Path(self.temp.name) / "bin"
         bin_dir.mkdir()
         exe = bin_dir / "claude"
         exe.write_text(f"#!{sys.executable}\n" + script)
         exe.chmod(0o700)
-        from unittest import mock
         patcher = mock.patch.dict(os.environ, {"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -338,8 +346,12 @@ class DeviationRunTests(test_design.Base):
         contract["jobs"][0]["max_attempts"] = 1
         (self.root / "plan" / "contract.json").write_text(json.dumps(contract))
         self.approve()
-        self.runner.run(Selection(worker="claude-code"), trust_host=True, reserve=0)
+        with mock.patch("builder.runner.DESIGN_SCREENS_LIMIT", 0):
+            self.runner.run(Selection(worker="claude-code"), trust_host=True, reserve=0)
         attempt = self.runner.state()["attempts"][-1]
+        # More screenshots than the review lists: the designer is told which it cannot see.
+        self.assertEqual(json.loads((bin_dir / "omitted.json").read_text()),
+                         ["artifacts/G/home-1280-light-side-by-side.png"])
         self.assertEqual(attempt["deviations"], ["The ledger stacks at 768px: six columns do not fit."])
         items = [item for item in backlog(self.root)["items"] if item["source"] == "design-deviation"]
         self.assertEqual(len(items), 1)
@@ -352,9 +364,24 @@ class DeviationRunTests(test_design.Base):
         prompt = (bin_dir / "design-prompt.md").read_text()
         self.assertIn("deviations", prompt)
 
+    def test_the_designers_verdict_is_written_back_to_each_deviation(self):
+        attempt = {"id": "A1", "job": "J_COMPONENTS"}
+        ids = record_deviations(self.root, attempt, ["Stacks at 768px", "No token for 14px", "Footer one column"])
+        deviations = [{"id": name, "deviation": "x"} for name in ids]
+        findings = [{"severity": "blocking", "category": "design", "path": "src/Ledger.tsx", "evidence": "",
+                     "recommendation": f"{ids[0]}: lay the ledger out as a table, as the mock does."},
+                    {"severity": "advisory", "category": "design", "path": "src/Toolbar.tsx", "evidence": "",
+                     "recommendation": f"Accept {ids[1]}; the nearest token reads the same."}]
+        designer_decides(self.root, deviations, findings, "A1")
+        decided = {item["id"]: item["decision"] for item in backlog(self.root)["items"]}
+        self.assertEqual(decided[ids[0]], {"kind": "designer", "verdict": "blocked", "attempt": "A1"})
+        self.assertEqual(decided[ids[1]], {"kind": "designer", "verdict": "accepted", "attempt": "A1"})
+        self.assertIsNone(decided[ids[2]])
+
     def test_the_design_prompt_reviews_the_story_screenshots(self):
         prompt = review_gate.design_prompt()
-        for words in ("-story.png", "stories.txt", "every component and state", "deviations"):
+        for words in ("-story.png", "stories.txt", "every component and state", "deviations",
+                      "design_screens_omitted"):
             self.assertIn(words, prompt)
 
 

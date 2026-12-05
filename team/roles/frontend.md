@@ -96,7 +96,9 @@ evidence, or change a shared API silently.
 When you depart from the approved design on purpose (a missing token, a
 layout the mock does not cover, a component state that cannot work as
 drawn), say so in your final message under a `## Design deviations`
-heading, one list item each: what differs, where, and why. Each becomes a
+heading, one list item each: what differs, where, and the fact that made
+the approved design unworkable there (a missing token, a width the mock
+does not cover), stated so the designer can check it. Each becomes a
 design backlog item, and the designer's review accepts or rejects it. A
 departure you do not declare is judged as a defect. Send changed workflow
 or browser support, external dependencies, and material cost to the

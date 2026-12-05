@@ -31,6 +31,7 @@ is human-only: the confirmer shows the risk sheet first. `decide FINDING_ID --di
 is the same for a job finding the owner judges wrong. A job-review blocker without a repro is a
 suspected advisory (P3-T4) and waits for the owner too.
 """
+import re
 from pathlib import Path
 
 from .contracts import read_json, require
@@ -278,6 +279,24 @@ def record_deviations(root, attempt, deviations):
            for index, text in enumerate(deviations)]
     save(root, data)
     return ids
+
+
+def designer_decides(root, deviations, findings, attempt_id):
+    """Record on each deviation's item what the designer's review decided (P4-T4): blocked when a
+    blocking finding names its ID, accepted when an advisory does, nothing when no finding names it.
+    The item stays noted: the designer's blocker itself returns the job."""
+    data = load(root)
+    for deviation in deviations:
+        named = re.compile(rf"\b{re.escape(deviation['id'])}\b")
+        cited = [finding for finding in findings
+                 if any(named.search(str(finding.get(name, ""))) for name in TEXT)]
+        if not cited:
+            continue
+        verdict = "blocked" if any(item["severity"] == "blocking" for item in cited) else "accepted"
+        for item in data["items"]:
+            if item["id"] == deviation["id"]:
+                item["decision"] = {"kind": "designer", "verdict": verdict, "attempt": attempt_id}
+    save(root, data)
 
 
 def exploratory_waiting(attempt):

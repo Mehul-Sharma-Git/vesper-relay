@@ -878,10 +878,13 @@ class Runner:
         if packet.get("design_review"):
             # P4-T3: the fidelity gate's mock-beside-candidate screenshots, and (P4-T4) the stories
             # gate's screenshot of every component story, for the designer's review.
-            packet["design_screens"] = sorted(
-                path.relative_to(workspace).as_posix()
-                for pattern in ("*/*-side-by-side.png", "*/*-story.png")
-                for path in (workspace / "artifacts").glob(pattern))[:DESIGN_SCREENS_LIMIT]
+            screens = sorted(path.relative_to(workspace).as_posix()
+                             for pattern in ("*/*-side-by-side.png", "*/*-story.png")
+                             for path in (workspace / "artifacts").glob(pattern))
+            packet["design_screens"] = screens[:DESIGN_SCREENS_LIMIT]
+            if len(screens) > DESIGN_SCREENS_LIMIT:
+                # The designer names what it could not see, as for artifacts_omitted.
+                packet["design_screens_omitted"] = screens[DESIGN_SCREENS_LIMIT:][:50]
             if attempt.get("deviations"):
                 # P4-T4: what the worker departed from on purpose, for the designer to decide.
                 packet["deviations"] = [{"id": name, "deviation": text} for name, text
@@ -955,6 +958,10 @@ class Runner:
                 design_spent = {"provider": look.name, "adapter": look.adapter.name, "model": look.model,
                                 "reported_verdict": raw["verdict"], "verdict": design["verdict"],
                                 "findings": len(raw["findings"]), **({"usage": used} if used else {})}
+                if packet.get("deviations"):
+                    # P4-T4: the designer's accept or block, written back to each deviation's item.
+                    from .decisions import designer_decides
+                    designer_decides(self.root, packet["deviations"], design["findings"], attempt["id"])
             lenses = (LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)) \
                 if not (design and design["verdict"] == "request_changes") else ()
             reports, spent = {}, []
