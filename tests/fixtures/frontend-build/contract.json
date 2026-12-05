@@ -1,0 +1,87 @@
+{
+  "team": 1,
+  "title": "Pocket Todo",
+  "delivery": "local patch",
+  "requirements": [
+    {
+      "id": "R_LIST",
+      "description": "A visitor adds, completes and deletes todos",
+      "checks": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "R_LOOK",
+      "description": "Every component and state matches the approved design system",
+      "checks": [
+        "G_STORIES"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "G_API",
+      "script": "api.py"
+    },
+    {
+      "id": "G_STORIES",
+      "script": "stories.py"
+    },
+    {
+      "id": "G_BROWSER",
+      "script": "browser.py"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "J_COMPONENTS",
+      "role": "frontend",
+      "skills": [
+        "storybook-components"
+      ],
+      "goal": "Build every component in components.json, with each variant, size and state as a Storybook story",
+      "paths": [
+        "web/src/components",
+        "web/src/styles",
+        "web/.storybook"
+      ],
+      "depends_on": [],
+      "checks": [
+        "G_STORIES"
+      ]
+    },
+    {
+      "id": "J_API",
+      "role": "backend",
+      "goal": "Serve the todo API from the OpenAPI spec",
+      "paths": [
+        "api"
+      ],
+      "depends_on": [],
+      "checks": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "J_PAGES",
+      "role": "frontend",
+      "skills": [
+        "react",
+        "vite-app"
+      ],
+      "goal": "Build the screens from the approved components and wire them to the API",
+      "paths": [
+        "web/src/pages",
+        "web/src/app"
+      ],
+      "depends_on": [
+        "J_API",
+        "J_COMPONENTS"
+      ],
+      "checks": [
+        "G_BROWSER"
+      ]
+    }
+  ]
+}

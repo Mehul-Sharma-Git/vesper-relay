@@ -79,13 +79,13 @@ Depends on: P4-T2 · Size: L · Spec: `docs/plan/phase-4-building-agents.md`, se
 ## Task P4-T4: Frontend role, skills and designer contract
 Depends on: P4-T2 · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T4
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P4-T4 and every file under its "Read first"
-- [ ] Create branch `plan/p4-t4`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P4-T4 and every file under its "Read first"
+- [x] Create branch `plan/p4-t4`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P4-T5: Backend (Go) role and skills
 Depends on: P3-G · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T5

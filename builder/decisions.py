@@ -18,6 +18,9 @@ what happens to it:
                        calibration counts the finding as a false alarm
     superseded         the plan it was about was revised before a decision
 
+A frontend worker's `## Design deviations` (P4-T4) are listed too, as noted design items: the
+designer's review of the candidate decides each one.
+
 The backlog is a view for people. What the gates trust is digest-bound: a plan finding's text comes
 from the critique report (part of the approval digest), and a job finding's from the review kept in
 the run's state, where each attempt also records which findings wait and the owner's decisions. An
@@ -262,6 +265,21 @@ def record_exploratory(root, attempt, session, findings):
     return ids, waiting
 
 
+# Design deviations ---------------------------------------------------------------------------------
+
+def record_deviations(root, attempt, deviations):
+    """List each design deviation a worker declared in its final message (P4-T4): category design,
+    for the designer to decide in its review of the candidate (the review packet lists them with
+    these IDs). Noted for the owner; nothing waits on them. Returns their IDs in message order."""
+    data = load(root)
+    ids = [sync(data, f"deviation:{attempt['id']}:{index}", {"severity": "advisory", "category": "design"},
+                "noted", source="design-deviation", job=attempt["job"], attempt=attempt["id"],
+                deviation=text)["id"]
+           for index, text in enumerate(deviations)]
+    save(root, data)
+    return ids
+
+
 def exploratory_waiting(attempt):
     """The exploratory findings on this attempt that the owner decides (from the run's state)."""
     return [name for session in attempt.get("exploratory", []) for name in session.get("awaiting", [])]
@@ -400,4 +418,6 @@ def describe(item):
         return "the independent plan critique"
     if item["source"] == "exploratory":
         return f"the exploratory QA session on job {item['job']}"
+    if item["source"] == "design-deviation":
+        return f"a design deviation the worker on job {item['job']} declared"
     return f"the independent review of job {item['job']}"
