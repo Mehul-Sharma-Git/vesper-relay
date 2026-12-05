@@ -93,8 +93,9 @@ class Adapter:
         from ..review_gate import decode_provider_report
         return decode_provider_report(text)
 
-    def summary(self, text):
-        """The human-readable part of a worker's output (for failure reasons and the log)."""
+    def summary(self, text, whole=False):
+        """The human-readable part of a worker's output (for failure reasons and the log).
+        ``whole`` says the text is the whole log, not a tail read that may start mid-line."""
         return text
 
     def usage(self, text):

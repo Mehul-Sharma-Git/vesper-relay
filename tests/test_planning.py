@@ -137,6 +137,28 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(state["bundle"]["planning"]["depth"], "skip")
         self.assertIn("reviewer", state["bundle"]["team"])
 
+    def test_a_finding_may_cite_an_item_id_in_a_supplied_file(self):
+        # Finding 72: a critique citing plan/architecture.md:A11 was refused and cost an attempt.
+        from builder.contracts import review_bundle
+        from builder.planning import validate_critique
+        self.full()
+        packet = self.runner.review()["packet_digest"]
+        _, bundle = review_bundle(self.root, include_critique=False)
+        report = self.report("request_changes")
+        report["packet_digest"] = packet
+        for path in ("plan/architecture.md:A11", "plan/architecture.md:C5-C8", "architecture.md:A9",
+                     "plan/architecture.md:12-20", "plan/architecture.md", "plan/contract.json:J",
+                     "plan/contract.json:J_API", "checks/gate.py:G_API", "plan/planning.json:RISK1",
+                     "plan/architecture.md:R-1"):
+            with self.subTest(path=path):
+                report["findings"][0]["path"] = path
+                validate_critique(report, bundle, packet)
+        for path in ("plan/missing.md:A11", "plan/architecture.md:A11:extra", "plan/missing.md:J_API",
+                     "plan/architecture.md:"):
+            with self.subTest(path=path), self.assertRaisesRegex(BuilderError, "cite a supplied file"):
+                report["findings"][0]["path"] = path
+                validate_critique(report, bundle, packet)
+
     def test_backend_security_requires_architect_and_critique(self):
         data = narrow(self.root)
         data["impact"]["security"] = True
