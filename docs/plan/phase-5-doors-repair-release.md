@@ -212,6 +212,42 @@ criteria agreed before it runs.
   rating, anti-pattern count, accessibility violations, fidelity diff and design revisions.
 - **Acceptance:** the rating flow stores blind results and reveals labels only afterwards.
 
+## P5-T7 — Each brain's model chosen explicitly for a real project
+
+- **Owner decisions (5 Dec 2026):** while Vesper is in development (until v1.0), gate runs
+  use the models the owner's config names: Sonnet 5.5 for routine gate runs and reruns, the
+  top model for runs that judge quality (P4-G's design rating, the P5-T4 bench). For a real
+  project, Vesper never runs a model nobody chose: the owner picks each brain's model. The
+  adapter's default from P4-T12 stays as the suggestion, not a silent fallback.
+- **Why:** models differ a lot in quality and in how fast they use the plan's quota. A silent
+  default either spends the top model on throwaway runs or puts a cheaper model on real work
+  without anyone deciding it. Gate runs already name their models in the owner's config, so
+  the same rule covers them with no separate "development mode".
+- **Read first:** `builder/brains/__init__.py` (`resolve`, `default_model`, `Selection`),
+  `builder/wizard.py` (`pick_brains`, `config_text`), `builder/sheets.py` (`brain_line`),
+  `builder/runner.py` (`approve`, `run`), `builder/doctor.py` (`model_text`),
+  `docs/USAGE.md` ("Choose brains"), P4-T12 in the phase 4 file.
+- **Change:**
+  1. **Setup asks.** `vesper setup` asks for each brain's model, offering the adapter's
+     default (`top_model`, with its `default_label`) as the suggested answer, and writes
+     `model` under each brain.
+  2. **Approve and run refuse an unchosen model.** `approve` refuses while a brain that the
+     plan's roles map to names no model (in the personal config or the project's
+     `vesper.toml`), naming the brain and the line to add. `run` refuses the same for each
+     brain it would start, including `--brain ADAPTER` used directly. The plan sheet already
+     shows each job's brain and model (P4-T12), so confirming the approval confirms them.
+  3. **Doctor.** `vesper doctor` warns for a brain that names no model, with the line to add.
+  4. Tests and replays that start brains name a model (or pass one), so nothing in the
+     suite depends on the fallback.
+  5. `docs/USAGE.md` ("Choose brains") and `SETUP-draft.md` explain the choice.
+- **Do not:** choose a model for the owner; rank models; change a model a brain names; add
+  routing to a cheaper model (P5-T4); refuse supervised mode (the host assistant names no
+  model through Vesper).
+- **Acceptance:** tests: setup writes the model chosen for each brain, and an empty answer
+  writes the adapter's default; `approve` and `run` refuse a brain with no model and name
+  the line to add; a config that names every model approves and runs as before; doctor
+  warns for a brain with no model.
+
 ## P5-T6 — Release candidates, permission ladder and v1.0
 
 - **Change:**

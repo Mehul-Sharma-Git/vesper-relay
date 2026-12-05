@@ -441,6 +441,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   evaluation needs fixtures with known defects for each kind, so it is part of P5-T4 (the
   evaluation bench). Until then nothing runs on a cheaper model. This replaces "top model
   only for judgement roles" in `00-context.md`.
+- **Owner decision after P4-T12 (5 Dec 2026):** Codex is the exception: its default is
+  `gpt-6.2-sol` ("Fast, go-to model for coding and everyday work"), a step below its top
+  model `gpt-6.2-astra`. The adapter's `default_label` says so in setup, doctor and the plan
+  sheet; a brain names `gpt-6.2-astra` to run the top model.
 - **Why:** at P3-G every worker and reviewer ran Sonnet 5.5, because the owner's brains name
   no model and the CLI's own default ran; nothing recorded which model ran (`model: None`
   in the usage ledger), and nothing told the owner.

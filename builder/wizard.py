@@ -5,7 +5,8 @@ enough; a different reviewer is optional), checks the sandbox engine and offers 
 and start commands, builds the sandbox image, walks through the sandbox login of each brain
 in use (secrets go to the macOS Keychain or the private secrets file, never the config), asks
 for the plan-usage reserve, writes the personal config, and finishes with `vesper doctor`.
-Each brain runs its AI's top model unless the config names another (P4-T12); the wizard says
+Each brain runs its adapter's default model (the AI's top model; for Codex its fast everyday
+model, owner 5 Dec 2026) unless the config names another (P4-T12); the wizard says
 which, and the config shows it as a comment.
 
 ``ask``, ``hidden`` (for secrets) and ``say`` are the terminal; tests pass scripted ones.
@@ -73,7 +74,7 @@ def pick_brains(ask, say, probe):
     for name, use in ((WORKER_BRAIN, main), (REVIEWER_BRAIN, reviewer)):
         top = ADAPTERS[use].top_model
         if top:
-            say(f"Brain {name} runs {top} (the top model of {use}) by default; set model under "
+            say(f"Brain {name} runs {top} ({ADAPTERS[use].default_label} of {use}) by default; set model under "
                 f"[brains.{name}] to choose another.")
     return main, reviewer
 
@@ -173,7 +174,7 @@ def pick_reserve(ask, say):
 def model_comment(use):
     """The default model as a comment under a brain (P4-T12): uncomment and change it to choose another."""
     top = ADAPTERS[use].top_model
-    return f'# model = "{top}"  # the default: the top model of {use}\n' if top else ""
+    return f'# model = "{top}"  # the default: {ADAPTERS[use].default_label} of {use}\n' if top else ""
 
 
 def config_text(main, reviewer, backend, reserve, today=None):

@@ -7,7 +7,7 @@ every brain in the config, its adapter's CLI (inside the image when a sandbox ru
 this machine with ``none``), whether ``--help`` still lists every flag the adapter uses
 (CLIs change their flags over time), the sandbox login, and a tiny dry call per distinct
 brain (``--no-call`` skips it). Each brain's check says which model it runs: the one it names,
-else its adapter's top model (P4-T12), which the dry call passes to the CLI.
+else its adapter's default model (P4-T12), which the dry call passes to the CLI.
 
 Everything the checks ask the machine goes through ``Probe``, so tests can give it a fake
 environment. ``vesper setup`` (builder/wizard.py) shares the probe and the fix texts.
@@ -201,7 +201,7 @@ def model_text(brain, values):
     if not brain.model:
         return "the CLI's own default model"
     if values.get(f"brains.{brain.name}.model") is None and brain.model == brain.adapter.top_model:
-        return f"{brain.model} (the top model, the default)"
+        return f"{brain.model} ({brain.adapter.default_label}, the default)"
     return brain.model
 
 
