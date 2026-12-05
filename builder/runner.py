@@ -46,10 +46,12 @@ from .review_gate import (
     LENS_FOCUS,
     LENS_PASSAGES,
     LENSES,
+    SECURITY_BASELINE,
     changed_line_count,
     downgrade,
     needs_security,
     report_schema,
+    security_checklist,
     size_note,
     touched_code,
     validate_report,
@@ -846,6 +848,11 @@ class Runner:
             packet["earlier_blockers"] = earlier[-EARLIER_BLOCKERS_LIMIT:]
         if state["bundle"].get("design_review") and job["role"] == "frontend":
             packet["design_review"] = True
+        baseline = state["bundle"]["team"].get("knowledge", {}).get("backend", {}).get(SECURITY_BASELINE)
+        if job["role"] == "backend" and baseline:
+            # P4-T5: the reviewer works through the approved backend security baseline, item by item.
+            packet["security_checklist"] = {"depth": state["bundle"].get("planning", {}).get("depth"),
+                                            "items": security_checklist(baseline)}
         if "adapter" in attempt:
             # A launched worker's labelled claims, never a note-shaped section (P3-T1, P3-T1b;
             # 00-context, "One AI is enough": the reviewer has no access to the worker's reasoning).

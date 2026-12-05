@@ -158,17 +158,19 @@ class PromptTests(unittest.TestCase):
         brief = self.brief({**team.profile("backend"), "knowledge": many}, knowledge_path="/knowledge")
         self.assertEqual(knowledge.PROMPT_PASSAGES, 5)
         self.assertEqual(brief.count("Origin check number"), 5)
-        self.assertNotIn("Knowledge passages", self.brief(team.profile("backend")))
+        # P4-T5 gave the backend a pack; the frontend still has none.
+        self.assertNotIn("Knowledge passages", self.brief(team.profile("frontend")))
         unrelated = {"x.md": page("# Fonts\n\nPick two typefaces.\n")}
         self.assertNotIn("Knowledge passages", self.brief({**team.profile("backend"), "knowledge": unrelated},
                                                           knowledge_path="/knowledge"))
 
     def test_a_role_without_a_pack_still_learns_where_the_packs_are(self):
-        # Review of PR #57: a backend worker can read the reviewer's failure catalogue too.
-        brief = self.brief(team.profile("backend"), knowledge_path="/knowledge")
+        # Review of PR #57: a worker can read the reviewer's failure catalogue too. The frontend has
+        # no pack of its own (the backend has had one since P4-T5).
+        brief = self.brief(team.profile("frontend"), knowledge_path="/knowledge")
         self.assertNotIn("Knowledge passages", brief)
         self.assertIn("read-only in /knowledge/", brief)
-        self.assertNotIn("/knowledge", self.brief(team.profile("backend")))
+        self.assertNotIn("/knowledge", self.brief(team.profile("frontend")))
 
     def test_the_reviewer_prompt_names_the_packs_only_when_mounted(self):
         from builder.review_gate import prompt
@@ -426,7 +428,7 @@ class RunTests(unittest.TestCase):
     def test_the_brief_has_the_passages_and_the_attempt_keeps_the_frozen_pack(self):
         fake = Path(self.temp.name) / "team"
         shutil.copytree(team.ROOT, fake)
-        (fake / "knowledge" / "backend").mkdir(parents=True)
+        (fake / "knowledge" / "backend").mkdir(parents=True, exist_ok=True)  # P4-T5 gave it a pack
         (fake / "knowledge" / "backend" / "versions.md").write_text(page(
             "# Stale writes\n\nCompare the stored version on every stale write and refuse an old one.\n",
             title="Stale writes"))
