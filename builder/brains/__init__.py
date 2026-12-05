@@ -132,6 +132,13 @@ class Selection:
         require(mapped, f"Choose --brain NAME or map role {role} to a brain under [roles] in the config")
         return resolve(mapped, self.values())
 
+    def designer(self, fallback):
+        """The brain for the designer's review of a frontend candidate (P4-T3): the brain mapped to
+        ``roles.designer`` in the config, the one that drafts the design, else ``fallback`` (the
+        reviewer brain), so a one-AI setup needs nothing more (owner, 5 Dec 2026)."""
+        mapped = self.values().get("roles.designer")
+        return resolve(mapped, self.values()) if mapped else fallback()
+
     def reviewer(self, fallback=None):
         """The reviewer brain; ``fallback`` (a callable, usually the job's worker brain) last."""
         if self.flags["reviewer"]:
