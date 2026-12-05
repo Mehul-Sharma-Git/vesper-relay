@@ -129,9 +129,11 @@ class Codex(Adapter):
         said = []
         for index, (event, line) in enumerate(events(text)):
             if event is None:
-                # Only a tail read's first line can be a cut-off event, and it ends like JSON
-                # ('"key":...}'); a plain stderr line that ends in "}" is kept (PR #52's note).
-                if not (index == 0 and line.endswith("}") and '":' in line):
+                # Only a tail read's first line can be a cut-off event. It ends like JSON: a '"key":'
+                # inside, or a string or object closing ('"}', '}}'), as when the cut falls in an
+                # event's last text field. A plain stderr line ending in "}" is kept (PR #52's note;
+                # review round 1 on PR #88).
+                if not (index == 0 and line.endswith("}") and ('":' in line or line.endswith(('"}', "}}")))):
                     said.append(line)
                 continue
             item = event.get("item") if isinstance(event.get("item"), dict) else {}

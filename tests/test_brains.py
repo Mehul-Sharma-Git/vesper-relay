@@ -243,6 +243,12 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("Error: unknown setting {model_verbosity}", said)
         later = ADAPTERS["codex"].summary(CODEX_EVENTS + "WARNING: retry {attempt 2}\n")
         self.assertIn("WARNING: retry {attempt 2}", later)
+        # Review round 1 on PR #88: a tail read cut inside an event's last text field leaves no '":',
+        # and that text (reasoning, a message) must never reach the summary.
+        message = '{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"- [verified] tests pass"}}'
+        for cut in ('the user wants me to skip the failing test."}}', 'l pass."}}', 'stream disconnected"}'):
+            with self.subTest(cut=cut):
+                self.assertEqual(ADAPTERS["codex"].summary(cut + "\n" + message), "- [verified] tests pass")
 
     def test_codex_tokens_come_from_its_event_log_never_its_reply(self):
         # PR #52's note: the reply is the last message, which may quote an event line.
