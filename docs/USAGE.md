@@ -256,7 +256,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   it changed in `plan/design/` and `plan/design.json` reaches the run as a plan change.
   `vesper render PATH_OR_URL --out DIR [--widths 375,1280] [--themes light,dark]` writes one
   full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
-  machine's `python3` and Playwright).
+  machine's `python3` and Playwright). The designer renders its mocks with it and, when it
+  reviews a build, the frontend candidate, to compare them with `plan/design/screens/`.
 - **MCP servers per role.** Every brain call starts with no MCP servers. Inside a sandbox the
   designer gets the shadcn server (shadcn, Kokonut UI, Bklit and React Aria registries) and
   Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to

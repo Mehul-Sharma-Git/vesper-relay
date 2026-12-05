@@ -207,7 +207,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T0 | Estimates the reserve guard can trust (P3-G finding 74) | P3-G | M | done |
 | P4-T12 | Top model by default (adapter `top_model`, recorded and projected per model) | P4-T0 | M | done |
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | done |
-| P4-T2 | Designer tools and design artifacts | P4-T1 | M | done |
+| P4-T2 | Designer tools and design artifacts | P4-T1 | M | doing |
 | P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | todo |
 | P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | todo |
 | P4-T5 | Backend (Go) role and skills | P3-G | M | todo |

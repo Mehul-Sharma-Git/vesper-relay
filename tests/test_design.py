@@ -537,7 +537,8 @@ class DesignerRoleTests(unittest.TestCase):
     def test_the_designer_role_states_the_process(self):
         text = (ROOT / "team" / "roles" / "designer.md").read_text()
         for words in ("plan/design/brief.json", "three directions", "vesper render", "kit/sketch.py",
-                      "tokens.json", "components.json", "motion.json", "data-region", "approval digest"):
+                      "tokens.json", "components.json", "motion.json", "data-region", "approval digest",
+                      "render a frontend candidate"):
             self.assertIn(words, text)
 
 

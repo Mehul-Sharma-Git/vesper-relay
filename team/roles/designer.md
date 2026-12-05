@@ -79,6 +79,9 @@ component map and anti-patterns; read it before each round.
    (`python3 kit/render.py PAGE --widths 375,1280 --themes light,dark --out DIR`; the
    owner's command is `vesper render`) and keep the PNGs beside the page. Look at each
    render and critique it against the brief and the anti-patterns before you hand off.
+   When you review a build, render a frontend candidate the same way (its built files, or
+   its served page by URL) and compare each width and theme with `plan/design/screens/`;
+   name every difference with the region's `data-region` id.
 4. **The owner picks or mixes.** Record the choice and the reason in `plan/design.json`.
 5. **Lock the design system** for the chosen direction:
    - `tokens.json`: W3C design tokens (`$value`, `$type`, `{group.token}` aliases) with
