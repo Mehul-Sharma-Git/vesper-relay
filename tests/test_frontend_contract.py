@@ -29,7 +29,7 @@ import test_design_gates
 from builder import design, review_gate
 from builder.brains import Selection
 from builder.contracts import BuilderError, inventory, validate
-from builder.decisions import designer_decides, record_deviations
+from builder.decisions import designer_decides, owner_follows, record_deviations
 from builder.decisions import load as backlog
 from builder.providers import design_deviations
 from builder.team import PROFILES, profile
@@ -315,6 +315,15 @@ class DeviationTests(unittest.TestCase):
         said = "## Design deviations\nThe header is one row.\nAlso:\n- The footer is one column.\n"
         self.assertEqual(design_deviations(said), ["The header is one row.", "The footer is one column."])
 
+    def test_prose_after_a_list_wrapped_introductions_and_uneven_indents(self):
+        # Round 3 on PR #92.
+        for body, expected in (("- A\n\nThat is all.", ["A", "That is all."]),
+                               ("We made the following\ndeviations:\n- A", ["A"]),
+                               ("  - A\n- B", ["A", "B"]),
+                               ("- A\n  - nested\n\n  more of A\n- B", ["A - nested more of A", "B"])):
+            with self.subTest(body=body):
+                self.assertEqual(design_deviations("## Design deviations\n" + body), expected)
+
     def test_deviations_are_cut_and_capped(self):
         said = "## Design deviations\n" + "".join(f"- {'x' * 900} {n}\n" for n in range(30))
         found = design_deviations(said)
@@ -386,10 +395,44 @@ class DeviationRunTests(test_design.Base):
         self.assertEqual(decided[ids[1]], {"kind": "designer", "verdict": "accepted", "attempt": "A1"})
         self.assertIsNone(decided[ids[2]])
 
+    def test_the_owners_decision_on_the_blocking_finding_decides_the_deviation(self):
+        # Round 3 on PR #92: a dismissed or accepted finding accepts the deviation it blocked, and
+        # one sent back to fix blocks it.
+        ids = record_deviations(self.root, {"id": "A1", "job": "J_COMPONENTS"}, ["Stacks at 768px", "No token"])
+        finding = {"severity": "advisory", "suspected": True, "category": "design", "path": "src/Ledger.tsx",
+                   "evidence": "Suspected blocker (no repro given, so it does not block): ",
+                   "recommendation": f"{ids[0]}: lay the ledger out as a table."}
+        attempt = {"id": "A1", "job": "J_COMPONENTS", "deviation_ids": ids, "finding_ids": ["F9"],
+                   "review": {"findings": [finding]}}
+        owner_follows(self.root, attempt, ["F9"], "accepted")
+        decided = {item["id"]: item["decision"] for item in backlog(self.root)["items"]}
+        self.assertEqual(decided[ids[0]], {"kind": "owner", "verdict": "accepted", "attempt": "A1", "finding": "F9"})
+        self.assertIsNone(decided[ids[1]])
+        owner_follows(self.root, attempt, ["F9"], "blocked")
+        self.assertEqual(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"]["verdict"],
+                         "blocked")
+
+    def test_an_acceptance_leaves_a_deviation_another_undecided_finding_blocks(self):
+        # Review of PR #93: accepting one finding does not clear a block another still holds.
+        ids = record_deviations(self.root, {"id": "A1", "job": "J_COMPONENTS"}, ["Stacks at 768px"])
+        finding = {"severity": "advisory", "suspected": True, "category": "design", "path": "src/Ledger.tsx",
+                   "evidence": "", "recommendation": f"{ids[0]}: lay the ledger out as a table."}
+        attempt = {"id": "A1", "job": "J_COMPONENTS", "deviation_ids": ids, "finding_ids": ["F9", "F10"],
+                   "review": {"findings": [finding, dict(finding, path="src/Row.tsx")]},
+                   "awaiting_decision": ["F9", "F10"], "decisions": {}}
+        # decide_job records the owner's decision before owner_follows runs.
+        attempt["decisions"]["F9"] = {"kind": "accept-risk"}
+        owner_follows(self.root, attempt, ["F9"], "accepted")
+        self.assertIsNone(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"])
+        attempt["decisions"]["F10"] = {"kind": "accept-risk"}
+        owner_follows(self.root, attempt, ["F10"], "accepted")
+        self.assertEqual(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"]["verdict"],
+                         "accepted")
+
     def test_the_design_prompt_reviews_the_story_screenshots(self):
         prompt = review_gate.design_prompt()
         for words in ("-story.png", "stories.txt", "every component and state", "deviations",
-                      "design_screens_omitted"):
+                      "design_screens_omitted", "put the ID in the finding's recommendation"):
             self.assertIn(words, prompt)
 
 
