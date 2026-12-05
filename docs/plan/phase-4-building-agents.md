@@ -36,10 +36,10 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   | `layout-patterns.md` | Landing, pricing, feature sections, dashboards, forms, settings, onboarding, empty states; narrow and wide variants of each |
   | `motion.md` | Durations and easings by purpose, enter/exit/layout/scroll patterns, when not to animate, reduced motion, performance (transform/opacity only) |
   | `motion-library-notes.md` | Motion for React patterns (from Motion docs and its AI Kit free guidance) and Anime.js v4 API notes (models mostly know v3; use the v4 docs and migration guide) |
-  | `data-viz.md` | Chart by question; dashboard density; Bklit's 14 chart types and when each fits |
+  | `data-viz.md` | Chart by question; dashboard density; Bklit's chart types and when each fits (14 when planned, 19 on 5 Dec 2026) |
   | `component-map.md` | "What fits where": UI job → source (shadcn component, Kokonut item, Bklit chart, React Aria widget, or custom), install command, licence, accessibility notes. Built from shadcn, Kokonut and Bklit `llms.txt` |
   | `anti-patterns.md` | The generic AI look, each with a detection rule for P4-T3: indigo/purple gradients, centred hero + three identical cards, stock shadcn theme, emoji icons, nested cards, grey text on colour, default fonts, `rounded-lg` everywhere |
-  | `directions/` | Short playbooks by product type (local business, SaaS, portfolio, dashboard, content site): audiences, typical jobs, directions that work, traps |
+  | `directions-<type>.md` | Short playbooks by product type (local business, SaaS, portfolio, dashboard, content site): audiences, typical jobs, directions that work, traps. One flat file each: a pack is one folder of `*.md` files (P3-T2), so a `directions/` subfolder would not be read |
   | `references.md` | How to turn owner references into a brief; Mobbin MCP use when configured; never copy a real brand |
 
 - **Licences:** check UI/UX Pro Max and Impeccable licences before reusing their text;
@@ -100,7 +100,9 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   1. **Token compliance:** no raw colour values (hex, rgb, hsl, oklch) or raw px sizes in
      source outside the generated token/theme files.
   2. **Anti-pattern lint:** the machine-checkable rules from `anti-patterns.md`, including
-     the stock shadcn theme values (the default look counts as a failure).
+     the stock shadcn theme values (the default look counts as a failure). Each entry
+     (`## AP-NN`) holds one `json` rule (`source` or `share` regexes, run with the `u` flag,
+     or a `dom` check) or a `Review only:` line, which goes to the designer as reviewer (P4-T1).
   3. **Accessibility:** axe-core at 375 and 1280 px, light and dark.
   4. **Reduced motion:** with `prefers-reduced-motion: reduce`, no running animations
      beyond the allowed fallbacks in `motion.json`.
