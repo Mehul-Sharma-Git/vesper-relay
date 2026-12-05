@@ -235,9 +235,10 @@ def design_deviations(text):
     for line in body:
         item = depth is not None and bool(LIST_ITEM.match(line)) and indent(line) == depth
         if item and intro:
-            # The prose before a list's first item ending in ":" introduces it ("Two deviations:").
+            # The prose line right before a list's first item, ending in ":", introduces it ("Two
+            # deviations:"); any prose above it is a deviation of its own.
             if current and current[-1].endswith(":"):
-                current = []
+                current.pop()
             intro = False
         # A list splits at its top-level items (a blank line inside an item keeps it whole); prose
         # splits at blank lines.

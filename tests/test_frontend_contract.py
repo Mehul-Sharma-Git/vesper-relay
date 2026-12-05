@@ -312,6 +312,8 @@ class DeviationTests(unittest.TestCase):
                 "- The toolbar wraps at 375px, as follows:\n")
         self.assertEqual(design_deviations(said), ["The footer is one column: six links do not fit.",
                                                    "The toolbar wraps at 375px, as follows:"])
+        said = "## Design deviations\nThe header is one row.\nAlso:\n- The footer is one column.\n"
+        self.assertEqual(design_deviations(said), ["The header is one row.", "The footer is one column."])
 
     def test_deviations_are_cut_and_capped(self):
         said = "## Design deviations\n" + "".join(f"- {'x' * 900} {n}\n" for n in range(30))
@@ -372,6 +374,12 @@ class DeviationRunTests(test_design.Base):
                      "recommendation": f"{ids[0]}: lay the ledger out as a table, as the mock does."},
                     {"severity": "advisory", "category": "design", "path": "src/Toolbar.tsx", "evidence": "",
                      "recommendation": f"Accept {ids[1]}; the nearest token reads the same."}]
+        # The review's findings reach designer_decides after downgrade: a blocker without repro
+        # becomes a suspected advisory, and still blocks the deviation (round 2 on PR #92).
+        findings, _ = review_gate.downgrade({"verdict": "request_changes", "summary": "", "evidence": {},
+                                             "findings": findings})
+        findings = findings["findings"]
+        self.assertTrue(findings[0].get("suspected"))
         designer_decides(self.root, deviations, findings, "A1")
         decided = {item["id"]: item["decision"] for item in backlog(self.root)["items"]}
         self.assertEqual(decided[ids[0]], {"kind": "designer", "verdict": "blocked", "attempt": "A1"})

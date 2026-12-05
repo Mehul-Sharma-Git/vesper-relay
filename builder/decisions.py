@@ -35,7 +35,7 @@ import re
 from pathlib import Path
 
 from .contracts import read_json, require
-from .review_gate import DECISION_CATEGORIES
+from .review_gate import DECISION_CATEGORIES, strength
 
 FILE = "backlog.json"
 RISK = "Accepted risk: owner must confirm"
@@ -283,16 +283,18 @@ def record_deviations(root, attempt, deviations):
 
 def designer_decides(root, deviations, findings, attempt_id):
     """Record on each deviation's item what the designer's review decided (P4-T4): blocked when a
-    blocking finding names its ID, accepted when an advisory does, nothing when no finding names it.
-    The item stays noted: the designer's blocker itself returns the job."""
+    blocker names its ID, a suspected blocker too (a blocker without repro, downgraded by
+    review_gate.downgrade, which waits for the owner); accepted when a plain advisory does; nothing
+    when no finding names it in its evidence or recommendation. The item stays noted: the
+    designer's blocker itself returns the job, or waits for the owner."""
     data = load(root)
     for deviation in deviations:
         named = re.compile(rf"\b{re.escape(deviation['id'])}\b")
         cited = [finding for finding in findings
-                 if any(named.search(str(finding.get(name, ""))) for name in TEXT)]
+                 if any(named.search(str(finding.get(name, ""))) for name in ("evidence", "recommendation"))]
         if not cited:
             continue
-        verdict = "blocked" if any(item["severity"] == "blocking" for item in cited) else "accepted"
+        verdict = "blocked" if any(strength(item) for item in cited) else "accepted"
         for item in data["items"]:
             if item["id"] == deviation["id"]:
                 item["decision"] = {"kind": "designer", "verdict": verdict, "attempt": attempt_id}
