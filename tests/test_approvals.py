@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import stand_in  # noqa: F401  (sets VESPER_TEST_CONFIRMER for this process)
+import test_design
 import test_planning
 import test_vesper
 
@@ -168,6 +169,9 @@ class PocketTodoSheetTests(unittest.TestCase):
         project = Path(self.cli("start", "--mode", "build", "--idea", "Pocket Todo")["project"])
         for name in ("plan", "checks"):
             shutil.copytree(FIXTURE / name, project / name, dirs_exist_ok=True)
+        # The fixture predates P4-T2: give its directions the plan/design/ artifacts a build needs.
+        directions = [item["name"] for item in json.loads((project / "plan" / "design.json").read_text())["directions"]]
+        test_design.write_design(project, directions=directions)
         return project
 
     def text(self, project, *args):

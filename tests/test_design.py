@@ -79,14 +79,16 @@ MOTION = {"interactions": {"dialog-open": {"duration": "{motion.duration.fast}",
 SCREEN = '<!doctype html><main data-region="ledger"><nav data-region="filters"></nav></main>'
 
 
-def write_design(root, *, skip=()):
-    """A complete, valid set of design artifacts in root/plan, minus the paths in ``skip``."""
+def write_design(root, *, skip=(), directions=None):
+    """A complete, valid set of design artifacts in root/plan, minus the paths in ``skip``. With
+    ``directions`` (the names in an existing plan/design.json) design.json is left as it is."""
     plan = root / "plan"
-    (plan / "design.json").write_text(json.dumps(DESIGN))
+    if directions is None:
+        (plan / "design.json").write_text(json.dumps(DESIGN))
     files = {"design/brief.json": json.dumps(BRIEF), "design/tokens.json": json.dumps(TOKENS),
              "design/components.json": json.dumps(COMPONENTS), "design/motion.json": json.dumps(MOTION),
              "design/screens/ledger.html": SCREEN, "design/references/links.md": "- https://linear.app\n"}
-    for name in ("Ledger", "Timeline"):
+    for name in directions or ("Ledger", "Timeline"):
         files[f"design/directions/{name}/wireframe.html"] = "<!doctype html><p>sketch</p>"
         files[f"design/directions/{name}/mock.html"] = "<!doctype html><p>mock</p>"
         files[f"design/directions/{name}/mock-375-light.png"] = PNG
