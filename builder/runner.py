@@ -32,7 +32,14 @@ from .contracts import (
 from .knowledge import MOUNT as KNOWLEDGE_MOUNT
 from .knowledge import write_tree
 from .process import run_process
-from .providers import GATES_DIR, labelled_claims, review_limits, worker_prompt
+from .providers import (
+    CLAIM_LENGTH,
+    CUT_MARK,
+    GATES_DIR,
+    labelled_claims,
+    review_limits,
+    worker_prompt,
+)
 from .review_gate import (
     LENS_FOCUS,
     LENS_PASSAGES,
@@ -1106,6 +1113,11 @@ class Runner:
             warnings.append(f"{left_out} label{'s' if left_out > 1 else ''} in the worker's final message "
                             "stood alone with no list item above to label and "
                             f"{'were' if left_out > 1 else 'was'} left out of the claims")
+        shortened = sum(claim.endswith(CUT_MARK) or CUT_MARK + " [" in claim for claim in attempt["claims"])
+        if shortened:  # finding 73: say a claim was cut, so the owner and the reviewer know
+            warnings.append(f"{shortened} claim{'s' if shortened > 1 else ''} in the worker's final message "
+                            f"{'were' if shortened > 1 else 'was'} cut to {CLAIM_LENGTH} characters; the reviewer "
+                            "sees each marked (cut)")
         if not attempt["claims"]:
             warnings.append("The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
                             "the reviewer treats everything it says as unverified")

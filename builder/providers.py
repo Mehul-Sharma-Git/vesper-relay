@@ -60,6 +60,8 @@ HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [
 CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.IGNORECASE)
 CLAIMS_LIMIT = 60
 CLAIM_LENGTH = 500
+# Ends a claim cut to CLAIM_LENGTH, before the label it keeps (finding 73, PR #69's note).
+CUT_MARK = " …(cut)"
 LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 
 
@@ -139,7 +141,9 @@ def group_end(lines, index, inside):
     if LIST_ITEM.match(line):
         depth, items = indent(line), False
     elif (line.rstrip(" \t*_").endswith(":") and start < len(lines) and start not in inside
-          and LIST_ITEM.match(lines[start])):
+          and LIST_ITEM.match(lines[start]) and indent(lines[start]) >= indent(line)):
+        # Only a list at the line's own depth or deeper is its list; a shallower one is a new
+        # topic (PR #73's note; owner, 5 Dec 2026).
         depth, items = indent(lines[start]), True  # the list's own items belong to the group
     else:
         return start
@@ -168,7 +172,7 @@ def labelled_claims(text):
     the lines that belong to it (see group_end; P3-T1d, finding 70); a label alone on its line
     labels the list item above it with every line nested under that item (P3-T1c, finding 67).
     Either way the lines are joined into one claim. A lone label with no list item to attach to is
-    left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
+    left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH (see cut), at most
     CLAIMS_LIMIT."""
     lines = (text or "").replace("\u2019", "'").splitlines()
     inside = {index for start, end in note_spans(lines) for index in range(start, end)}
@@ -185,7 +189,20 @@ def labelled_claims(text):
             left_out += 1
             continue
         claims.append(" ".join(part.strip() for part in lines[start:index + 1] if part.strip()))
-    return [claim[:CLAIM_LENGTH] for claim in claims][:CLAIMS_LIMIT], left_out
+    return [cut(claim) for claim in claims][:CLAIMS_LIMIT], left_out
+
+
+def cut(claim):
+    """A claim of at most CLAIM_LENGTH characters. A longer one ends with CUT_MARK, and keeps its
+    last label when the cut would drop it (a lone label closes its group; finding 73)."""
+    if len(claim) <= CLAIM_LENGTH:
+        return claim
+    labels = CLAIM_LABEL.findall(claim)
+    room = CLAIM_LENGTH - len(CUT_MARK)
+    if labels and not CLAIM_LABEL.search(claim[:room]):
+        tail = " " + labels[-1]
+        return claim[:room - len(tail)] + CUT_MARK + tail
+    return claim[:room] + CUT_MARK
 
 
 def handoff_claims(text):
