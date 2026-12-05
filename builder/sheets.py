@@ -38,7 +38,7 @@ def brain_line(brain, mapping):
     if brain is None:
         return f"brain: none in the config yet (map {mapping}, or choose one with --brain at run time)"
     model = brain.model or "the CLI's own default"
-    top = ", the top model" if brain.model and brain.model == brain.adapter.top_model else ""
+    top = f", {brain.adapter.default_label}" if brain.model and brain.model == brain.adapter.top_model else ""
     return f"brain: {brain.name} ({brain.adapter.name}, {model}{top})"
 
 

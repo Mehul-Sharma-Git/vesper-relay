@@ -65,8 +65,19 @@ Depends on: P5-T4 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md
 - [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P5-T7: Each brain's model chosen explicitly for a real project
+Depends on: P4-T12 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T7
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T7 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t7`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T6: Release candidates, permission ladder, SETUP.md, v1.0
-Depends on: P5-T3, P5-T5 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
+Depends on: P5-T3, P5-T5, P5-T7 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T6 and every file under its "Read first"

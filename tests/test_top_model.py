@@ -34,6 +34,21 @@ class TopModelTests(unittest.TestCase):
         self.assertEqual(resolve("strong", {"brains.strong.use": "codex"}).model, ADAPTERS["codex"].top_model)
         self.assertEqual(brain("strong", "gemini-cli").model, ADAPTERS["gemini-cli"].top_model)
 
+    def test_codex_defaults_to_its_fast_everyday_model_and_says_so(self):
+        # Owner, 5 Dec 2026: Codex runs a step below its top model (gpt-6.2-astra) by default.
+        from builder.doctor import model_text
+        from builder.sheets import brain_line
+        from builder.wizard import model_comment
+        codex = ADAPTERS["codex"]
+        self.assertEqual(codex.top_model, "gpt-6.2-sol")
+        self.assertEqual(resolve("codex", {}).model, "gpt-6.2-sol")
+        chosen = resolve("reviewer", {"brains.reviewer.use": "codex"})
+        self.assertEqual(model_text(chosen, {}), "gpt-6.2-sol (the fast everyday model, the default)")
+        self.assertEqual(brain_line(chosen, "[roles] reviewer"),
+                         "brain: reviewer (codex, gpt-6.2-sol, the fast everyday model)")
+        self.assertIn("the default: the fast everyday model of codex", model_comment("codex"))
+        self.assertEqual(CLAUDE.default_label, "the top model")
+
     def test_a_brain_that_names_a_model_keeps_it(self):
         settings = {"brains.strong.use": "claude-code", "brains.strong.model": "sonnet"}
         self.assertEqual(resolve("strong", settings).model, "sonnet")
