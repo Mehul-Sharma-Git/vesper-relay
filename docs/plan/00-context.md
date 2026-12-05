@@ -71,6 +71,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Plan critique | At `full` and `focused` depth an independent reviewer critiques the exact plan packet (`review-plan`) before the owner can approve; the author can't review their own plan; at most 3 critiques per packet |
 | Reuse before building | Prefer existing pieces (MCP, containers, schedulers) over hand-written equivalents, except the core: plan locking, independent checks and review, approvals, audit |
 | Long-term assistant direction | Recorded in `appendix-c-future-assistant.md`; not part of this plan |
+| The user decides; Vesper facilitates (owner, 5 Dec 2026) | In a project Vesper builds, the decisions about that project (stack, a framework exception, database, hosting, auth, deployment) belong to the person using Vesper, the project's owner. Vesper never decides for them and never takes silence as a choice, but makes each decision easy: it asks the questions that matter, shows two to four real options with today's limits (free tiers checked and dated), recommends one with its reason, and records the answer as a decision record later runs follow (P4-T6, P4-T7) |
 | v1.0 | The first release candidate the owner promotes after phase 5. Until then, Vesper's own code is changed by an AI coding assistant following this plan; after v1.0, Vesper repairs and maintains itself through its own process (P5-T3), and the owner merges |
 
 ### Any AI as the brain
@@ -103,7 +104,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Supervised-mode nuance | The host assistant works under its own app's permissions; Vesper's gates and reviewers still run sandboxed |
 | Config | Personal `~/.config/vesper/config.toml` + project `vesper.toml`; no secrets in either (Keychain or a mode-600 secrets file); `vesper setup` writes it; `vesper config show` explains it |
 | Doors (one engine, shared runs) | v1.0: command line, skill, Claude Code plugin/marketplace, local MCP connector, uv/pipx install, sandbox image on GHCR, `vesper open`. Later: dashboard, remote connector + service, GitHub integration, Homebrew |
-| Human-only approvals | The AI can never approve on the user's behalf. Plan approval, applying patches, accepting risks, adding checks after approval, merging repairs and promoting releases need a human confirmation the AI can't produce, enforced by the program in every door. Before confirming, the human sees a plain-language approval sheet (what is delivered, each promise and its proof, what each job may change, the critique verdict, what changed), never raw JSON (2026-11-19) |
+| Human-only approvals | The AI can never approve on the user's behalf. Plan approval, applying patches, accepting risks, adding checks after approval, merging repairs, deploying to or creating anything on a hosting account (P5-T8) and promoting releases need a human confirmation the AI can't produce, enforced by the program in every door. Before confirming, the human sees a plain-language approval sheet (what is delivered, each promise and its proof, what each job may change, the critique verdict, what changed), never raw JSON (2026-11-19) |
 | Workers see the gates | Each worker workspace holds a read-only copy of the job's approved gate scripts (`.vesper-gates/`, files without write permission), and the brief says how to run each, so a worker can run them before finishing. Vesper ignores the copy, never ships it, and always decides with its own approved gates; the independent reviewer catches a build aimed narrowly at them. A retry starts from the job's last checked candidate and its brief carries every earlier failure of the job (2026-11-19, after P1-G finding 48) |
 | The owner decides on findings | Reviewers find and explain; the owner decides. Every plan-critique blocker, and every job-review blocker still open when a job's attempts run out, ends in the owner's decision: fix it (the plan goes back, or the job gets another attempt) or accept it as a risk with a reason, on a plain-language sheet. Acceptance is human-only (P2-T2) and recorded; the independent review still runs and its findings are kept. Built in P2-T7 (2026-11-19) |
 | Phase 1 gate scope | P1-G passes with one brain (Claude) for every role. The repeat with Codex as reviewer moved to P2-G, after P2-T5 and P2-T7 (2026-11-19) |
@@ -137,7 +138,8 @@ Dates are 2026. "Owner" is the repository owner.
 | Forms | React Hook Form + Zod |
 | Tests | Go `go test`; Vitest + Testing Library + Playwright |
 | Tooling | pnpm; ESLint and Prettier (or Biome) |
-| Hosting | Free tiers: Go API on Render, React site on Vercel, external database |
+| Database | The project owner's choice of engine and free hosted provider, facilitated by Vesper (P4-T7 researches the options); no default provider. Render's free Postgres expires after 30 days, so it is never the default (owner, 5 Dec 2026) |
+| Hosting | Free tiers: Go API on Render, React site on Vercel, the chosen hosted database; the app reaches the API on its own origin through a Vercel rewrite by default (P5-T8) |
 
 | Kind of project | Framework |
 | --- | --- |
@@ -160,6 +162,8 @@ Dates are 2026. "Owner" is the repository owner.
 | Designer | Top priority. Direction brief, 3 real directions, locked design system, knowledge base, render-and-see tools, blocking design gate. Its blocking review of a frontend candidate runs on the designer brain (`roles.designer`, the brain that drafts the design), else the reviewer brain (owner, 5 Dec 2026, after P4-T3) |
 | Frontend | Builds strictly from the design system; components first in Storybook; sees its own work; writes component tests and runs browser journeys; Core Web Vitals "good" by default |
 | Backend (Go) | Writes and runs its own unit tests; security baseline on every job; OpenAPI; Go quality gates; built for the host |
+| Database | No separate agent (owner, 5 Dec 2026): the tech lead helps the project owner choose the engine and provider and owns the data model; the backend owns schema, migrations and queries; QA tests against the real engine |
+| Deployment | No DevOps agent (4 Dec 2026). Vesper facilitates deploying and wiring the hosted parts (repository, accounts, database, API, site, the URLs and variables that connect them, a smoke test on the live URLs); every outward step is human-confirmed (owner, 5 Dec 2026; P5-T8) |
 | QA | Owns and writes all checks; test pyramid; contract tests; prove every check can fail; mutation testing on full builds; non-functional checks; exploratory session; additive checks after approval |
 | Reviewer | Schema verdicts; evidence-backed blockers; multi-lens on full builds; full inputs; security and data advisories must be decided; about 400 changed lines per job; a different AI optional; calibration |
 

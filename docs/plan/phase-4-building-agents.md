@@ -182,8 +182,16 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      The tech lead's architecture handoff and the engineers' and QA's acknowledgement of
      the canonical contract are already enforced in `builder/planning.py`.
   6. Show the plan-limit estimate (P2-T3) with every `review`.
+  7. **The user decides; Vesper facilitates** (owner, 5 Dec 2026). Every decision that is the
+     project owner's (stack, a framework exception, database, hosting, auth, deployment) goes
+     through a decision sheet: the questions that matter for it, two to four real options
+     with their current limits from the knowledge packs, a recommendation with its reason,
+     and the answer recorded as a decision record (P4-T7's template). The planner never
+     decides for the owner and never takes silence as a choice; an open decision stays open
+     on the plan sheet.
 - **Acceptance:** a `full`-depth fixture plan passes P2-T5 validation and `review-plan`;
-  `review` output contains the estimate block.
+  `review` output contains the estimate block; the fixture records each owner decision
+  (stack, database, hosting) with the options shown and the owner's answer.
 
 ## P4-T7 — Tech lead (System Design Engineer): templates and hosting pack
 
@@ -208,7 +216,17 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   4. `vesper --project RUN spike --question "..."`: a time-boxed throwaway prototype in the
      sandbox, started only after the owner approves its plan-limit estimate; never promoted.
   5. `hosting.md` with `last_checked`: Render free and Vercel Hobby limits from
-     `appendix-a-research.md` section 3, plus the external database once chosen (open item).
+     `appendix-a-research.md` section 3, plus the free hosted databases the project owner
+     chooses from (owner, 5 Dec 2026): research Neon, Supabase, Turso and any other current
+     free hosted Postgres or SQLite service, and for each record storage, compute or row
+     limits, pausing or expiry, connection limits, backups, regions and whether commercial
+     use is allowed, with sources. Render's free Postgres expires after 30 days with no
+     backups: list it with that warning, never as a default. The tech lead uses it to help
+     the owner choose (P4-T6 item 7); Vesper names no default provider.
+  5b. `data-modelling.md` in the same pack, read by the backend too: entities and keys,
+     constraints that hold invariants, indexes from the queries, tenancy and ownership
+     columns, time zones and money, soft delete and retention, and how each choice
+     migrates later (`team/knowledge/backend/migrations.md`).
   6. Changing the role file changes its revision: update the fixture's
      `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks it).
   7. `team/knowledge/technical-lead/ci.md` with `last_checked`: the one CI rule set for
@@ -220,7 +238,9 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      permissions; actions pinned to commit SHAs.
 - **Acceptance:** a `full`-depth fixture includes an options memo, component table and ADR;
   `spike` refuses to run without owner confirmation; the hosting pack warns when a design
-  stores data on local disk.
+  stores data on local disk; `hosting.md` lists at least three free hosted databases, each
+  with its limits and a `last_checked` source, and a full-depth fixture's decision records
+  include the database choice with the options shown.
 
 ## P4-T8 — Starter seeds
 
