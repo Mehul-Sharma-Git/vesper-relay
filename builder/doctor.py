@@ -39,6 +39,11 @@ SHARE_FIX = ("Runs must live in a folder the engine shares. Colima shares only y
 ARCHES = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "amd64": "amd64"}
 
 
+
+def model_hint(model):
+    """What to check about the dry call's model; an adapter without a model choice runs its own."""
+    return f"that the CLI accepts the model {model}" if model else "that the CLI runs its default model"
+
 def host_arch(machine):
     """A machine name (``platform.machine()``, an image's Architecture) as arm64 or amd64."""
     return ARCHES.get(str(machine).lower(), str(machine).lower())
@@ -327,7 +332,7 @@ def doctor(config=None, call=True, probe=None, project=None):
                 f"{item.adapter.name} answered; runs {runs}" if code == 0 and output.strip()
                 else f"exit {code}: {tail(output) or 'no reply'} (model {runs})",
                 "" if code == 0 and output.strip() else
-                f"Check the login ({item.adapter.login_help}), that the CLI accepts the model {item.model or ''} "
+                f"Check the login ({item.adapter.login_help}), {model_hint(item.model)} "
                 f"and your plan limits{other}, then run vesper doctor again")
 
     failed = any(item["status"] == FAIL for item in checks)

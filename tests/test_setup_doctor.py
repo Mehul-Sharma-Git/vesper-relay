@@ -314,6 +314,12 @@ class DoctorTests(Machine):
         names = [item["check"] for item in self.run_doctor()["checks"] if "dry call" in item["check"]]
         self.assertEqual(names, ["brain fast: dry call", "brain reviewer: dry call"])
 
+    def test_the_dry_call_hint_never_names_an_empty_model(self):
+        # PR #84's note: an adapter without a model choice made "accepts the model  and".
+        from builder.doctor import model_hint
+        self.assertEqual(model_hint("claude-opus-5-5"), "that the CLI accepts the model claude-opus-5-5")
+        self.assertEqual(model_hint(None), "that the CLI runs its default model")
+
     def test_render_prints_a_fix_for_each_failure(self):
         self.ready()
         self.secrets.unlink()

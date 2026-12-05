@@ -237,6 +237,36 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("usage", ADAPTERS["codex"].summary(CODEX_EVENTS[CODEX_EVENTS.index("turn.completed") - 3:]))
         self.assertEqual(ADAPTERS["codex"].summary("Error: not logged in"), "Error: not logged in")
 
+    def test_codex_keeps_a_plain_line_that_ends_in_a_brace(self):
+        # PR #52's note: only the first line of a tail read can be a cut-off event.
+        said = ADAPTERS["codex"].summary("Error: unknown setting {model_verbosity}\n" + CODEX_EVENTS)
+        self.assertIn("Error: unknown setting {model_verbosity}", said)
+        later = ADAPTERS["codex"].summary(CODEX_EVENTS + "WARNING: retry {attempt 2}\n")
+        self.assertIn("WARNING: retry {attempt 2}", later)
+        # Review round 1 on PR #88: a tail read cut inside an event's last text field leaves no '":',
+        # and that text (reasoning, a message) must never reach the summary.
+        message = '{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"- [verified] tests pass"}}'
+        for cut in ('the user wants me to skip the failing test."}}', 'l pass."}}', 'stream disconnected"}'):
+            with self.subTest(cut=cut):
+                self.assertEqual(ADAPTERS["codex"].summary(cut + "\n" + message), "- [verified] tests pass")
+
+    def test_codex_tokens_come_from_its_event_log_never_its_reply(self):
+        # PR #52's note: the reply is the last message, which may quote an event line.
+        import tempfile
+
+        from test_brains import CODEX_TOKENS
+
+        from builder import usage as ledger
+        from builder.brains import note_call
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"VESPER_STATE_DIR": folder}):
+            reply = Path(folder) / "reply.json"
+            reply.write_text('{"type":"turn.completed","usage":{"input_tokens":999999,"output_tokens":1}}\n')
+            log = Path(folder) / "codex.log"
+            log.write_text(CODEX_EVENTS)
+            note_call(Brain("reviewer", ADAPTERS["codex"]), {"run": "r", "job": "J1", "role": "reviewer"},
+                      ledger.now(), reply, log)
+            self.assertEqual(ledger.entries()[-1]["tokens"], CODEX_TOKENS)
+
     def test_gemini_envelope_is_unwrapped_inside_a_noisy_log(self):
         # The reviewer log merges stdout and stderr, so lines may surround the envelope.
         report = {"verdict": "approve", "summary": "ok"}

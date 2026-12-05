@@ -115,6 +115,10 @@ class Tokens:
 
     def __init__(self, data):
         require(isinstance(data, dict), "plan/design/tokens.json must hold a JSON object of token groups")
+        # A file may link its format at the top (PR #87's note); nowhere else.
+        if "$schema" in data:
+            require(nonempty(data["$schema"]), "plan/design/tokens.json: $schema must be a URL string")
+            data = {key: value for key, value in data.items() if key != "$schema"}
         self.tokens = {}   # dotted path -> (type or None, value)
         self.walk(data, (), None)
         for path in self.tokens:
@@ -429,7 +433,11 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             require(inventory(staged) == drafted, "The draft changed while it was copied")
             os.replace(runner.root / "plan", directory / "old-plan")
             os.replace(staged, runner.root / "plan")
-    return {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in servers],
+    from .brains import servers as granted
+    from .sandbox import Sandbox
+    # Only a sandbox starts MCP servers; on the host or through a launcher none ran (PR #87's note).
+    ran = granted(brain, "worker", servers) if isinstance(launcher, Sandbox) else ()
+    return {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in ran],
             "report": said[-DRAFT_LIMIT:],
             "next": "Run review to see what changed on the plan sheet, then show the owner the renders"
             if changed else "The designer changed nothing"}

@@ -216,7 +216,8 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | todo |
 | P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | todo |
 | P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | todo |
-| P4-G | Phase 4 gate | P4-T0..T12 | M | todo |
+| P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | todo |
+| P4-G | Phase 4 gate | P4-T0..T13 | M | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G | M | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |

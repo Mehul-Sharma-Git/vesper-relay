@@ -62,13 +62,15 @@ def patch_path(label):
 def parse_patch(text):
     """[(old path or None, new path or None, [(old start, [lines])])] from a unified diff."""
     lines = text.splitlines(keepends=True)
-    files, index = [], 0
+    files, index, seen = [], 0, set()
     while index < len(lines):
         if not (lines[index].startswith("--- ") and index + 1 < len(lines) and lines[index + 1].startswith("+++ ")):
             index += 1
             continue
         old, new = patch_path(lines[index][4:]), patch_path(lines[index + 1][4:])
         require(old or new, "A patch file entry cannot be /dev/null on both sides")
+        require((new or old) not in seen, f"The patch lists {new or old} twice; Git writes each file once")
+        seen.add(new or old)
         require(old is None or new is None or old == new, f"Patch renames are unsupported: {old} -> {new}")
         index += 2
         hunks = []

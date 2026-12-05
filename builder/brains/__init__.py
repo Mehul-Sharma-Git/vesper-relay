@@ -275,7 +275,9 @@ def note_call(brain, ledger, start, response, log):
     end = now()
     counts = model = None
     try:
-        for path in (response, log):
+        # An adapter whose log is not its reply (Codex: the event stream) counts tokens from the
+        # log only: its reply is the last message, which may quote an event (PR #52's note).
+        for path in (response, log) if brain.adapter.reply_in_log else (log,):
             if path is not None and Path(path).is_file() and not Path(path).is_symlink():
                 # A log over the limit is read from its end, where the last turns' usage is.
                 text = read_end(path, REPLY_LIMIT)
