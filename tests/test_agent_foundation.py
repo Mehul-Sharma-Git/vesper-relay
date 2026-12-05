@@ -24,6 +24,7 @@ from builder.providers import (
     CLAIM_LABEL,
     CLAIM_LENGTH,
     CLAIMS_LIMIT,
+    CUT_MARK,
     REASONING_FIELDS,
     handoff_claims,
     labelled_claims,
@@ -193,6 +194,17 @@ class HandoffClaimsTests(unittest.TestCase):
         (claim,) = handoff_claims(text)
         self.assertEqual(len(claim), CLAIM_LENGTH)
         self.assertTrue(claim.startswith("- **Big:** - item 0"))
+        # Finding 73 and PR #69's note: a cut claim says it was cut and keeps its label.
+        self.assertTrue(claim.endswith(CUT_MARK + " [verified]"), claim[-40:])
+        short = handoff_claims("- Ran it [verified]\n")
+        self.assertNotIn(CUT_MARK, short[0])
+        # Review round 1 on PR #89: a label longer than the room left keeps only its kind, and the
+        # cap still holds.
+        long_label = ("- Big:\n" + "".join(f"  - item {n} {'x' * 60}\n" for n in range(20))
+                      + "[verified " + "y" * 600 + "]\n")
+        (claim,) = handoff_claims(long_label)
+        self.assertEqual(len(claim), CLAIM_LENGTH)
+        self.assertTrue(claim.endswith(CUT_MARK + " [verified]"), claim[-40:])
 
     def test_heading_line_claims_reach_the_reviewer_whole(self):
         # P3-T1d, finding 70: run G3's J_API sent 4 of its 11 claims as the heading alone.
@@ -238,6 +250,11 @@ class HandoffClaimsTests(unittest.TestCase):
         self.assertEqual(handoff_claims(gap), ["[verified] Lists:"])  # only a list on the next line
         heading = "[verified] Lists:\n## Next\n- Inbox is created.\n"
         self.assertEqual(handoff_claims(heading), ["[verified] Lists:"])
+        # PR #73's note (owner, 5 Dec 2026): only a list at the line's depth or deeper joins it.
+        shallower = "- Lists\n  [verified] all lists work:\n- unrelated A\n"
+        self.assertEqual(handoff_claims(shallower), ["[verified] all lists work:"])
+        level = "- Lists\n  [verified] all lists work:\n  - Inbox\n    - with rev 1\n- unrelated A\n"
+        self.assertEqual(handoff_claims(level), ["[verified] all lists work: - Inbox - with rev 1"])
 
     def test_a_labelled_item_takes_only_its_nested_lines(self):
         self.assertEqual(handoff_claims(HEADING), HEADING_CLAIMS)
@@ -282,6 +299,7 @@ class HandoffClaimsTests(unittest.TestCase):
         (claim,) = handoff_claims(text)
         self.assertEqual(len(claim), CLAIM_LENGTH)
         self.assertTrue(claim.startswith("- [verified] Big: - item 0"))
+        self.assertTrue(claim.endswith(CUT_MARK), claim[-40:])  # its label is already at the start
         many = "".join(f"- [verified] claim {n}:\n  - detail {n}\n" for n in range(200))
         self.assertEqual(len(handoff_claims(many)), CLAIMS_LIMIT)
 
@@ -435,6 +453,17 @@ class HandoffRunTests(unittest.TestCase):
         self.assertEqual(len(attempt["warnings"]), 1)
         self.assertIn("1 label", attempt["warnings"][0])
         self.assertIn("left out", attempt["warnings"][0])
+
+    def test_a_cut_claim_gives_the_attempt_a_warning(self):
+        # Finding 73: nothing told the reviewer or the owner that a claim was shortened.
+        bin_dir = self.stand_in()
+        (bin_dir / "said.md").write_text("- [verified] Big:\n" + "".join(f"  - item {n} {'x' * 60}\n" for n in range(20)))
+        self.approve_full()
+        self.assertEqual(self.run_once()["status"], "complete")
+        attempt = self.runner.state()["attempts"][-1]
+        self.assertEqual(len(attempt["warnings"]), 1)
+        self.assertIn("1 claim", attempt["warnings"][0])
+        self.assertIn(f"cut to {CLAIM_LENGTH} characters", attempt["warnings"][0])
 
     def test_heading_line_claims_reach_review_json_whole(self):
         # P3-T1d Acceptance: a launched stand-in worker's heading-line claims reach review.json whole.

@@ -1,6 +1,5 @@
 """Impact-proportionate architecture handoffs and digest-bound plan criticism."""
 import json
-import re
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -20,7 +19,8 @@ from .team import profile, render
 
 IMPACTS = ("new_system", "data", "security", "integrations", "deployment", "cross_layer")
 CRITIQUE_AREAS = ("plan", "checks", "seed")
-# A finding cites one supplied file (optionally :LINE or :START-END), never a folder.
+# A finding cites one supplied file (optionally :LINE, :START-END or an item id such as :A11, :C5-C8
+# or :J_API; finding 72), never a folder.
 CITATION = r"^(plan|checks|seed)(/(\.?[^/.][^/]*|\.\.[^/]+))+$"  # no "." or ".." segment
 PLAN_REVIEW_TIMEOUT = 600  # a full sweep of plan, checks and seed takes minutes (P1-G: about 3)
 CITABLE_LIMIT = 200  # list at most this many files in the prompt; seed/ is summarised beyond it
@@ -248,6 +248,16 @@ def validate_planning(root, contract, bundle, *, estimating=False):
     return result
 
 
+def supplied(bundle, path):
+    """True when ``path`` names a supplied file: plan/, checks/ or seed/, or a bare plan or checks name."""
+    area, separator, relative = path.partition("/")
+    if separator and area in ("plan", "checks", "seed"):
+        records = [bundle[area].get(relative)]
+    else:
+        records = [bundle[name].get(path) for name in ("plan", "checks")]
+    return any(record and record[0] is not None for record in records)
+
+
 def validate_critique(report, bundle, packet_digest):
     require(isinstance(report, dict) and report.get("phase") == "plan"
             and report.get("packet_digest") == packet_digest, "Plan critique is stale or for a different phase")
@@ -268,14 +278,11 @@ def validate_critique(report, bundle, packet_digest):
                 "Plan findings need scenario, consequence, evidence and smallest correction")
         require(finding.get("category") in CATEGORIES, "Each plan finding needs a category: " + ", ".join(CATEGORIES))
         citation = safe_path(finding.get("path"))
-        path = re.sub(r":[1-9][0-9]*(?:-[1-9][0-9]*)?$", "", citation)
-        area, separator, relative = path.partition("/")
-        if separator and area in ("plan", "checks", "seed"):
-            records = [bundle[area].get(relative)]
-        else:
-            records = [bundle[name].get(path) for name in ("plan", "checks")]
-        require(any(record and record[0] is not None for record in records),
-                "Plan finding must cite a supplied file")
+        # The file as written, else without what follows its last ":" (a line, a range or an item
+        # id such as A11, C5-C8 or J_API; finding 72, review round 2 on PR #89).
+        base, colon, suffix = citation.rpartition(":")
+        candidates = [citation] + ([base] if colon and base and suffix and "/" not in suffix else [])
+        require(any(supplied(bundle, path) for path in candidates), "Plan finding must cite a supplied file")
     require(any(x["severity"] == "blocking" for x in findings) == (report["verdict"] == "request_changes"),
             "Plan verdict contradicts blockers")
 
@@ -425,7 +432,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
                 "every threat outside that model, whether or not the plan names it, is reported the same "
                 "way, never dropped: the plan's threat model is the owner's only once the owner approves. "
                 "Polish and alternatives are advisory. " + CATEGORY_PROMPT + "Each finding's path is "
-                "exactly one supplied file, optionally with :LINE or :START-END, never a folder; put a "
+                "exactly one supplied file, optionally with :LINE, :START-END or an item id (:A11, :J_API), never a folder; put a "
                 "finding that spans files on the file that most needs the change. "
                 "plan/planning.json is Vesper's routing manifest: its architecture.revision is the "
                 "technical-lead role revision, not a digest of architecture.md, and the runner checks it "

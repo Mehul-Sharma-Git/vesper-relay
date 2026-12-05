@@ -124,7 +124,7 @@ class Codex(Adapter):
                     found = True
         return totals if found else None
 
-    def summary(self, text):
+    def summary(self, text, whole=False):
         """The agent's messages and errors, plus any plain lines (stderr); never raw events."""
         said = []
         for index, (event, line) in enumerate(events(text)):
@@ -133,7 +133,9 @@ class Codex(Adapter):
                 # inside, or a string or object closing ('"}', '}}'), as when the cut falls in an
                 # event's last text field. A plain stderr line ending in "}" is kept (PR #52's note;
                 # review round 1 on PR #88).
-                if not (index == 0 and line.endswith("}") and ('":' in line or line.endswith(('"}', "}}")))):
+                # A whole log starts at its beginning, so its first line is never cut (review
+                # round 2 on PR #88).
+                if whole or not (index == 0 and line.endswith("}") and ('":' in line or line.endswith(('"}', "}}")))):
                     said.append(line)
                 continue
             item = event.get("item") if isinstance(event.get("item"), dict) else {}
