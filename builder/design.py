@@ -380,11 +380,6 @@ def designer_rules():
     return antipattern_rules(pack("designer")["anti-patterns.md"])
 
 
-def screen_names(plans):
-    return sorted(path.removeprefix("design/screens/").removesuffix(".html") for path, record in plans.items()
-                  if record[0] is not None and re.fullmatch(r"design/screens/[^/]+\.html", path))
-
-
 def starting_config(screens):
     """config.json for a new gate package: QA confirms the build, what is served and each path."""
     return {"source": ["src"], "token_files": [], "build": None, "serve": ".", "dark_class": None,

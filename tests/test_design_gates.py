@@ -137,6 +137,19 @@ class SourceGateTests(unittest.TestCase):
             {"properties": [], "max_ms": 0},
             {"properties": ["opacity"], "max_ms": 300}])
 
+    def test_link_targets_with_hex_names_are_not_colours(self):
+        # Review round 2: an anchor such as #add is a link target, not a colour.
+        module = json.dumps((design.GATES / "source.ts").as_uri())
+        samples = ['<a href="#add">Add</a>', "<Link to='#cafe'>Cafe</Link>", '<use href="#feed" />',
+                   "fill: url(#fade);", ".a { color: #fade; }", '<div className="bg-[#fff]">',
+                   "style={{ color: '#bad' }}"]
+        script = (f"import {{rawValues}} from {module}; "
+                  f"console.log(JSON.stringify({json.dumps(samples)}.map((t) => rawValues(t).map((v) => v.value))));")
+        result = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
+                                timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [[], [], [], [], ["#fade"], ["#fff"], ["#bad"]])
+
     def test_an_unknown_gate_is_a_usage_error(self):
         result = subprocess.run([NODE, str(design.GATES / "gate.ts"), "everything"], capture_output=True, text=True,
                                 check=False)

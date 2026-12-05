@@ -87,9 +87,17 @@ const COLOR_FUNCTION = /(?<![\w$.-])((?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|colo
 // Raw pixel sizes, including Tailwind arbitrary values such as w-[13px]; 0px is not a size.
 const PX = /(?<![\w$.#-])(-?(?:\d+(?:\.\d+)?|\.\d+)px)\b/g;
 
+// A "#name" that is a link target or a fragment reference, not a colour: href="#add", to='#cafe',
+// id="#fade" (sic), xlink:href, and url(#feed) in SVG.
+const FRAGMENT = /(?:(?:href|to|id)\s*=\s*\{?\s*["'`]|url\(\s*["']?)$/i;
+
 export function rawValues(text: string): { index: number; value: string }[] {
   const found: { index: number; value: string }[] = [];
-  for (const match of text.matchAll(HEX)) found.push({ index: match.index + match[1].length, value: match[2] });
+  for (const match of text.matchAll(HEX)) {
+    const index = match.index + match[1].length;
+    if (FRAGMENT.test(text.slice(Math.max(0, index - 24), index))) continue;
+    found.push({ index, value: match[2] });
+  }
   for (const match of text.matchAll(COLOR_FUNCTION)) found.push({ index: match.index, value: match[1] });
   for (const match of text.matchAll(PX)) {
     if (parseFloat(match[1]) !== 0) found.push({ index: match.index, value: match[1] });

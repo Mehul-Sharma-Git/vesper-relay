@@ -36,7 +36,13 @@ export function load(name: string, root: string): any {
 }
 
 function file(base: string, urlPath: string): string | null {
-  const local = normalize(join(base, decodeURIComponent(urlPath)));
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return null; // a malformed escape is a 404, never a crash that would read as a failed gate
+  }
+  const local = normalize(join(base, decoded));
   if (local !== base && !local.startsWith(base.endsWith(sep) ? base : base + sep)) return null;
   for (const candidate of [local, join(local, "index.html"), local + ".html"]) {
     try {
