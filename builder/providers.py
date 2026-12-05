@@ -201,6 +201,8 @@ def cut(claim):
     room = CLAIM_LENGTH - len(CUT_MARK)
     if labels and not CLAIM_LABEL.search(claim[:room]):
         tail = " " + labels[-1]
+        if len(tail) > room // 2:  # a long label keeps only its kind, so the cap holds (review of PR #89)
+            tail = " [" + re.match(r"\[(\w+)", labels[-1]).group(1).lower() + "]"
         return claim[:room - len(tail)] + CUT_MARK + tail
     return claim[:room] + CUT_MARK
 
