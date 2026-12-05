@@ -393,6 +393,21 @@ def starting_config(screens):
                                "mock": f"mocks/{name}.html", "threshold": 0.05} for name in screens}}
 
 
+def gates_apply(plan):
+    """True when a draft's plan gets the design gates: a build or design run with a frontend job,
+    the runs whose plan must carry the designer's screens (review_bundle's visual build). The
+    gates compare the app with those screens, so a run without them gets none."""
+    def data(name):
+        try:
+            value = json.loads((plan / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+    jobs = data("contract.json").get("jobs")
+    return data("intake.json").get("mode") in ("build", "design") and isinstance(jobs, list) and any(
+        isinstance(job, dict) and job.get("role") == "frontend" for job in jobs)
+
+
 def install_gates(workspace):
     """Copy the design gate package into a draft's checks/ (P4-T3): the gates, rules.json from the
     designer's anti-patterns, the approved screens as mocks/ and motion.json, a config.json when
@@ -438,10 +453,11 @@ def install_gates(workspace):
 
 
 GATES_TASK = """
-This run has a frontend job, so Vesper copied its design gates into checks/design-gates/ and added
+This run builds a frontend from the approved design, so Vesper copied its design gates into checks/design-gates/ and added
 DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY to the contract,
 assigned to every frontend job (checks/design-gates/README.md explains them). Finish them:
-- checks/design-gates/config.json: the source folders to scan, the generated token and theme files
+- checks/design-gates/config.json: the source folders to scan (only the folders the frontend jobs
+  write, in an existing repository), the generated token and theme files
   (the only files that may hold raw colours and px), the build command if the gates must build, the
   folder to serve, and for each screen in mocks/ the path the built app serves it at and a threshold.
 - A broken variant for each, like any check: a raw hex colour in a component, the stock shadcn theme,

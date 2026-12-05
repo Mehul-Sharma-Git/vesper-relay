@@ -258,7 +258,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
   machine's `python3` and Playwright). The designer renders its mocks with it and, when it
   reviews a build, the frontend candidate, to compare them with `plan/design/screens/`.
-- **Design gates.** For a run with a frontend job, `draft-checks` copies Vesper's design gates
+- **Design gates.** For a build or design run with a frontend job, `draft-checks` copies Vesper's design gates
   (`gates/design/`, Playwright and TypeScript) into `checks/design-gates/` with the approved
   screens and motion spec, and adds five command gates assigned to every frontend job:
   `DESIGN_TOKENS` (no raw colour or px outside the generated token files), `DESIGN_ANTIPATTERNS`

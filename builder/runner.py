@@ -66,7 +66,7 @@ REVIEW_LOG_LIMIT = 256_000
 REVIEW_ARTIFACTS_LIMIT = 20_000_000
 # A retry's review lists the blockers earlier reviews of its job raised (newest kept).
 EARLIER_BLOCKERS_LIMIT = 20
-DESIGN_SCREENS_LIMIT = 48  # side-by-side screenshots listed for the designer's review (P4-T3)
+DESIGN_SCREENS_LIMIT = 400  # side-by-side screenshots listed for the designer's review (P4-T3)
 EARLIER_EVIDENCE_LIMIT = 600
 # A retry's brief carries every earlier failure of its job, each cut to an equal share of this.
 HISTORY_LIMIT = 12_000

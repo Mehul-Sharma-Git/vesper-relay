@@ -141,12 +141,14 @@ export async function a11y(session: Session, root: string, config: Config): Prom
 export type Allowance = { properties: string[]; max_ms: number };
 
 /** What motion.json's reduced_motion fallbacks allow: fades (opacity) and colour changes, no
- * longer than the longest duration they name (200 ms when a fade names none). "None" allows nothing. */
+ * longer than the longest duration they name (200 ms when a fade names none). "None" allows
+ * nothing, and a negated kind ("no fade", "without colour") allows nothing of that kind. */
 export function allowance(motion: any): Allowance {
   const properties = new Set<string>();
   let max = 0;
   for (const entry of Object.values<any>(motion?.interactions ?? {})) {
-    const text = String(entry?.reduced_motion ?? "").toLowerCase();
+    const text = String(entry?.reduced_motion ?? "").toLowerCase()
+      .replace(/\b(?:no|not|without|never)\s+(?:a\s+|any\s+)?(?:fades?|fading|opacity|dissolves?|colou?rs?)\b/g, " ");
     const kinds: string[] = [];
     if (/fade|opacity|dissolve/.test(text)) kinds.push("opacity");
     if (/colou?r/.test(text)) kinds.push("color", "background-color", "border-color");
@@ -301,8 +303,8 @@ export async function fidelity(session: Session, config: Config, artifacts: stri
       shots.candidate.toString("base64")])})`);
     await context.close();
     const stem = `${run.screen}-${run.width}-${run.theme}`;
-    save(artifacts, `${stem}-mock.png`, shots.mock);
-    save(artifacts, `${stem}-candidate.png`, shots.candidate);
+    // The pair holds both screenshots, so they are not saved again: artifacts count toward the
+    // review copy's size limit.
     save(artifacts, `${stem}-side-by-side.png`, result.pair);
     save(artifacts, `${stem}-diff.png`, result.diff);
     const share = (result.share * 100).toFixed(1);

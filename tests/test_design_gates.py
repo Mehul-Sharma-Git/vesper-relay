@@ -121,6 +121,22 @@ class SourceGateTests(unittest.TestCase):
         code, said = gate("tokens")
         self.assertEqual(code, 0, said)
 
+    def test_reduced_motion_fallbacks_allow_fades_and_colour_but_not_what_they_negate(self):
+        module = json.dumps((design.GATES / "browser.ts").as_uri())
+        script = (f"import {{allowance}} from {module}; "
+                  "const read = (text) => allowance({interactions: {a: {reduced_motion: text}}});"
+                  "console.log(JSON.stringify(['Fade only, 150ms', 'Colour change', 'none: it stops', 'No fade, instant',"
+                  " 'without any colour, fade 0.3s'].map(read)));")
+        result = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
+                                timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [
+            {"properties": ["opacity"], "max_ms": 150},
+            {"properties": ["color", "background-color", "border-color"], "max_ms": 200},
+            {"properties": [], "max_ms": 0},
+            {"properties": [], "max_ms": 0},
+            {"properties": ["opacity"], "max_ms": 300}])
+
     def test_an_unknown_gate_is_a_usage_error(self):
         result = subprocess.run([NODE, str(design.GATES / "gate.ts"), "everything"], capture_output=True, text=True,
                                 check=False)
@@ -173,6 +189,12 @@ class SandboxImageTests(unittest.TestCase):
         self.assertRegex(text, r"ARG AXE_CORE_VERSION=\d+\.\d+\.\d+")
         self.assertRegex(text, r"ARG NODE_VERSION=(2[3-9]|[3-9]\d)\.")  # runs .ts directly
 
+    def test_ci_runs_the_browser_gates_with_the_images_axe_core(self):
+        pinned = re.search(r"ARG AXE_CORE_VERSION=(\S+)", (ROOT / "sandbox" / "Dockerfile").read_text()).group(1)
+        workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text()
+        self.assertIn(f"axe-core@{pinned}", workflow)
+        self.assertIn("python -m unittest tests/test_design_gates.py", workflow)
+
 
 class DraftChecksTests(test_design.Base):
     """`draft-checks` copies the gate package in for a frontend job and adds the five checks."""
@@ -216,6 +238,18 @@ class DraftChecksTests(test_design.Base):
         self.assertNotIn("plan/contract.json", again["changed"])
         contract = json.loads((self.root / "plan" / "contract.json").read_text())
         self.assertEqual(len([item for item in contract["checks"] if item["id"].startswith("DESIGN_")]), 5)
+
+    def test_a_frontend_job_outside_a_build_or_design_run_gets_no_design_gates(self):
+        # A feature, bug or frontend run has no approved screens to compare with (review finding on PR #90).
+        for path in (self.root / ".vesper.json", self.root / "plan/intake.json"):
+            value = json.loads(path.read_text())
+            value.get("intake", value)["mode"] = "feature"
+            path.write_text(json.dumps(value))
+        bin_dir = self.stand_in()
+        qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        self.assertFalse((self.root / "checks" / design.GATE_FOLDER).exists())
+        self.assertNotIn("DESIGN_", (self.root / "plan" / "contract.json").read_text())
+        self.assertNotIn("design-gates", (bin_dir / "brief.md").read_text())
 
     def test_a_run_without_a_frontend_job_gets_no_design_gates(self):
         contract = json.loads((self.root / "plan" / "contract.json").read_text())

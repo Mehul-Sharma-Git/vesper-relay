@@ -103,7 +103,7 @@ animation API really offers before you put it in `components.json` or `motion.js
 
 ## Design gates and your review of a build
 
-For a frontend job, `draft-checks` adds Vesper's design gates (`gates/design/`): no raw
+For a build or design run with a frontend job, `draft-checks` adds Vesper's design gates (`gates/design/`): no raw
 colour or px outside the generated token files, none of the machine-checkable
 anti-patterns (stock shadcn theme included), no axe-core violations at 375 and 1280 px in
 light and dark, only `motion.json`'s fallbacks under reduced motion, and each screen within

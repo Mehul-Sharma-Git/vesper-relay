@@ -432,11 +432,10 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         for name in areas:
             copy_tree(runner.root / name, workspace / name)
         prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
-        # P4-T3: a frontend job gets Vesper's design gates, which QA finishes like its own checks.
-        contract = read_json(workspace / "plan" / "contract.json")
-        jobs = contract.get("jobs") if isinstance(contract, dict) else None
-        if isinstance(jobs, list) and any(isinstance(job, dict) and job.get("role") == "frontend" for job in jobs):
-            from .design import GATES_TASK, install_gates
+        # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
+        # finishes like its own checks.
+        from .design import GATES_TASK, gates_apply, install_gates
+        if gates_apply(workspace / "plan"):
             install_gates(workspace)
             prompt += GATES_TASK
         log = directory / "qa.log"

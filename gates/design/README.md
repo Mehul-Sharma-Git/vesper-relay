@@ -1,7 +1,7 @@
 # Design gates
 
-Vesper's reusable design gates (P4-T3). For a run with a frontend job, `draft-checks` copies
-this folder into the run as `checks/design-gates/` and adds five command gates to the contract,
+Vesper's reusable design gates (P4-T3). For a build or design run with a frontend job (the
+runs whose plan carries the designer's screens), `draft-checks` copies this folder into the run as `checks/design-gates/` and adds five command gates to the contract,
 assigned to every frontend job. Each one runs in the gate's copy of the candidate, with this
 folder laid over it as `.vesper-design/`:
 
@@ -19,8 +19,8 @@ no network.
 | `DESIGN_TOKENS` | `tokens` | A source file holds a raw colour (hex, `rgb()`, `hsl()`, `oklch()` and the other colour functions) or a raw px size (`0px` excepted, Tailwind arbitrary values such as `w-[13px]` included), outside the generated token and theme files in `token_files`. Tests, fixtures and stories are skipped, and so are comments |
 | `DESIGN_ANTIPATTERNS` | `antipatterns` | Any machine rule in the designer's `anti-patterns.md` matches (`rules.json` is that file's rules): `source` and `share` rules on the source files, `dom` rules on each screen in the browser at the rule's widths, light and dark. The stock shadcn theme fails here, its theme file included. Each rule must catch its own failing examples and pass its passing ones, or the gate refuses to run |
 | `DESIGN_A11Y` | `a11y` | axe-core reports a WCAG 2.x A or AA violation on any screen, at each width in `widths`, light and dark |
-| `DESIGN_MOTION` | `motion` | With `prefers-reduced-motion: reduce`, the page starts an animation or transition, on load or while scrolling, that the `reduced_motion` fallbacks in `motion.json` do not allow: a fallback that says fade or opacity allows opacity, one that says colour allows colour changes, each no longer than the duration it names (200 ms if none), and nothing repeats forever. A fallback of "none" allows nothing. An instant change (1 ms or less) is always allowed |
-| `DESIGN_FIDELITY` | `fidelity` | A screen, at each width and theme, differs from its approved mock by more than its `threshold` share of pixels: both full-page screenshots drawn at a quarter size, then compared per pixel by colour distance (pixelmatch's YIQ measure, threshold 0.1). It saves `<screen>-<width>-<theme>-mock.png`, `-candidate.png`, `-side-by-side.png` (mock left), `-diff.png` and `fidelity.txt` to the gate's artifacts, which the designer reviews |
+| `DESIGN_MOTION` | `motion` | With `prefers-reduced-motion: reduce`, the page starts an animation or transition, on load or while scrolling, that the `reduced_motion` fallbacks in `motion.json` do not allow: a fallback that says fade or opacity allows opacity, one that says colour allows colour changes, each no longer than the duration it names (200 ms if none), and nothing repeats forever. A fallback of "none" allows nothing, and "no fade" or "without colour" allows nothing of that kind. An instant change (1 ms or less) is always allowed |
+| `DESIGN_FIDELITY` | `fidelity` | A screen, at each width and theme, differs from its approved mock by more than its `threshold` share of pixels: both full-page screenshots drawn at a quarter size, then compared per pixel by colour distance (pixelmatch's YIQ measure, threshold 0.1). It saves `<screen>-<width>-<theme>-side-by-side.png` (mock left, candidate right), `-diff.png` and `fidelity.txt` to the gate's artifacts, which the designer reviews |
 
 After the gates pass, the runner launches the designer as a blocking reviewer (lens `design`)
 with those side-by-side screenshots, before the code reviewer. The `Review only:` entries in
