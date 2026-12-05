@@ -33,6 +33,8 @@ type server struct {
 	mux     *http.ServeMux
 	ready   atomic.Bool
 
+	// A test fixture keeps its notes in memory; a real service is stateless and keeps them in
+	// the database (team/roles/backend.md, "Built for the host").
 	mu    sync.Mutex
 	notes []note
 	next  int
@@ -78,10 +80,33 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if r.Method == http.MethodOptions && allowed {
+		// CORS preflight from an allowed origin.
+		h.Set("Access-Control-Allow-Methods", "GET, POST")
+		h.Set("Access-Control-Allow-Headers", "Content-Type, X-Request-ID")
+		h.Set("Access-Control-Max-Age", "600")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	start := time.Now()
-	s.mux.ServeHTTP(w, r.WithContext(withRequestID(r.Context(), id)))
-	s.logger.Info("request", "request_id", id, "method", r.Method, "path", r.URL.Path,
-		"duration_ms", time.Since(start).Milliseconds())
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	routed := r.WithContext(withRequestID(r.Context(), id))
+	s.mux.ServeHTTP(rec, routed)
+	// The route pattern, not the raw path, so IDs in paths do not split the log by request.
+	s.logger.Info("request", "request_id", id, "method", r.Method, "route", routed.Pattern,
+		"status", rec.status, "duration_ms", time.Since(start).Milliseconds())
+}
+
+// statusRecorder remembers the status a handler wrote, for the request log line.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
 }
 
 func (s *server) sameOrigin(r *http.Request, allowed bool) bool {

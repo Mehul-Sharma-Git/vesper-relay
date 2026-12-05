@@ -46,6 +46,8 @@ func TestRoutes(t *testing.T) {
 		{name: "oversized body refused", method: http.MethodPost, path: "/api/v1/notes",
 			body: `{"text":"` + strings.Repeat("a", maxBodyBytes+1) + `"}`,
 			want: http.StatusRequestEntityTooLarge, code: "body_too_large"},
+		{name: "preflight from the allowed origin", method: http.MethodOptions, path: "/api/v1/notes",
+			headers: map[string]string{"Origin": "https://app.example"}, want: http.StatusNoContent},
 		{name: "unknown field refused", method: http.MethodPost, path: "/api/v1/notes", body: `{"txt":"x"}`,
 			want: http.StatusBadRequest, code: "invalid_json"},
 		{name: "empty text refused", method: http.MethodPost, path: "/api/v1/notes", body: `{"text":"  "}`,
