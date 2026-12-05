@@ -47,6 +47,14 @@ def result_object(text):
     return None
 
 
+def mcp_config(servers):
+    """``--mcp-config`` JSON: a stdio server as command and args, a hosted one as an http URL."""
+    entries = {server.name: ({"type": "http", "url": server.url} if server.url else
+                             {"command": server.command[0], "args": list(server.command[1:])})
+               for server in servers}
+    return json.dumps({"mcpServers": entries}, separators=(",", ":"))
+
+
 def tool_list(tools, read_only=False):
     granted = set(tools) - ({"edit", "write"} if read_only else set())
     return ",".join(name for tool, names in NAMES if tool in granted for name in names)
@@ -57,7 +65,7 @@ class ClaudeCode(Adapter):
     binary = "claude"
     capabilities = Capabilities(edit_files=True, run_shell=True, strict_output=True, model_select=True,
                                 effort_select=True, usage_report=True,
-                                sandbox_login=("env", "CLAUDE_CODE_OAUTH_TOKEN"))
+                                sandbox_login=("env", "CLAUDE_CODE_OAUTH_TOKEN"), mcp_servers=True)
     credentials = ("ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
     sandbox_hosts = ("api.anthropic.com",)
     sandbox_env = (("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1"))
@@ -68,15 +76,15 @@ class ClaudeCode(Adapter):
     install_help = "npm install -g @anthropic-ai/claude-code"
     hidden_flags = ("--max-turns",)
 
-    def command(self, tools, output, model, effort, max_turns, program):
+    def command(self, tools, output, model, effort, max_turns, program, mcp=()):
         choice = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         return [program or self.executable(), "--restricted", "-p", "--strict-mcp-config", "--mcp-config",
-                '{"mcpServers":{}}', "--permission-mode", "dontAsk", "--tools", tools,
+                mcp_config(mcp), "--permission-mode", "dontAsk", "--tools", tools,
                 "--allowedTools", tools, "--max-turns", str(max_turns), *output, *choice]
 
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         # JSON output carries a usage block for the ledger (P2-T3); summary() keeps the human text.
-        return self.command(tool_list(tools), ["--output-format", "json"], model, effort, max_turns, program)
+        return self.command(tool_list(tools), ["--output-format", "json"], model, effort, max_turns, program, mcp)
 
     def summary(self, text):
         """The result text of ``--output-format json``. The log holds stderr too, so a whole-log
@@ -93,8 +101,8 @@ class ClaudeCode(Adapter):
         return self.command(tool_list(tools, read_only=True), output, model, effort, max_turns, program)
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
-        return self.command(tool_list(tools, read_only=True), [], model, effort, max_turns, program)
+                        tools=READ_TOOLS, mcp=()):
+        return self.command(tool_list(tools, read_only=True), [], model, effort, max_turns, program, mcp)
 
     def model(self, text):
         """The model in ``modelUsage`` with the most weighted tokens, or None (P4-T0)."""

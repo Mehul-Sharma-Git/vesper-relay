@@ -162,9 +162,18 @@ def tools(brain, operation, role=None, sandboxed=False):
 granted_tools = tools
 
 
-def arguments(brain, operation, *, response=None, schema=None, max_turns=20, program=None, tools=None):
+def servers(brain, operation, mcp):
+    """The MCP servers one call gets (P4-T2): the role's, for a worker or consultation on an
+    adapter that takes them; never a reviewer's. Callers pass them only inside a sandbox."""
+    if operation == "reviewer" or not brain.adapter.capabilities.mcp_servers:
+        return ()
+    return tuple(mcp)
+
+
+def arguments(brain, operation, *, response=None, schema=None, max_turns=20, program=None, tools=None, mcp=()):
     """The brain's own command line for one operation, adapted to its capabilities. ``tools``
-    are granted tool names; None means the host grant (no shell)."""
+    are granted tool names; None means the host grant (no shell). ``mcp`` is the call's MCP
+    servers: only ``job`` (a sandbox) passes any, so on the host a brain starts none."""
     adapter = brain.adapter
     selected = granted_tools(brain, operation) if tools is None else frozenset(tools)
     require(selected <= set(TOOLS), "Unknown tools: " + ", ".join(sorted(selected - set(TOOLS))))
@@ -175,26 +184,30 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=20, pro
     choice = {"model": brain.model, "effort": brain.effort, "max_turns": max_turns, "program": program,
               "tools": selected}
     if operation == "worker":
-        return adapter.worker_command(**choice)
+        return adapter.worker_command(**choice, mcp=mcp)
     if operation == "reviewer":
         return adapter.reviewer_command(response=response,
                                         schema=schema if adapter.capabilities.strict_output else None, **choice)
-    return adapter.consult_command(response=response, **choice)
+    return adapter.consult_command(response=response, **choice, mcp=mcp)
 
 
-def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=None, knowledge=None):
-    """The sandbox job for one brain process: its CLI by bare name, the reply in /out, and the
-    role's tools with shell (a real sandbox backend runs every job)."""
+def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=None, knowledge=None, mcp=()):
+    """The sandbox job for one brain process: its CLI by bare name, the reply in /out, the
+    role's tools with shell (a real sandbox backend runs every job), and the role's MCP servers,
+    whose hosts join the proxy allowlist (P4-T2)."""
     from ..providers import review_limits
     from ..sandbox import agent_job
+    from .mcp import hosts as server_hosts
     review_limits(max_turns=max_turns)
     require(operation in OPERATIONS, f"Unknown brain operation {operation}")
     adapter = brain.adapter
+    granted = servers(brain, operation, mcp)
     argv = arguments(brain, operation, response="/out/response.json" if out is not None else None,
                      schema=schema, max_turns=max_turns, program=adapter.binary,
-                     tools=tools(brain, operation, role, sandboxed=True))
+                     tools=tools(brain, operation, role, sandboxed=True), mcp=granted)
+    hosts = tuple(dict.fromkeys((*adapter.sandbox_hosts, *server_hosts(granted))))
     return agent_job(operation, argv, work, out=out, login=adapter.capabilities.sandbox_login,
-                     hosts=adapter.sandbox_hosts, env=adapter.sandbox_env, login_help=adapter.login_help,
+                     hosts=hosts, env=adapter.sandbox_env, login_help=adapter.login_help,
                      knowledge=knowledge)
 
 
@@ -214,19 +227,20 @@ def command(brain, operation, launcher, trust_host, *, response=None, schema=Non
     if launcher:
         return [check_launcher(launcher), operation, brain.adapter.binary]
     return arguments(brain, operation, response=response, schema=schema, max_turns=max_turns,
-                     tools=tools(brain, operation, role))
+                     tools=tools(brain, operation, role), mcp=())
 
 
 def launch(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None, schema=None,
-           max_turns=20, on_start=None, role=None, ledger=None, knowledge=None):
+           max_turns=20, on_start=None, role=None, ledger=None, knowledge=None, mcp=()):
     """Run one brain process in ``work`` and return its exit status. A reply the brain writes to a
     file arrives at ``response``; a sandbox mounts ``knowledge`` (a frozen pack folder) at /knowledge. ``ledger`` ({run, job, role}) adds the call to the usage ledger
-    (P2-T3) with its start, end and, when the adapter reports them, its tokens."""
+    (P2-T3) with its start, end and, when the adapter reports them, its tokens. ``mcp`` is the
+    role's MCP servers (``mcp.servers_for``); only a sandbox backend starts them (P4-T2)."""
     from ..usage import now
     start = now()
     code = run_brain(brain, operation, launcher, trust_host, work=work, input_text=input_text, log=log,
                      timeout=timeout, response=response, schema=schema, max_turns=max_turns,
-                     on_start=on_start, role=role, knowledge=knowledge)
+                     on_start=on_start, role=role, knowledge=knowledge, mcp=mcp)
     # Only a process that ran and returned is a call: a launch refused before it started (no
     # login, no sandbox) raises above and leaves no row to skew later estimates.
     if ledger is not None:
@@ -276,7 +290,7 @@ def note_call(brain, ledger, start, response, log):
 
 
 def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None,
-              schema=None, max_turns=20, on_start=None, role=None, knowledge=None):
+              schema=None, max_turns=20, on_start=None, role=None, knowledge=None, mcp=()):
     from ..process import run_process
     from ..sandbox import Sandbox
     if not isinstance(launcher, Sandbox):
@@ -290,7 +304,7 @@ def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, 
         out.mkdir()
     try:
         code = launcher.run(job(brain, operation, work, out=out, schema=schema, max_turns=max_turns, role=role,
-                                knowledge=knowledge),
+                                knowledge=knowledge, mcp=mcp),
                             input_text=input_text, log=log, timeout=timeout, on_start=on_start)
         reply = out / "response.json" if out else None
         if reply and reply.is_file() and not reply.is_symlink():

@@ -57,3 +57,44 @@ viewport, content, state, and input. Ask the planner to settle design
 tradeoffs that move an approved requirement; keep product changes inside the
 approved writing job. Use interaction-design and load webgl-motion only
 when the work calls for it.
+
+## Process and artifacts
+
+You work at the planning stage, before approval: the owner runs `vesper --project RUN
+draft-design` for each round, and you write only `plan/design/` and `plan/design.json`.
+Your knowledge pack (`/knowledge/designer/`) holds the playbooks, palettes, type pairings,
+component map and anti-patterns; read it before each round.
+
+1. **Direction brief with the owner.** Write `plan/design/brief.json`: `adjectives` (three
+   the owner chose), `sites_loved` (2–3), `sites_disliked` (at least one), `audience`,
+   `must_avoid` and `brand_assets` (empty when there are none). Keep the owner's
+   screenshots and links in `plan/design/references/`. Ask for what is missing; never
+   invent the owner's taste. Never copy a real brand.
+2. **Three directions, sketch first.** Write three directions by default (two to four)
+   in `plan/design.json` that differ in composition, not just colour, each in
+   `plan/design/directions/<name>/`. First round: `wireframe.html` from the sketch kit
+   (`python3 kit/sketch.py SPEC.json plan/design/directions`). Second round: a hi-fi
+   `mock.html` of the same screen with the same content.
+3. **See the work.** Render every wireframe and mock at 375 and 1280 px, light and dark
+   (`python3 kit/render.py PAGE --widths 375,1280 --themes light,dark --out DIR`; the
+   owner's command is `vesper render`) and keep the PNGs beside the page. Look at each
+   render and critique it against the brief and the anti-patterns before you hand off.
+4. **The owner picks or mixes.** Record the choice and the reason in `plan/design.json`.
+5. **Lock the design system** for the chosen direction:
+   - `tokens.json`: W3C design tokens (`$value`, `$type`, `{group.token}` aliases) with
+     the groups `color`, `type`, `spacing`, `radius`, `shadow` and `motion`.
+   - `components.json`: `{"components": {Name: {source, variants, sizes, states}}}`, the
+     source one of `shadcn`, `kokonut`, `bklit`, `react-aria` or `custom` (from the
+     component map; custom only when no listed source fits).
+   - `motion.json`: `{"interactions": {name: {duration, easing, reduced_motion}}}`, with
+     durations and easings as token references where a token exists.
+   - `screens/<screen>.html`: hi-fi mocks of every screen, each region marked with a
+     unique `data-region` id that QA and the frontend can point at.
+
+   `review` refuses a frontend build or design run without these files. The
+   approval digest locks them, so a change after approval is a plan change the owner
+   approves.
+
+Inside the sandbox you may have the shadcn MCP server (shadcn, Kokonut UI, Bklit and
+React Aria registries) and Motion's MCP server; use them to check what a component or an
+animation API really offers before you put it in `components.json` or `motion.json`.

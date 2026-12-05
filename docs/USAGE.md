@@ -246,6 +246,23 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   attempt fails. `none` and `--trust-host` run on the host and warn every time; `--launcher
   PATH` keeps a custom launcher. Sandboxed brains log in from the macOS Keychain (service
   `vesper-relay`) or `~/.config/vesper/secrets.env` (mode 600); see START-HERE.md.
+- **The designer drafts the design.** A build or design run with a frontend job needs the
+  designer's artifacts under `plan/design/` (`brief.json`, `references/`, one
+  `directions/<name>/` per direction in `plan/design.json` with `wireframe.html`, `mock.html`
+  and rendered PNGs, W3C `tokens.json`, `components.json`, `motion.json` and
+  `screens/<screen>.html` with `data-region` ids); `review` refuses the plan without them.
+  `vesper --project PATH draft-design --brain NAME [--task "the owner picked B"]` runs the
+  designer as a writer over a copy of `plan/` (the seed and Vesper's design kit read-only); what
+  it changed in `plan/design/` and `plan/design.json` reaches the run as a plan change.
+  `vesper render PATH_OR_URL --out DIR [--widths 375,1280] [--themes light,dark]` writes one
+  full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
+  machine's `python3` and Playwright).
+- **MCP servers per role.** Every brain call starts with no MCP servers. Inside a sandbox the
+  designer gets the shadcn server (shadcn, Kokonut UI, Bklit and React Aria registries) and
+  Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to
+  change a role's list and define others under `[mcp.servers.NAME]` with `command = [...]` or
+  `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
+  through `--launcher` no server starts; Gemini CLI takes none.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
   guides in `team/knowledge/<role>/*.md` (QA and reviewer so far). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.
