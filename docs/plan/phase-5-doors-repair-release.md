@@ -316,8 +316,10 @@ criteria agreed before it runs.
   terms; edit a user's existing hosting setup outside a deploy task; edit a repository's
   existing CI (the backup workflow is a new file, added in Git mode only when the owner
   confirms it; `00-context.md`, "Don't touch a user's CI").
-- **Acceptance:** tests with stand-in provider CLIs: the Pocket Todo fixture (Vite site, Go
-  API, Postgres) gets a deploy plan listing every variable with its service and kind, the
+- **Acceptance:** tests with stand-in provider CLIs, on a fixture this task adds under
+  `tests/fixtures/`: an exported app made from P4-T8's `vite-app` and `go-api` seeds (a Vite
+  site, a Go API, Postgres) with an approved plan that records the owner's hosting and
+  database decisions. It gets a deploy plan listing every variable with its service and kind, the
   order and the warnings; no generated file holds a secret; every outward step is refused
   without the confirmer; the URL back-fill puts the site's origin in the API's allow-list and
   the API's address in the rewrite; the sandbox rehearsal passes its smoke checks, and a

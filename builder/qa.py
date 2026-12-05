@@ -441,7 +441,8 @@ The sandbox image cannot run four of them yet (P4-T8, appendix-b finding 77): GO
 C compiler the image lacks), GO_STATICCHECK, GO_LINT and GO_VULN (the tools are not in it, and
 govulncheck needs its database while gates have no network). On the sandbox backend (the default:
 assume it unless the owner said the run uses none), until P4-T8, add only GO_FMT and GO_VET, plus a
-plain `go test ./...` gate in GO_TEST's place, and name the three left out in checks/test-strategy.md.
+plain `go test ./...` gate (GO_TEST's timeout) in its place, and name the three left out in
+checks/test-strategy.md.
 """ + "".join(f"- {gate['id']} ({gate['description']}): "
               + json.dumps({"id": gate["id"], "command": gate["command"], "timeout": gate["timeout"]}) + "\n"
               for gate in GO_GATES)

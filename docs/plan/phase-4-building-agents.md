@@ -244,8 +244,9 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      limits, pausing or expiry, connection limits, backups, regions and whether commercial
      use is allowed, with sources. Render's free Postgres expires after 30 days with no
      backups: list it with that warning, never as a default. The tech lead uses it to help
-     the owner choose, through the `owner-decisions` skill (P4-T6 items 7 and 8); Vesper
-     names no default provider.
+     the owner choose; Vesper names no default provider. P4-T6, which runs after this task,
+     adds the `owner-decisions` skill that uses this list (P4-T6 items 7 and 8); this task
+     does not write it.
   5b. `data-modelling.md` in the same pack. The backend reads it at `/knowledge/technical-lead/`
      (every role's pack is mounted for every worker, P3-T2), and `team/roles/backend.md` names it: entities and keys,
      constraints that hold invariants, indexes from the queries, tenancy and ownership
@@ -280,7 +281,8 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   Go gates (`GO_GATES` in `builder/qa.py`), which the image cannot run yet (finding 77): add
   pinned `staticcheck`, `golangci-lint` and `govulncheck` and a C compiler (for `-race`) to
   `sandbox/Dockerfile`, and let build setup fetch the Go vulnerability database for offline
-  `govulncheck -db file://...`. Each seed ships
+  `govulncheck -db file://...`. Then remove the finding-77 note from `GO_GATES_TASK` in
+  `builder/qa.py` and its assertion in `tests/test_backend_role.py`, so QA offers all six. Each seed ships
   `.github/workflows/ci.yml` following `team/knowledge/technical-lead/ci.md` (P4-T7) and
   running its command gates; Trivy scans its lockfiles, and its image when it has a
   Dockerfile (owner, 4 Dec 2026).
