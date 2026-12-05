@@ -273,7 +273,10 @@ criteria agreed before it runs.
      public, and where its value comes from), the order of steps, and the free-tier warnings
      that apply (Vercel Hobby is non-commercial only; Render sleeps after 15 minutes and
      cold-starts; the chosen database's pausing, expiry and backup limits). The owner sees it
-     on a plain-language deploy sheet before anything happens.
+     on a plain-language deploy sheet before anything happens. For a host the owner chose
+     that Vesper has no template for, the plan still lists the variables, the order and the
+     values, and item 3 walks the owner through that host's screens; a template for a new
+     host is a knowledge-pack change (`hosting.md`).
   2. **Rehearsal in the sandbox.** Run the site, the API and a database container together
      with the same variables, run the migrations, and pass the smoke checks (item 5) before
      any remote step.
@@ -297,7 +300,10 @@ criteria agreed before it runs.
      from P4-T11 where the owner chose it); rollback (the previous deploy and the migration's
      down or repair step) and teardown are commands too. Backups: a scheduled dump with the
      engine's own tool (`pg_dump` for Postgres, the SQLite backup for SQLite or libSQL) in a
-     GitHub Actions workflow, with a tested restore, when the chosen database has none.
+     GitHub Actions workflow, with a tested restore, when the chosen database has none. The
+     dumps hold the owner's data: they go where the owner chooses (encrypted, with a stated
+     retention), and adding the database URL as a repository secret for the workflow is a
+     confirmed step.
   7. **Custom domain (optional):** the DNS records to add, HTTPS, and HSTS once only HTTPS
      is served.
   8. `docs/USAGE.md` gets a line for each new command.

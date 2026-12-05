@@ -165,7 +165,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
 ## P4-T6 — Planner role, templates and estimates
 
-- **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`:
+- **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`,
+  `team/skills/owner-decisions/SKILL.md` (new):
   1. Problem framing: why, success measure, non-goals; challenge the request once (build,
      buy, don't build) with a reason; the owner decides.
   2. Discovery depth follows the planning depth: `skip` 2–3 questions; `full` new app 10–15
@@ -189,9 +190,18 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      and the answer recorded as a decision record (P4-T7's template). The planner never
      decides for the owner and never takes silence as a choice; an open decision stays open
      on the plan sheet, and `approve` is refused while a decision a job depends on is open.
+  8. **The skill:** `team/skills/owner-decisions/SKILL.md`, loaded by the planner and the tech
+     lead (`PROFILES` in `builder/team.py`) and named in both role files, says how to run such
+     a decision: which questions to ask for each kind (stack, framework exception, database,
+     hosting, auth, deployment), how to build the options from the knowledge packs and check
+     their dates, how to state the recommendation and its reason, and how to record the
+     answer. Its database section asks about the data's shape and size, users and regions,
+     commercial use, backups and how long the free tier must last, then compares the free
+     hosted databases in P4-T7's `hosting.md`.
 - **Acceptance:** a `full`-depth fixture plan passes P2-T5 validation and `review-plan`;
   `review` output contains the estimate block; the fixture records each owner decision
-  (stack, database, hosting) with the options shown and the owner's answer.
+  (stack, database, hosting) with the options shown and the owner's answer; `owner-decisions`
+  exists, loads for the planner and the tech lead, and both role files name it.
 
 ## P4-T7 — Tech lead (System Design Engineer): templates and hosting pack
 
@@ -222,7 +232,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      limits, pausing or expiry, connection limits, backups, regions and whether commercial
      use is allowed, with sources. Render's free Postgres expires after 30 days with no
      backups: list it with that warning, never as a default. The tech lead uses it to help
-     the owner choose (P4-T6 item 7); Vesper names no default provider.
+     the owner choose, through the `owner-decisions` skill (P4-T6 items 7 and 8); Vesper
+     names no default provider.
   5b. `data-modelling.md` in the same pack, read by the backend too: entities and keys,
      constraints that hold invariants, indexes from the queries, tenancy and ownership
      columns, time zones and money, soft delete and retention, and how each choice

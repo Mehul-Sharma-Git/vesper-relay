@@ -233,5 +233,5 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2 | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-T12 | M | todo |
-| P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T7, P4-T8, P4-T11 | L | todo |
+| P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
 | P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8 | M | todo |
