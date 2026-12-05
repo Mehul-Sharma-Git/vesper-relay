@@ -1,4 +1,5 @@
-"""P2-T4: limit-aware scheduling. Pause before a job that would cross the reserve; never mid-job."""
+"""P2-T4, P4-T0: limit-aware scheduling. Pause before an attempt that would cross the reserve; never
+during one."""
 import json
 import os
 import sys
@@ -199,10 +200,10 @@ class SchedulingTests(unittest.TestCase):
         # in 5-hour steps, says nothing about a reading taken after an idle gap.
         self.reading(session=90, ago=timedelta(hours=16))
         self.reading(session=5, ago=timedelta(hours=15, minutes=10))
-        self.reading(session=70, ago=timedelta(minutes=30))
+        self.reading(session=72, ago=timedelta(minutes=30))
         result = self.run_jobs()
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
-        self.assertEqual(result["pause"]["last_reading"], 70)
+        self.assertEqual(result["pause"]["last_reading"], 72)
         self.assertEqual(self.calls(), [])
 
     def test_calls_after_the_earliest_possible_reset_still_count(self):
@@ -211,7 +212,7 @@ class SchedulingTests(unittest.TestCase):
         # past R + 5 h must still count it and pause before J2.
         self.reading(session=90, ago=timedelta(hours=9))
         self.reading(session=5, ago=timedelta(hours=4, minutes=1))
-        self.control(60000)
+        self.control(140000)  # P4-T0: one attempt at the 80th percentile, so J1 alone crosses the line
         pause = self.run_jobs()["pause"]
         self.assertEqual(pause["job"], "J2")
         result = self.run_jobs(start_after=pause["start_after"])
@@ -220,18 +221,33 @@ class SchedulingTests(unittest.TestCase):
         self.assertGreater(result["pause"]["used_since"], 30)
         self.assertEqual(self.calls(), ["J1"])
 
-    def test_never_interrupts_a_running_job(self):
-        # J1's first attempt fails and pushes usage over the line; its retry still runs, and the
-        # pause comes only before J2.
+    def test_a_jobs_second_attempt_is_checked_and_can_pause(self):
+        # P4-T0: J1's first attempt fails and pushes usage over the line. That attempt runs to its
+        # end (an attempt is never stopped); the guard pauses before attempt 2, and the next run
+        # starts attempt 2.
         self.reading(session=50)
-        self.control(40000, fail_first="J1")
+        self.control(45000, fail_first="J1")
+        with mock.patch("builder.usage.limit_check", wraps=usage.limit_check) as check:
+            result = self.run_jobs()
+        self.assertEqual(check.call_count, 2)  # before attempt 1 and before attempt 2, never during one
+        self.assertEqual(self.calls(), ["J1"])
+        self.assertEqual((result["status"], result["pause"]["job"], result["pause"]["attempt"]),
+                         ("paused_for_limits", "J1", 2))
+        state = self.runner.state()
+        self.assertIsNone(state["active"])
+        first, = state["attempts"]
+        self.assertEqual(first["job"], "J1")
+        self.assertNotEqual(first["outcome"], "interrupted")
+        self.clock.sleep(60)
+        self.reading(session=3)
+        self.control(1000)
         result = self.run_jobs()
-        self.assertEqual(self.calls(), ["J1", "J1"])
-        self.assertEqual(result["completed"], ["J1"])
-        self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J2"))
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J1", "J2"])
+        self.assertEqual([item["job"] for item in self.runner.state()["attempts"]], ["J1", "J1", "J2"])
 
     def test_the_first_job_pauses_when_the_last_reading_is_already_close(self):
-        self.reading(session=70)
+        self.reading(session=72)  # one attempt of J1 projects about 4 points (P4-T0)
         result = self.run_jobs()
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
         self.assertEqual(self.calls(), [])

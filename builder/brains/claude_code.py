@@ -12,6 +12,13 @@ accepted but not listed there (Claude Code 2.1.327, the image's pinned version),
 declared hidden. ``--restricted`` is listed there, but Claude Code 2.1.81 rejects it
 ("unknown option"), so a host CLI that old fails ``vesper doctor`` (finding 37).
 
+Usage (P2-T3, P4-T0): ``--output-format json`` ends with a result object whose ``usage`` block
+holds ``input_tokens``, ``cache_creation_input_tokens``, ``cache_read_input_tokens`` and
+``output_tokens``, and whose ``modelUsage`` maps each model the call used (a helper model can
+sit beside the main one) to its ``inputTokens``, ``outputTokens``, ``cacheReadInputTokens`` and
+``cacheCreationInputTokens`` (Claude Code 2.1.327). The call's model is the one with the most
+weighted tokens (cache reads at ``usage.CACHE_READ_WEIGHT``).
+
 Inside a sandbox it logs in with ``CLAUDE_CODE_OAUTH_TOKEN`` from ``claude setup-token``:
 the Mac keeps the normal login in the Keychain, which a sandbox cannot reach.
 """
@@ -22,6 +29,22 @@ from .base import READ_TOOLS, WORKER_TOOLS, Adapter, Capabilities
 # Each Vesper tool name as Claude Code tools, in a fixed order.
 NAMES = (("read", ("Read",)), ("edit", ("Edit",)), ("write", ("Write",)), ("search", ("Glob", "Grep")),
          ("shell", ("Bash",)))
+
+
+# Token fields of one model in ``modelUsage`` (cost and window fields are left out).
+MODEL_TOKENS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
+
+
+def result_object(text):
+    """The result object of ``--output-format json``: the whole text, else the last line that is one."""
+    for candidate in (text, *reversed(text.splitlines())):
+        try:
+            data = json.loads(candidate)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("result"), str):
+            return data
+    return None
 
 
 def tool_list(tools, read_only=False):
@@ -57,14 +80,8 @@ class ClaudeCode(Adapter):
         """The result text of ``--output-format json``. The log holds stderr too, so a whole-log
         parse failing falls back to the last line that is a result object (P3-T1: the worker's
         hand-off's labelled claims are read from it)."""
-        for candidate in (text, *reversed(text.splitlines())):
-            try:
-                data = json.loads(candidate)
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(data, dict) and isinstance(data.get("result"), str):
-                return data["result"]
-        return text
+        data = result_object(text)
+        return data["result"] if data else text
 
     def reviewer_command(self, *, response=None, schema=None, model=None, effort=None, max_turns=20,
                          program=None, tools=READ_TOOLS):
@@ -76,6 +93,21 @@ class ClaudeCode(Adapter):
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
                         tools=READ_TOOLS):
         return self.command(tool_list(tools, read_only=True), [], model, effort, max_turns, program)
+
+    def model(self, text):
+        """The model in ``modelUsage`` with the most weighted tokens, or None (P4-T0)."""
+        from ..usage import CACHE_READ_WEIGHT
+        data = result_object(text)
+        models = data.get("modelUsage") if data else None
+        if not isinstance(models, dict):
+            return None
+
+        def weight(counts):
+            return sum(value * (CACHE_READ_WEIGHT if key == "cacheReadInputTokens" else 1)
+                       for key, value in counts.items() if key in MODEL_TOKENS and type(value) is int)
+        found = [(weight(counts), name) for name, counts in models.items()
+                 if isinstance(name, str) and name and isinstance(counts, dict)]
+        return max(found)[1] if found else None
 
     def usage(self, text):
         try:
