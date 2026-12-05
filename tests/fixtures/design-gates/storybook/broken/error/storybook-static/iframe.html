@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storybook</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 serif; background: #fff; color: #111; }
+  @media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
+  .button { font: inherit; padding: 8px 16px; border: 1px solid currentColor; background: transparent; color: inherit; }
+  .is-focus { outline: 2px solid currentColor; outline-offset: 2px; }
+  .chart { margin: 0; padding: 16px; border: 1px dashed currentColor; }
+</style>
+</head>
+<body>
+<div id="storybook-root"></div>
+<script>
+  const STORIES = {
+  "button--default": "<button type=\"button\" class=\"button\">Save</button>",
+  "button--hover": "<button type=\"button\" class=\"button is-hover\">Save</button>",
+  "button--focus": "<button type=\"button\" class=\"button is-focus\">Save</button>",
+  "button--disabled": "<button type=\"button\" class=\"button\" disabled>Save</button>",
+  "stock-chart--loading": "<figure class=\"chart\"><figcaption>Loading stock</figcaption></figure>",
+  "stock-chart--empty": "<figure class=\"chart\"><figcaption>No stock yet</figcaption></figure>"
+};
+  const id = new URLSearchParams(location.search).get("id");
+  const root = document.getElementById("storybook-root");
+  
+  if (id in STORIES) root.innerHTML = STORIES[id];
+  else { document.body.classList.add("sb-show-errordisplay"); root.textContent = "Couldn't find story matching " + id; }
+</script>
+</body>
+</html>

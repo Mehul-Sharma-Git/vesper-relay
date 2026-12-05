@@ -351,7 +351,36 @@ DESIGN_GATES = (
     ("DESIGN_A11Y", "a11y", 600, "No axe-core violations at each approved width, light and dark"),
     ("DESIGN_MOTION", "motion", 600, "Under prefers-reduced-motion only motion.json's fallbacks run"),
     ("DESIGN_FIDELITY", "fidelity", 600, "Each screen matches its approved mock within its threshold"),
+    ("DESIGN_STORIES", "stories", 1800, ("Every component and state in components.json has a Storybook story "
+                                        "that renders with no axe-core violations")),
 )
+# P4-T4: components first. A build or design run with frontend jobs starts with this job: it builds
+# every component and state as Storybook stories, the designer reviews them, and every other
+# frontend job (the pages) depends on it.
+COMPONENTS_JOB = "J_COMPONENTS"
+COMPONENT_GATES = ("DESIGN_TOKENS", "DESIGN_STORIES")
+PAGE_GATES = ("DESIGN_TOKENS", "DESIGN_ANTIPATTERNS", "DESIGN_A11Y", "DESIGN_MOTION", "DESIGN_FIDELITY")
+
+
+def components_first(contract):
+    """Refuse a frontend build whose frontend jobs do not start with J_COMPONENTS: it must be a
+    frontend job, and every other frontend job must depend on it, directly or through another job,
+    so no page job starts before the designer has reviewed the components."""
+    jobs = {job["id"]: job for job in contract["jobs"]}
+    require(COMPONENTS_JOB in jobs, "components first: a build with frontend jobs needs a J_COMPONENTS job "
+            "that builds every component and state in plan/design/components.json as Storybook stories before "
+            "any page job (team/roles/planner.md)")
+    require(jobs[COMPONENTS_JOB]["role"] == "frontend", "components first: J_COMPONENTS must be a frontend job")
+
+    after = {COMPONENTS_JOB}  # the jobs that start after it, directly or through another job
+    grown = True
+    while grown:
+        more = {name for name, job in jobs.items() if name not in after and after & set(job.get("depends_on", []))}
+        after |= more
+        grown = bool(more)
+    early = [name for name, job in jobs.items() if job["role"] == "frontend" and name not in after]
+    require(not early, "components first: " + ", ".join(early) + f" must depend on {COMPONENTS_JOB}, so "
+            "the pages start after the designer has reviewed the components")
 
 
 def antipattern_rules(text):
@@ -384,6 +413,7 @@ def starting_config(screens):
     """config.json for a new gate package: QA confirms the build, what is served and each path."""
     return {"source": ["src"], "token_files": [], "build": None, "serve": ".", "dark_class": None,
             "widths": [375, 1280], "themes": ["light", "dark"], "settle_ms": 300,
+            "storybook": {"build": ["pnpm", "build-storybook"], "out": "storybook-static"},
             "screens": {name: {"path": "/" if name in ("index", "home") else f"/{name}",
                                "mock": f"mocks/{name}.html", "threshold": 0.05} for name in screens}}
 
@@ -403,11 +433,19 @@ def gates_apply(plan):
         isinstance(job, dict) and job.get("role") == "frontend" for job in jobs)
 
 
+def job_gates(job, pages):
+    """The design gates a frontend job takes (P4-T4): J_COMPONENTS the token and stories gates, a
+    page job the page gates. With no page job, J_COMPONENTS builds the screens too and takes both."""
+    if job.get("id") != COMPONENTS_JOB:
+        return PAGE_GATES
+    return COMPONENT_GATES if pages else (*PAGE_GATES, "DESIGN_STORIES")
+
+
 def install_gates(workspace):
     """Copy the design gate package into a draft's checks/ (P4-T3): the gates, rules.json from the
-    designer's anti-patterns, the approved screens as mocks/ and motion.json, a config.json when
-    QA has none yet; then add each missing DESIGN_* check to the contract and assign the five to
-    every frontend job. Returns the check IDs it added."""
+    designer's anti-patterns, the approved screens as mocks/, motion.json and components.json, a
+    config.json when QA has none yet; then add each missing DESIGN_* check a job takes to the
+    contract and assign them (job_gates). Returns the check IDs it added."""
     plan, checks = workspace / "plan", workspace / "checks"
     target = checks / GATE_FOLDER
     target.mkdir(parents=True, exist_ok=True)
@@ -423,41 +461,47 @@ def install_gates(workspace):
         shutil.copytree(screens, mocks)
     else:
         mocks.mkdir()
-    spec = plan / "design" / "motion.json"
-    (target / "motion.json").write_text(spec.read_text(encoding="utf-8") if spec.is_file()
-                                        else '{"interactions": {}}\n', encoding="utf-8")
+    for name, empty in (("motion.json", '{"interactions": {}}\n'), ("components.json", '{"components": {}}\n')):
+        spec = plan / "design" / name
+        (target / name).write_text(spec.read_text(encoding="utf-8") if spec.is_file() else empty, encoding="utf-8")
     if not (target / "config.json").exists():
         names = sorted(path.stem for path in screens.glob("*.html")) if screens.is_dir() else []
         (target / "config.json").write_text(json.dumps(starting_config(names), indent=2) + "\n", encoding="utf-8")
     path = plan / "contract.json"
     contract = json.loads(path.read_text(encoding="utf-8"))
+    frontend = [job for job in contract.get("jobs", []) if isinstance(job, dict) and job.get("role") == "frontend"]
+    pages = any(job.get("id") != COMPONENTS_JOB for job in frontend)
+    assigned = [job_gates(job, pages) for job in frontend]
+    used = {ident for gates in assigned for ident in gates}
     known = {item["id"] for item in contract.get("checks", [])}
     added = []
     for ident, gate, timeout, description in DESIGN_GATES:
-        if ident not in known:
+        if ident in used and ident not in known:
             contract.setdefault("checks", []).append({
                 "id": ident, "description": description, "command": ["node", f"{GATE_MOUNT}/gate.ts", gate],
                 "overlay": {"from": GATE_FOLDER, "to": GATE_MOUNT}, "timeout": timeout})
             added.append(ident)
-    for job in contract.get("jobs", []):
-        if job.get("role") == "frontend":
-            job["checks"] = [*job.get("checks", []), *(ident for ident, *_ in DESIGN_GATES
-                                                       if ident not in job.get("checks", []))]
+    for job, gates in zip(frontend, assigned):
+        job["checks"] = [*job.get("checks", []), *(ident for ident, *_ in DESIGN_GATES
+                                                   if ident in gates and ident not in job.get("checks", []))]
     path.write_text(json.dumps(contract, indent=2) + "\n", encoding="utf-8")
     return added
 
 
 GATES_TASK = """
 This run builds a frontend from the approved design, so Vesper copied its design gates into checks/design-gates/ and added
-DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY to the contract,
-assigned to every frontend job (checks/design-gates/README.md explains them). Finish them:
+them to the contract (checks/design-gates/README.md explains them): J_COMPONENTS, the components job
+that runs before any page, has DESIGN_TOKENS and DESIGN_STORIES; every other frontend job has DESIGN_TOKENS,
+DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY (with no page job, J_COMPONENTS
+has all six). Finish them:
 - checks/design-gates/config.json: the source folders to scan (only the folders the frontend jobs
   write, in an existing repository), the generated token and theme files
   (the only files that may hold raw colours and px), the build command if the gates must build, the
-  folder to serve, and for each screen in mocks/ the path the built app serves it at and a threshold.
+  folder to serve, for each screen in mocks/ the path the built app serves it at and a threshold, and
+  storybook: the command that builds Storybook statically and the folder it writes.
 - A broken variant for each, like any check: a raw hex colour in a component, the stock shadcn theme,
-  an input without a label, an animation that ignores reduced motion, and a screen that departs from
-  its mock.
+  an input without a label, an animation that ignores reduced motion, a screen that departs from
+  its mock, and a component state in components.json with no story.
 Keep each check's command and overlay as Vesper wrote them.
 """
 

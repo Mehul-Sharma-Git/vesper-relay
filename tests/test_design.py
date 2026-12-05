@@ -110,7 +110,7 @@ class Base(unittest.TestCase):
             value.get("intake", value)["mode"] = "build"
             path.write_text(json.dumps(value))
         contract = json.loads((self.root / "plan/contract.json").read_text())
-        contract["jobs"][0]["role"] = "frontend"
+        contract["jobs"][0].update(id="J_COMPONENTS", role="frontend")  # components first (P4-T4)
         (self.root / "plan/contract.json").write_text(json.dumps(contract))
         # A new build is full depth: the architecture handoff names the frontend.
         data = test_planning.PlanningTests.full(self)

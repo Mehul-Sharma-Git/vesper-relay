@@ -36,6 +36,7 @@ from .providers import (
     CLAIM_LENGTH,
     CUT_MARK,
     GATES_DIR,
+    design_deviations,
     labelled_claims,
     review_limits,
     worker_prompt,
@@ -875,10 +876,19 @@ class Runner:
             # gate left unremovable must not reject the candidate (sync_tree skips non-files anyway).
             shutil.rmtree(directory / "artifacts", ignore_errors=True)
         if packet.get("design_review"):
-            # P4-T3: the fidelity gate's mock-beside-candidate screenshots, for the designer's review.
-            packet["design_screens"] = sorted(
-                path.relative_to(workspace).as_posix()
-                for path in (workspace / "artifacts").glob("*/*-side-by-side.png"))[:DESIGN_SCREENS_LIMIT]
+            # P4-T3: the fidelity gate's mock-beside-candidate screenshots, and (P4-T4) the stories
+            # gate's screenshot of every component story, for the designer's review.
+            screens = sorted(path.relative_to(workspace).as_posix()
+                             for pattern in ("*/*-side-by-side.png", "*/*-story.png")
+                             for path in (workspace / "artifacts").glob(pattern))
+            packet["design_screens"] = screens[:DESIGN_SCREENS_LIMIT]
+            if len(screens) > DESIGN_SCREENS_LIMIT:
+                # The designer names what it could not see, as for artifacts_omitted.
+                packet["design_screens_omitted"] = screens[DESIGN_SCREENS_LIMIT:][:50]
+            if attempt.get("deviations"):
+                # P4-T4: what the worker departed from on purpose, for the designer to decide.
+                packet["deviations"] = [{"id": name, "deviation": text} for name, text
+                                        in zip(attempt["deviation_ids"], attempt["deviations"])]
         # The code the change touches, which the reviewer sweeps too (P2-T8, finding 53).
         packet["touched"] = touched_code(workspace / "base", workspace / "candidate", attempt["changed"])
         write_diff(workspace / "diff.patch", workspace / "base", workspace / "candidate", attempt["changed"],
@@ -948,6 +958,10 @@ class Runner:
                 design_spent = {"provider": look.name, "adapter": look.adapter.name, "model": look.model,
                                 "reported_verdict": raw["verdict"], "verdict": design["verdict"],
                                 "findings": len(raw["findings"]), **({"usage": used} if used else {})}
+                if packet.get("deviations"):
+                    # P4-T4: the designer's accept or block, written back to each deviation's item.
+                    from .decisions import designer_decides
+                    designer_decides(self.root, packet["deviations"], design["findings"], attempt["id"])
             lenses = (LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)) \
                 if not (design and design["verdict"] == "request_changes") else ()
             reports, spent = {}, []
@@ -1144,6 +1158,12 @@ class Runner:
         attempt = state["active"]
         said = brain.adapter.summary(read_tail(log, limit=200_000) if log.is_file() else "")  # may keep no log
         attempt["claims"], left_out = labelled_claims(said)
+        deviations = design_deviations(said)
+        if deviations:
+            # P4-T4: each declared design deviation is a design backlog item the designer's review decides.
+            from .decisions import record_deviations
+            attempt["deviations"] = deviations
+            attempt["deviation_ids"] = record_deviations(self.root, attempt, deviations)
         warnings = []
         if left_out:  # P3-T1c: a lone label with no list item above it is never sent bare
             warnings.append(f"{left_out} label{'s' if left_out > 1 else ''} in the worker's final message "

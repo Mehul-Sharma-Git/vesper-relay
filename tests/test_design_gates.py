@@ -210,18 +210,19 @@ class SandboxImageTests(unittest.TestCase):
 
 
 class DraftChecksTests(test_design.Base):
-    """`draft-checks` copies the gate package in for a frontend job and adds the five checks."""
+    """`draft-checks` copies the gate package in for a frontend job and adds the design checks."""
 
     stand_in = test_prove_checks.DraftChecksTests.stand_in
     brain = test_prove_checks.DraftChecksTests.brain
 
-    def test_a_frontend_run_gets_the_gate_package_and_the_five_checks(self):
+    def test_a_frontend_run_gets_the_gate_package_and_the_design_checks(self):
+        # The run's one frontend job is J_COMPONENTS with no page job, so it takes every design gate (P4-T4).
         test_design.write_design(self.root)
         bin_dir = self.stand_in()
         result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
         package = self.root / "checks" / design.GATE_FOLDER
         for name in ("gate.ts", "source.ts", "browser.ts", "package.json", "README.md", "rules.json",
-                     "config.json", "motion.json", "mocks/ledger.html"):
+                     "config.json", "motion.json", "components.json", "mocks/ledger.html"):
             with self.subTest(file=name):
                 self.assertIn(f"checks/{design.GATE_FOLDER}/{name}", result["changed"])
         self.assertIn("plan/contract.json", result["changed"])
@@ -234,7 +235,7 @@ class DraftChecksTests(test_design.Base):
         contract = json.loads((self.root / "plan" / "contract.json").read_text())
         gates = {item["id"]: item for item in contract["checks"] if item["id"].startswith("DESIGN_")}
         self.assertEqual(list(gates), ["DESIGN_TOKENS", "DESIGN_ANTIPATTERNS", "DESIGN_A11Y", "DESIGN_MOTION",
-                                       "DESIGN_FIDELITY"])
+                                       "DESIGN_FIDELITY", "DESIGN_STORIES"])
         self.assertEqual(gates["DESIGN_A11Y"]["command"], ["node", ".vesper-design/gate.ts", "a11y"])
         self.assertEqual(gates["DESIGN_A11Y"]["overlay"], {"from": "design-gates", "to": ".vesper-design"})
         self.assertEqual(contract["jobs"][0]["checks"], ["G", *gates])
@@ -250,7 +251,7 @@ class DraftChecksTests(test_design.Base):
         self.assertEqual((package / "gate.ts").read_text(), (design.GATES / "gate.ts").read_text())
         self.assertNotIn("plan/contract.json", again["changed"])
         contract = json.loads((self.root / "plan" / "contract.json").read_text())
-        self.assertEqual(len([item for item in contract["checks"] if item["id"].startswith("DESIGN_")]), 5)
+        self.assertEqual(len([item for item in contract["checks"] if item["id"].startswith("DESIGN_")]), 6)
 
     def test_a_frontend_job_outside_a_build_or_design_run_gets_no_design_gates(self):
         # A feature, bug or frontend run has no approved screens to compare with (review finding on PR #90).
