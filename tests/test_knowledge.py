@@ -273,8 +273,8 @@ DESIGNER_FILES = {
     # The plan's directions/ playbooks, one flat file each: a pack is one folder of *.md files (P3-T2).
     "directions-local-business.md", "directions-saas.md", "directions-portfolio.md", "directions-dashboard.md",
     "directions-content-site.md"}
-ANTI_PATTERN = re.compile(r"^## (AP-\d{2}) (.+)$", re.M)
-JSON_BLOCK = re.compile(r"^```json\n(.*?)\n```$", re.M | re.S)
+ANTI_PATTERN = re.compile(r"^## (AP-\d{2}) (.+)$", re.MULTILINE)
+JSON_BLOCK = re.compile(r"^```json\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
 # Patterns run in Python here and in TypeScript in the P4-T3 gate: no lookbehind, named groups
 # or inline flags, which the two engines spell differently (ignore_case is a field instead).
 NOT_PORTABLE = re.compile(r"\(\?(?!:|=|!)|\\[AZz]|\\[pP]\{")
@@ -290,7 +290,7 @@ def anti_patterns():
 
 
 def flags(rule):
-    return re.I if rule.get("ignore_case") else 0
+    return re.IGNORECASE if rule.get("ignore_case") else 0
 
 
 def share(rule, texts):
@@ -359,7 +359,7 @@ class DesignerPackTests(unittest.TestCase):
         for ident, (title, section) in entries.items():
             with self.subTest(entry=ident, title=title):
                 blocks = JSON_BLOCK.findall(section)
-                review = re.findall(r"^Review only: (.+)$", section, re.M)
+                review = re.findall(r"^Review only: (.+)$", section, re.MULTILINE)
                 self.assertEqual(len(blocks) + len(review), 1, "one check block or one 'Review only:' line")
                 if review:
                     self.assertGreater(len(review[0]), 20, "say why a machine cannot judge it")
