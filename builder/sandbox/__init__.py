@@ -17,6 +17,7 @@ home, SSH keys or the engine's socket, and never the host environment.
 | ``setup`` | work copy and dependency cache read-write | open |
 | ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
+| ``render`` | the page's folder read-only at /work, the design kit read-only at /kit, /out for PNGs | none (open for a URL) |
 """
 import contextlib
 import os
@@ -42,7 +43,7 @@ PIDS = "1024"
 PROXY_PORT = 8888
 PROXY_LOG_LIMIT = 64_000  # the last characters of the proxy's log kept beside the job's log
 NETWORKS = {"worker": "egress", "reviewer": "egress", "consult": "egress",
-            "setup": "open", "check": "none", "check-command": "none"}
+            "setup": "open", "check": "none", "check-command": "none", "render": "none"}
 # What the engine's own command-line process may see (it is not the container's environment).
 ENGINE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
               "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",

@@ -24,6 +24,7 @@ MAX_BYTES = 256_000
 LEVELS = {
     "brains": "personal", "roles": "personal", "sandbox": "personal", "limits": "personal",
     "defaults": "personal", "tools": "personal", "paths": "personal", "approvals": "personal",
+    "mcp": "personal",
     "stack": "project", "hosting": "project", "checks": "project",
 }
 
@@ -174,6 +175,8 @@ def validate(values):
         use = values.get(f"brains.{brain}.use")
         require(isinstance(use, str) and use.strip(),
                 f"brains.{brain}.use must name an adapter (for example \"claude-code\")")
+    from .brains.mcp import validate as validate_mcp
+    validate_mcp(values)
     for key, value in values.items():
         section, *rest = key.split(".")
         if section == "roles":

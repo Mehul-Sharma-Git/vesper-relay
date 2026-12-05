@@ -24,7 +24,7 @@ from builder.brains import (
 from builder.contracts import BuilderError
 
 CAPABILITIES = {"edit_files", "run_shell", "strict_output", "model_select", "effort_select",
-                "usage_report", "sandbox_login"}
+                "usage_report", "sandbox_login", "mcp_servers"}
 BINARIES = {"claude-code": "claude", "codex": "codex", "gemini-cli": "gemini"}
 EVIDENCE = ("requirements", "correctness", "scope", "tests", "maintainability", "security")
 

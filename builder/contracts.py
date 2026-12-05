@@ -288,10 +288,13 @@ def review_bundle(root, *, include_critique=True, estimating=False):
         design_required = contract.get("design_required", False)
         require(type(design_required) is bool, "design_required must be a boolean")
         mode = bundle.get("intake", {}).get("mode")
-        if design_required or mode in ("build", "design") and any(
-                job["role"] == "frontend" for job in contract["jobs"]):
+        # A build or design run with a frontend job also needs the designer's artifacts under
+        # plan/design/ (P4-T2); design_required alone keeps the design brief rule.
+        visual_build = mode in ("build", "design") and any(job["role"] == "frontend" for job in contract["jobs"])
+        if design_required or visual_build:
             require("design.json" in plans, "Visual work needs plan/design.json with distinct design directions")
-            validate_design(json.loads(reviewed_text(root / "plan", "design.json", plans)))
+            validate_design(json.loads(reviewed_text(root / "plan", "design.json", plans)),
+                            (root / "plan", plans) if visual_build else None)
             bundle["design_review"] = True
     if "repair.json" in plans:
         from .repair import validate_repair
