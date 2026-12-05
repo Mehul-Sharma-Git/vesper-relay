@@ -317,8 +317,11 @@ def owner_follows(root, attempt, finding_ids, verdict):
     a dismissed or accepted finding accepts the deviation it blocked; one sent back to fix
     blocks it."""
     deviations = attempt.get("deviation_ids", [])
+    # An acceptance does not clear a deviation that another finding, still undecided, blocks.
+    still = [name for name in open_decisions(attempt) if name not in finding_ids] if verdict == "accepted" else []
     verdicts = {deviation: verdict for name in finding_ids for deviation in deviations
-                if names(job_item(attempt, name), deviation)}
+                if names(job_item(attempt, name), deviation)
+                and not any(names(job_item(attempt, other), deviation) for other in still)}
     record_verdicts(root, verdicts, kind="owner", attempt=attempt["id"], finding=", ".join(finding_ids))
 
 

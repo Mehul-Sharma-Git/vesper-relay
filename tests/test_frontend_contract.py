@@ -412,6 +412,23 @@ class DeviationRunTests(test_design.Base):
         self.assertEqual(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"]["verdict"],
                          "blocked")
 
+    def test_an_acceptance_leaves_a_deviation_another_undecided_finding_blocks(self):
+        # Review of PR #93: accepting one finding does not clear a block another still holds.
+        ids = record_deviations(self.root, {"id": "A1", "job": "J_COMPONENTS"}, ["Stacks at 768px"])
+        finding = {"severity": "advisory", "suspected": True, "category": "design", "path": "src/Ledger.tsx",
+                   "evidence": "", "recommendation": f"{ids[0]}: lay the ledger out as a table."}
+        attempt = {"id": "A1", "job": "J_COMPONENTS", "deviation_ids": ids, "finding_ids": ["F9", "F10"],
+                   "review": {"findings": [finding, dict(finding, path="src/Row.tsx")]},
+                   "awaiting_decision": ["F9", "F10"], "decisions": {}}
+        # decide_job records the owner's decision before owner_follows runs.
+        attempt["decisions"]["F9"] = {"kind": "accept-risk"}
+        owner_follows(self.root, attempt, ["F9"], "accepted")
+        self.assertIsNone(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"])
+        attempt["decisions"]["F10"] = {"kind": "accept-risk"}
+        owner_follows(self.root, attempt, ["F10"], "accepted")
+        self.assertEqual(next(item for item in backlog(self.root)["items"] if item["id"] == ids[0])["decision"]["verdict"],
+                         "accepted")
+
     def test_the_design_prompt_reviews_the_story_screenshots(self):
         prompt = review_gate.design_prompt()
         for words in ("-story.png", "stories.txt", "every component and state", "deviations",

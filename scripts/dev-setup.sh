@@ -150,11 +150,20 @@ BROWSER_DIR=examples/stockroom-browser
 if command -v npm >/dev/null 2>&1 && [ -n "$AXE_PIN" ]; then
     if [ -d "$BROWSER_DIR/node_modules/playwright" ] \
         && [ "$(cd "$BROWSER_DIR" && node -p "require('axe-core/package.json').version" 2>/dev/null)" = "$AXE_PIN" ]; then
-        echo "dev-setup: Playwright and axe-core $AXE_PIN ready in $BROWSER_DIR (design gate browser tests)"
+        modules=ready
     elif (cd "$BROWSER_DIR" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null \
-            && npm install --no-save --ignore-scripts --no-audit --no-fund "axe-core@$AXE_PIN" >/dev/null \
-            && npx playwright install chromium >/dev/null); then
-        note_change "installed Playwright, Chromium and axe-core $AXE_PIN in $BROWSER_DIR (design gate browser tests)"
+            && npm install --no-save --ignore-scripts --no-audit --no-fund "axe-core@$AXE_PIN" >/dev/null); then
+        modules=installed
+    else
+        modules=failed
+    fi
+    # The browser itself, as CI installs it; quick when it is already there.
+    if [ "$modules" != failed ] && (cd "$BROWSER_DIR" && npx playwright install --only-shell chromium >/dev/null); then
+        if [ "$modules" = installed ]; then
+            note_change "installed Playwright, Chromium and axe-core $AXE_PIN in $BROWSER_DIR (design gate browser tests)"
+        else
+            echo "dev-setup: Playwright, Chromium and axe-core $AXE_PIN ready in $BROWSER_DIR (design gate browser tests)"
+        fi
     else
         echo "dev-setup: could not set up $BROWSER_DIR; step 6 skips the design gates' browser tests" >&2
     fi

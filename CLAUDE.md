@@ -28,8 +28,9 @@ Update the status board in the same change. If a task is unclear or conflicts wi
 
 ## Commands
 
-`sh scripts/step6.sh` runs all four below in parallel (README step 6: once per task, on the
-final commit, after the review's fixes). While building, run only the tests you need and
+`sh scripts/step6.sh` runs the four below in parallel (the unit tests in 4 shards), then ruff
+and `verify-facts.sh` (README step 6: once per task, on the final commit, after the review's
+fixes). While building, run only the tests you need and
 `.venv/bin/ruff check .`.
 
 ```sh

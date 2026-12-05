@@ -70,7 +70,7 @@ Done when every one of those passes. Keep the outputs for the PR.
 3. Fix the review's blockers (and its notes: fix them now or in a housekeeping PR), push,
    and re-review, at most 2 rounds.
 4. On the final commit, run README step 6 (`sh scripts/step6.sh`) and add its summary to
-   the PR body. A later code change means running it again.
+   the PR body. A later code change means running it again, and the review again.
 5. Merge with `gh pr merge <n> --squash --delete-branch` only when README's three
    conditions hold, then `git switch dev && git pull --ff-only`.
 

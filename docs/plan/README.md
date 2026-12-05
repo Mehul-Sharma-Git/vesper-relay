@@ -64,7 +64,8 @@ then `/next-task`.
 8. **PR and merge into `dev`.** Open the PR into `dev` once the targeted tests and lint
    pass. CI and the independent review then run at the same time; fix what they find,
    run step 6 on the final commit, add its results to the PR, and merge it yourself only
-   as "Branches, PRs and merging" below allows.
+   as "Branches, PRs and merging" below allows. A code change after the review approved
+   (a fix for a failed step 6, say) goes back through the review and step 6.
 9. **Stop and ask** when a task is ambiguous, when a decision in `00-context.md` seems
    wrong, or when finishing would need more than the task allows. Never guess on
    security, licensing, or anything the owner decided.

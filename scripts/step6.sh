@@ -17,6 +17,7 @@ PY=.venv/bin/python3
 SHARDS=4
 LOGS=${1:-$(mktemp -d "${TMPDIR:-/tmp}/vesper-step6.XXXXXX")}
 mkdir -p "$LOGS" || exit 1
+rm -f "$LOGS"/*.exit  # a reused folder must not lend a check an earlier run's result
 
 if [ ! -x "$PY" ]; then
     echo "step6: $PY is missing; run: sh scripts/dev-setup.sh" >&2
@@ -75,7 +76,14 @@ for name in unit-0 unit-1 unit-2 unit-3 replay_repo_fix replay_stockroom replay_
     if [ "$code" = 0 ]; then status=pass; elif [ "$code" = skipped ]; then status=skip; else status="FAIL ($code)"; failed=1; fi
     printf '  %-17s %-9s %s\n' "$name" "$status" "$detail"
 done
-echo "  unit total        $total tests"
+# The shards must run exactly the tests the full suite has: none dropped, none run twice.
+expected=$("$PY" -B -c 'import sys, unittest; sys.path.insert(0, "tests"); print(unittest.defaultTestLoader.discover("tests").countTestCases())' 2>/dev/null)
+if [ -n "$expected" ] && [ "$total" -eq "$expected" ] && [ "$total" -gt 0 ]; then
+    echo "  unit total        $total tests (the full suite has $expected)"
+else
+    echo "  unit total        FAIL: the shards ran $total tests, the full suite has ${expected:-?}"
+    failed=1
+fi
 if [ -z "${VESPER_DESIGN_MODULES:-}" ]; then
     echo "  note: the design gates' browser tests were skipped (no Playwright and axe-core for Node)"
 fi
