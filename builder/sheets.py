@@ -88,6 +88,10 @@ def plan_sheet(root, contract, bundle, digest, store):
         lines.append("    " + brain_line(brains(job["role"]), f"[roles] {job['role']}"))
     if "team" in bundle:
         lines.append("  Reviews: " + brain_line(brains("reviewer"), "[roles] reviewer"))
+        from .usage import design_reviewed
+        if any(design_reviewed(bundle, job) for job in contract["jobs"]):
+            # P4-T3: the designer reviews each frontend candidate first, on roles.designer.
+            lines.append("  Design review: " + brain_line(brains("design-review"), "[roles] designer"))
     lines += [""]
     if planning:
         lines.append(f"Planning: {planning['depth']} depth, manifest version {manifest.get('version')}")

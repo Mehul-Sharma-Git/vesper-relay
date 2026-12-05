@@ -330,7 +330,7 @@ class DesignReviewTests(test_design.Base):
         self.addCleanup(patcher.stop)
         return bin_dir
 
-    def run_job(self, block=False):
+    def run_job(self, block=False, settings=None):
         bin_dir = self.stand_in(block)
         test_design.write_design(self.root)
         (self.root / "checks" / "gate.py").write_text(SCREENSHOT_GATE)
@@ -338,7 +338,7 @@ class DesignReviewTests(test_design.Base):
         contract["jobs"][0]["max_attempts"] = 1
         (self.root / "plan" / "contract.json").write_text(json.dumps(contract))
         self.approve()
-        self.runner.run(Selection(worker="claude-code", settings={}), trust_host=True, reserve=0)
+        self.runner.run(Selection(worker="claude-code", settings=settings or {}), trust_host=True, reserve=0)
         return bin_dir, self.runner.state()["attempts"][-1]
 
     def test_a_design_blocker_returns_the_job_before_the_code_reviewer_runs(self):
@@ -371,6 +371,39 @@ class DesignReviewTests(test_design.Base):
                       "AP-14 Announcement pill", "the design rule replaces the blocking rule"):
             self.assertIn(words, prompt)
 
+    def test_the_design_review_runs_on_the_designer_brain_else_the_reviewer_brain(self):
+        # Owner, 5 Dec 2026 (after PR #90): roles.designer drives the designer's review.
+        settings = {"roles.designer": "looks", "brains.looks.use": "claude-code", "brains.looks.model": "opus-test"}
+        _, attempt = self.run_job(settings=settings)
+        review = attempt["review"]
+        self.assertEqual((review["design"]["provider"], review["design"]["model"]), ("looks", "opus-test"))
+        self.assertEqual(review["provider"], "claude-code")
+
+    def test_without_a_designer_brain_the_reviewer_brain_reviews_the_design(self):
+        _, attempt = self.run_job()
+        self.assertEqual(attempt["review"]["design"]["provider"], "claude-code")
+
+    def test_the_plan_sheet_names_the_design_review_brain(self):
+        from builder.brains import resolve
+        test_design.write_design(self.root)
+        brains = {"frontend": resolve("claude-code", {}), "reviewer": resolve("codex", {}),
+                  "design-review": resolve("claude-code", {})}
+        with mock.patch("builder.sheets.job_brains", return_value=brains.get):
+            sheet = self.runner.review_sheet()
+        self.assertIn("  Reviews: brain: codex", sheet)
+        self.assertIn("  Design review: brain: claude-code", sheet)
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["role"] = "backend"
+        self.assertNotIn("Design review:", self.sheet_for(contract, brains))
+
+    def sheet_for(self, contract, brains):
+        from builder.contracts import review_bundle
+        from builder.sheets import plan_sheet
+        bundle = review_bundle(self.root)[1]
+        bundle["team"] = freeze_team(contract)
+        with mock.patch("builder.sheets.job_brains", return_value=brains.get):
+            return plan_sheet(self.root, contract, bundle, "digest", Path(self.temp.name) / "store").full
+
     def test_the_designer_is_frozen_only_for_a_run_with_a_frontend_job(self):
         test_design.write_design(self.root)
         frozen = self.runner.review()["files"]["team"]["designer"]
@@ -378,6 +411,13 @@ class DesignReviewTests(test_design.Base):
         contract = json.loads((self.root / "plan" / "contract.json").read_text())
         contract["jobs"][0]["role"] = "backend"
         self.assertNotIn("designer", freeze_team(contract))
+
+
+class SelectionTests(unittest.TestCase):
+    def test_the_designer_brain_is_roles_designer_else_the_fallback(self):
+        mapped = Selection(settings={"roles.designer": "codex"}).designer(lambda: None)
+        self.assertEqual(mapped.name, "codex")
+        self.assertEqual(Selection(settings={}).designer(lambda: "reviewer brain"), "reviewer brain")
 
 
 class EstimateTests(unittest.TestCase):
@@ -388,6 +428,27 @@ class EstimateTests(unittest.TestCase):
         calls = lambda bundle: estimate(contract, bundle, [], brains=lambda role: None)["calls"]
         self.assertEqual(calls(bundle), [3, 6])  # worker, the designer's review and one code review
         self.assertEqual(calls({**bundle, "design_review": False}), [2, 4])
+
+    def test_the_reserve_guard_counts_the_designers_review_on_its_own_brain(self):
+        from builder.brains import resolve
+        from builder.usage import attempt_calls
+        bundle = {"team": {"designer": {}}, "design_review": True, "planning": {"depth": "full"}}
+        brains = {"frontend": resolve("claude-code", {}), "reviewer": resolve("claude-code", {}),
+                  "design-review": resolve("codex", {})}
+        calls = attempt_calls(bundle, {"id": "J", "role": "frontend"}, brains.get)
+        self.assertEqual([(kind, brain.name, count) for kind, brain, count in calls],
+                         [("worker", "claude-code", 1), ("reviewer", "claude-code", 4), ("reviewer", "codex", 1)])
+
+    def test_the_designers_review_is_charged_to_the_designer_brain(self):
+        from builder.brains import resolve
+        contract = {"jobs": [{"id": "J", "role": "frontend", "max_attempts": 1}]}
+        bundle = {"team": {"designer": {}}, "design_review": True, "planning": {"depth": "focused"},
+                  "plan_critique": True}
+        brains = {"frontend": resolve("claude-code", {}), "reviewer": resolve("claude-code", {}),
+                  "design-review": resolve("codex", {})}
+        accounts = estimate(contract, bundle, [], brains=brains.get)["accounts"]
+        self.assertEqual({name: entry["calls"] for name, entry in accounts.items()},
+                         {"claude": [2, 2], "chatgpt": [1, 1]})
 
 
 if __name__ == "__main__":

@@ -172,11 +172,15 @@ def main():
                         require(args.report.stat().st_size <= 256_000, "Review report exceeds the size limit")
                         result = engine.review_candidate(read_json(args.report), external_attested=args.attest_independent)
                     else:
-                        brain = Selection(reviewer=chosen(args)).reviewer()
+                        selection = Selection(reviewer=chosen(args))
+                        brain = selection.reviewer()
                         launcher, trust_host = resolve_boundary(args)
+                        # The designer's review of a frontend candidate runs on roles.designer, else
+                        # this reviewer brain (P4-T3).
                         result = engine.review_candidate(brain=brain, launcher=launcher, trust_host=trust_host,
                                                          review_timeout=args.review_timeout,
-                                                         review_max_turns=args.review_max_turns)
+                                                         review_max_turns=args.review_max_turns,
+                                                         designer=lambda: selection.designer(lambda: brain))
                 elif args.command == "prove-checks":
                     # Gates run sandboxed: the config's backend unless a flag chooses (like submit).
                     result = engine.prove_checks(against=args.against, launcher=resolve_boundary(args)[0])

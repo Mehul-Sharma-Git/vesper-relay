@@ -281,9 +281,10 @@ def estimate(contract, bundle, rows, *, brains, reserve=25, explore=False):
         attempts = job.get("max_attempts", 2)
         plan.append(("worker", job["role"], brains(job["role"]), 1, attempts))
         if team:
-            # P4-T3: the designer's review of a frontend candidate is one more reviewer call.
-            per = reviews + design_reviewed(bundle, job)
-            plan.append(("reviewer", "reviewer", brains("reviewer"), per, attempts * per))
+            plan.append(("reviewer", "reviewer", brains("reviewer"), reviews, attempts * reviews))
+            # P4-T3: the designer reviews a frontend candidate first, on the designer brain.
+            if design_reviewed(bundle, job):
+                plan.append(("reviewer", "designer", brains("design-review"), 1, attempts))
         if explore and team:
             from .exploratory import why_not
             if why_not(bundle, job) is None:
@@ -396,6 +397,8 @@ def configured_brains():
 
     def brain(role):
         try:
+            if role == "design-review":
+                return selection.designer(lambda: selection.reviewer(lambda: selection.worker("frontend")))
             return selection.reviewer(lambda: selection.worker("frontend")) if role == "reviewer" \
                 else selection.worker(role)
         except BuilderError:
@@ -490,7 +493,7 @@ def kind_of(role):
 
 def design_reviewed(bundle, job):
     """True when the designer reviews this job's candidates before the code reviewer (P4-T3); that
-    review runs on the reviewer brain."""
+    review runs on the designer brain (``brains("design-review")``)."""
     return bool(bundle.get("design_review")) and job["role"] == "frontend" and "designer" in bundle.get("team", {})
 
 
@@ -502,7 +505,9 @@ def attempt_calls(bundle, job, brains, explore=False):
     calls = [("worker", brains(job["role"]), 1)]
     if "team" in bundle:
         full = (bundle.get("planning") or {}).get("depth") == "full"
-        calls.append(("reviewer", brains("reviewer"), (len(LENSES) if full else 1) + design_reviewed(bundle, job)))
+        calls.append(("reviewer", brains("reviewer"), len(LENSES) if full else 1))
+        if design_reviewed(bundle, job):
+            calls.append(("reviewer", brains("design-review"), 1))
         if explore:
             from .exploratory import why_not
             if why_not(bundle, job) is None:

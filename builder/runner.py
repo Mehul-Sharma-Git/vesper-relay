@@ -901,8 +901,10 @@ class Runner:
         return {**attempt, "outcome": "awaiting_review"}
 
     def review_candidate(self, report=None, *, brain=None, launcher=None, trust_host=False,
-                         external_attested=False, review_timeout=180, review_max_turns=20):
-        """Accept or reject the staged candidate on an attested report or a launched reviewer brain."""
+                         external_attested=False, review_timeout=180, review_max_turns=20, designer=None):
+        """Accept or reject the staged candidate on an attested report or a launched reviewer brain.
+        ``designer`` (a Brain, or a callable giving one, asked only when the design review runs) is
+        the brain for the designer's review of a frontend candidate; the reviewer brain by default."""
         review_limits(review_timeout, review_max_turns)
         from .decisions import open_decisions
         state = self.state()
@@ -933,15 +935,18 @@ class Runner:
             require(brain, "Provide an independent JSON report or choose a reviewer brain")
             design = None
             if packet.get("design_review") and "designer" in state["bundle"]["team"]:
-                # P4-T3: gates, then the designer, then the code reviewer. The designer runs on the
-                # reviewer brain with its own frozen role; a design blocker returns the job here.
-                raw, used = self.launch_review(state, attempt, packet, directory, workspace, brain, launcher,
+                # P4-T3: gates, then the designer, then the code reviewer. The designer runs with its
+                # own frozen role on the designer brain (roles.designer, else the reviewer brain); a
+                # design blocker returns the job here.
+                look = (designer() if callable(designer) else designer) or brain
+                raw, used = self.launch_review(state, attempt, packet, directory, workspace, look, launcher,
                                                trust_host, review_timeout, review_max_turns, DESIGN_LENS)
                 validate_report(raw, packet)
                 design, count = downgrade(raw)
                 downgraded += count
                 design["findings"] = [{**item, "lenses": [DESIGN_LENS]} for item in design["findings"]]
-                design_spent = {"reported_verdict": raw["verdict"], "verdict": design["verdict"],
+                design_spent = {"provider": look.name, "adapter": look.adapter.name, "model": look.model,
+                                "reported_verdict": raw["verdict"], "verdict": design["verdict"],
                                 "findings": len(raw["findings"]), **({"usage": used} if used else {})}
             lenses = (LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)) \
                 if not (design and design["verdict"] == "request_changes") else ()
@@ -1277,13 +1282,21 @@ class Runner:
         def reviewer_for(job):
             return selection.reviewer(lambda: selection.worker(job["role"]))
 
+        def designer_for(job):
+            """The designer review's brain, or None when the job gets no design review (P4-T3)."""
+            from .usage import design_reviewed
+            if not design_reviewed(state["bundle"], job):
+                return None
+            return selection.designer(lambda: reviewer_for(job))
+
         from .decisions import open_decisions
         if state["active"] and open_decisions(state["active"]):
             return {**self.status(), **({"limit_notes": notes} if notes else {})}
         if state["active"]:
             if "review" in state["active"]:
-                self.review_candidate(brain=reviewer_for(jobs[state["active"]["job"]]), launcher=launcher,
-                                      trust_host=trust_host, **limits)
+                active_job = jobs[state["active"]["job"]]
+                self.review_candidate(brain=reviewer_for(active_job), launcher=launcher, trust_host=trust_host,
+                                      designer=lambda: designer_for(active_job), **limits)
                 state = self.state()
             else:
                 active = state["active"]
@@ -1299,6 +1312,7 @@ class Runner:
             pause, found = plan_usage.limit_check(
                 contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
                 brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
+                                                      else designer_for(current) if role == "design-review"
                                                       else selection.worker(role)),
                 now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1)
             notes += [note for note in found if note not in notes]
@@ -1310,6 +1324,9 @@ class Runner:
             reviewer = reviewer_for(ready) if "team" in state["bundle"] else None
             if reviewer:
                 brain_command(reviewer, "reviewer", launcher, trust_host, max_turns=review_max_turns)
+            designer = designer_for(ready) if reviewer else None
+            if designer:
+                brain_command(designer, "reviewer", launcher, trust_host, max_turns=review_max_turns)
             explorer = None
             if explore and reviewer:
                 from .exploratory import why_not
@@ -1345,7 +1362,8 @@ class Runner:
                 if result["outcome"] == "awaiting_review" and explorer:
                     self.explore_candidate(state, explorer, launcher, trust_host)
                 if result["outcome"] == "awaiting_review":
-                    self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host, **limits)
+                    self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host,
+                                          designer=designer, **limits)
                     state = self.state()
         return {**self.status(), **({"limit_notes": notes} if notes else {})}
 
