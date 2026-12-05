@@ -100,3 +100,10 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
+      # P4-T3: the design gates' browser tests reuse this job's Playwright and Chromium, with the
+      # axe-core the sandbox image pins (sandbox/Dockerfile, AXE_CORE_VERSION).
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund axe-core@4.10.3
+      - run: python -m unittest tests/test_design_gates.py -v
+        working-directory: .
+        env:
+          VESPER_DESIGN_MODULES: ${{ github.workspace }}/examples/stockroom-browser/node_modules

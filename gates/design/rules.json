@@ -1,0 +1,249 @@
+{
+  "rules": [
+    {
+      "id": "AP-01",
+      "title": "Indigo and purple gradients",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "css",
+        "astro",
+        "vue",
+        "svelte"
+      ],
+      "pattern": "(?:from|via|to)-(?:indigo|purple|violet|fuchsia)-[0-9]{2,3}|linear-gradient\\([^)]*(?:indigo|purple|violet|#6366f1|#4f46e5|#8b5cf6|#7c3aed|#a855f7)",
+      "ignore_case": true,
+      "fails": [
+        "<section className=\"bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500\">",
+        ".hero { background: linear-gradient(135deg, #6366f1, #a855f7); }"
+      ],
+      "passes": [
+        "<section className=\"bg-surface text-ink\">",
+        ".hero { background: var(--color-surface); }",
+        "<p className=\"text-indigo-700\">Label</p>"
+      ]
+    },
+    {
+      "id": "AP-02",
+      "title": "Centred hero followed by three identical cards",
+      "check": "dom",
+      "widths": [
+        1280
+      ],
+      "test": "The first section after the site header has a centred h1 (computed text-align center on the h1 or its block container), and that section or the next one contains a row of exactly three sibling elements with equal widths (within 2 px), the same top offset, and the same child tag sequence, each holding a heading and a paragraph."
+    },
+    {
+      "id": "AP-03",
+      "title": "Stock shadcn theme",
+      "check": "source",
+      "files": [
+        "css"
+      ],
+      "pattern": "--[a-z0-9-]+:\\s*oklch\\(0\\.(?:145|205|269|556|708|922|97|985) 0 0(?: / [0-9]+%)?\\)|--chart-1:\\s*oklch\\(0\\.646 0\\.222 41\\.116\\)|--primary:\\s*(?:222\\.2 47\\.4% 11\\.2%|240 5\\.9% 10%)",
+      "fails": [
+        "  --primary: oklch(0.205 0 0);",
+        "  --border: oklch(1 0 0 / 10%);\n  --muted-foreground: oklch(0.708 0 0);",
+        "  --chart-1: oklch(0.646 0.222 41.116);",
+        "  --primary: 222.2 47.4% 11.2%;"
+      ],
+      "passes": [
+        "  --primary: oklch(0.42 0.11 152);",
+        "  --muted-foreground: oklch(0.55 0.02 250);",
+        "  --radius: 0.375rem;"
+      ]
+    },
+    {
+      "id": "AP-04",
+      "title": "Emoji used as icons",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "astro",
+        "vue",
+        "svelte"
+      ],
+      "pattern": "[\ud83c\udf00-\ud83e\udeff\u2728\u26a1\u2705\u2b50]",
+      "fails": [
+        "<span className=\"text-2xl\">\ud83d\ude80</span>",
+        "<h3>\u2728 AI-powered insights</h3>"
+      ],
+      "passes": [
+        "<RocketIcon aria-hidden=\"true\" className=\"size-5\" />",
+        "<h3>Faster checkout</h3>"
+      ]
+    },
+    {
+      "id": "AP-05",
+      "title": "Nested cards",
+      "check": "dom",
+      "widths": [
+        375,
+        1280
+      ],
+      "test": "Call an element card-like when it has a visible border or a box-shadow, a border-radius above 0, and a background colour that differs from its nearest painted ancestor. The check fails when a card-like element contains another card-like element as a descendant."
+    },
+    {
+      "id": "AP-06",
+      "title": "Grey text on colour",
+      "check": "dom",
+      "widths": [
+        375,
+        1280
+      ],
+      "test": "For every visible text node, take the computed colour of its element and the background of its nearest ancestor with a non-transparent background colour, both converted to OKLCH. The check fails when the text has chroma below 0.03 and lightness between 0.35 and 0.80 while that background has chroma above 0.08."
+    },
+    {
+      "id": "AP-07",
+      "title": "Default fonts as the display face",
+      "check": "dom",
+      "widths": [
+        1280
+      ],
+      "test": "Read the first family named in the computed font-family of every visible h1 and h2. The check fails when it is Inter, Roboto, Arial, Helvetica, Helvetica Neue, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI or a generic family (sans-serif, serif), or when that family is not among the loaded faces in document.fonts."
+    },
+    {
+      "id": "AP-08",
+      "title": "One radius everywhere (`rounded-lg` on everything)",
+      "check": "share",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "astro",
+        "vue",
+        "svelte"
+      ],
+      "pattern": "(?:^|[\\s\"'`])rounded-lg(?=[\\s\"'`])",
+      "among": "(?:^|[\\s\"'`])rounded(?:-[a-z0-9]+)?(?=[\\s\"'`])",
+      "max_share": 0.6,
+      "min_count": 8,
+      "fails": [
+        "<div className=\"rounded-lg border\"><img className=\"rounded-lg\" /><button className=\"rounded-lg\" /><input className=\"rounded-lg\" /><span className=\"rounded-lg\" /></div>",
+        "<Card className=\"rounded-lg\" /><Badge className=\"rounded-lg\" /><Dialog className=\"rounded-lg\" /><Avatar className=\"rounded-full\" /><Tile className=\"rounded-lg\" />"
+      ],
+      "passes": [
+        "<div className=\"rounded-lg border\"><img className=\"rounded-sm\" /><button className=\"rounded-md\" /><input className=\"rounded-md\" /><span className=\"rounded-full\" /></div>",
+        "<Card className=\"rounded-xl\" /><Badge className=\"rounded-full\" /><Dialog className=\"rounded-lg\" /><Avatar className=\"rounded-full\" /><Tile className=\"rounded-lg\" />"
+      ]
+    },
+    {
+      "id": "AP-09",
+      "title": "Gradient text on headings",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "css",
+        "astro",
+        "vue",
+        "svelte"
+      ],
+      "pattern": "(?:^|[\\s\"'`])bg-clip-text(?=[\\s\"'`])|background-clip:\\s*text",
+      "fails": [
+        "<h1 className=\"bg-gradient-to-r from-sky-400 to-blue-600 bg-clip-text text-transparent\">",
+        "h1 { -webkit-background-clip: text; background-clip: text; }"
+      ],
+      "passes": [
+        "<h1 className=\"font-display text-5xl text-ink\">",
+        ".card { background-clip: padding-box; }"
+      ]
+    },
+    {
+      "id": "AP-10",
+      "title": "Blurred colour blobs behind the hero",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "css",
+        "astro",
+        "vue",
+        "svelte"
+      ],
+      "pattern": "(?:^|[\\s\"'`])blur-(?:2xl|3xl|\\[[0-9]{2,3}px\\])(?=[\\s\"'`])|(?:^|[\\s;{])filter:\\s*blur\\((?:[4-9][0-9]|[1-9][0-9]{2,})px\\)",
+      "fails": [
+        "<div className=\"absolute -top-40 size-96 rounded-full bg-sky-400/30 blur-3xl\" />",
+        ".glow { filter: blur(120px); }"
+      ],
+      "passes": [
+        "<div className=\"fixed inset-0 backdrop-blur-sm\" />",
+        ".thumb { filter: blur(8px); }",
+        ".sheet { backdrop-filter: blur(60px); }"
+      ]
+    },
+    {
+      "id": "AP-11",
+      "title": "Stock marketing copy",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "astro",
+        "vue",
+        "svelte",
+        "md",
+        "mdx"
+      ],
+      "pattern": "\\b(?:unlock the (?:power|potential)|supercharge|seamless(?:ly)?|revolutioni[sz]e|next[- ]level|elevate your|cutting[- ]edge|game[- ]chang(?:er|ing)|in today's fast-paced)\\b",
+      "ignore_case": true,
+      "fails": [
+        "<p>Unlock the power of seamless collaboration.</p>",
+        "title: Supercharge your workflow"
+      ],
+      "passes": [
+        "<p>Book a table for Friday in two taps.</p>",
+        "<p>Invoices go out at 9:00 on the first of the month.</p>"
+      ]
+    },
+    {
+      "id": "AP-12",
+      "title": "Placeholder content shipped",
+      "check": "source",
+      "files": [
+        "tsx",
+        "jsx",
+        "html",
+        "astro",
+        "vue",
+        "svelte",
+        "md",
+        "mdx"
+      ],
+      "pattern": "\\blorem ipsum\\b|\\b(?:john|jane) doe\\b|\\bexample@example\\.com\\b",
+      "ignore_case": true,
+      "fails": [
+        "<p>Lorem ipsum dolor sit amet</p>",
+        "{ name: \"John Doe\", role: \"Admin\" }"
+      ],
+      "passes": [
+        "<p>Open Tuesday to Sunday, 8:00 to 15:00</p>",
+        "{ name: \"Amara Okafor\", role: \"Admin\" }"
+      ]
+    },
+    {
+      "id": "AP-13",
+      "title": "Pure black dark mode",
+      "check": "source",
+      "files": [
+        "css"
+      ],
+      "pattern": "(?:--background|--color-background|background(?:-color)?)\\s*:\\s*(?:#000(?:000)?\\b|black\\b|oklch\\(0 0 0\\)|rgb\\(0,? ?0,? ?0\\))",
+      "ignore_case": true,
+      "fails": [
+        ".dark { --background: #000; }",
+        "body { background-color: black; }"
+      ],
+      "passes": [
+        ".dark { --background: oklch(0.18 0.012 250); }",
+        ".overlay { background: rgb(0 0 0 / 0.5); }"
+      ]
+    }
+  ]
+}

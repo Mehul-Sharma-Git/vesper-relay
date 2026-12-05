@@ -4,7 +4,8 @@
 # Both architectures:       docker buildx build --platform linux/arm64,linux/amd64 -t vesper-sandbox sandbox/
 #
 # Debian slim with Python 3, Go, Node LTS + pnpm, Playwright for Node and Python (each
-# with the Chromium build it expects, sharing one set of OS libraries), the v1.0 agent CLIs
+# with the Chromium build it expects, sharing one set of OS libraries), axe-core for the
+# design gates (gates/design, P4-T3; gates run with no network), the v1.0 agent CLIs
 # (Claude Code, Codex, Gemini CLI) and tinyproxy, which guards brain traffic. Every version
 # is pinned below; Go and Node downloads are checked against their published SHA-256 sums.
 # Vesper runs the container as your own uid with a read-only root filesystem, so nothing
@@ -17,6 +18,7 @@ ARG GO_VERSION=1.27.4
 ARG NODE_VERSION=26.13.1
 ARG PNPM_VERSION=12.21.0
 ARG PLAYWRIGHT_VERSION=1.65.1
+ARG AXE_CORE_VERSION=4.10.3
 ARG GREENLET_VERSION=3.5.6
 ARG CLAUDE_CODE_VERSION=2.1.327
 ARG CODEX_VERSION=0.170.0
@@ -55,6 +57,7 @@ print(next(f["sha256"] for r in json.load(sys.stdin) for f in r["files"] if f["f
 RUN npm install -g --no-fund --no-audit \
       "pnpm@${PNPM_VERSION}" \
       "playwright@${PLAYWRIGHT_VERSION}" \
+      "axe-core@${AXE_CORE_VERSION}" \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       "@openai/codex@${CODEX_VERSION}" \
       "@google/gemini-cli@${GEMINI_CLI_VERSION}" \

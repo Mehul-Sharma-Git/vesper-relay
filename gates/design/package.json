@@ -1,0 +1,6 @@
+{
+  "name": "vesper-design-gates",
+  "private": true,
+  "type": "module",
+  "description": "Vesper's design gates (P4-T3): run with node gate.ts <gate>; see README.md"
+}

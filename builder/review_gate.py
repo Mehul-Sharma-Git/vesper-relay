@@ -75,8 +75,9 @@ PROVE_PROMPT = (
     "it to prove a finding. The copy is read-only: write any failing test or script under /tmp, your own temp "
     "folder, never in the copy; run it, and quote it and its output in repro.\n")
 # Multi-lens review at full depth (P3-T4): four reviews of the same candidate, merged by the runner.
-# Design is not a lens; the designer's gate covers it (phase 4).
+# Design is not one of them: the designer reviews a frontend candidate first, on its own (P4-T3).
 LENSES = ("correctness", "security", "performance", "readability")
+DESIGN_LENS = "design"
 LENS_FOCUS = {
     "correctness": ("does every requirement, failure path, retry and concurrent change behave as the plan says",
                     "correctness race condition retry idempotency stale state error handling partial write"),
@@ -181,6 +182,47 @@ def merge(reports, packet):
             "evidence": {area: "\n".join(f"[{lens}] {reports[lens]['evidence'][area]}" for lens in LENSES)
                          for area in areas},
             "findings": findings}
+
+
+def design_prompt(review_only=()):
+    """The designer's part of a design review (P4-T3): its own blocking rule and where to look."""
+    looks = "".join(f"\n- {ident} {title}: {reason}" for ident, title, reason in review_only)
+    return (
+        "Lens: design. You are the product designer, reviewing this frontend candidate after its gates passed "
+        "and before the code reviewer does. Your verdict blocks: a design blocker sends the job back. Compare "
+        "the candidate with the approved design: plan/design.json and plan/design/ (screens/ with their "
+        "data-region ids, tokens.json, components.json, motion.json). review.json's design_screens lists the "
+        "screenshots the fidelity gate saved for every screen, width and theme: <screen>-<width>-<theme>-"
+        "side-by-side.png shows the approved mock on the left and the candidate on the right, -diff.png marks "
+        "the pixels that differ in red, and fidelity.txt gives each one's share. Open every side-by-side "
+        "image and compare region by region. When review.json lists artifacts_omitted (the gates saved "
+        "more than the review copy holds), name in the design area each screen you could not see. When "
+        "design_screens is empty (a run without approved screens, so without the fidelity gate), review "
+        "against plan/design.json and whatever of plan/design/ exists, and render the candidate yourself "
+        "when you can run commands.\n"
+        "For this review the design rule replaces the blocking rule above. Blocking means: a screen departs "
+        "visibly from its approved mock in layout, hierarchy, type, colour, spacing or content; a component, "
+        "variant or state in components.json is missing or built differently; a value that bypasses the "
+        "tokens; motion that departs from motion.json; or one of these looks, which only a person can judge, "
+        "where the approved design does not call for it:" + (looks or " none listed") + "\n"
+        "Everything else (a refinement the mock does not show, taste) is advisory. Give every blocker repro: "
+        "the screenshot file, the data-region id where it shows, and what the mock has there instead. Use "
+        "category design. Fill every evidence area: say the code areas are the code reviewer's and outside "
+        "this lens, and give the design area your comparison, screen by screen.\n")
+
+
+def with_design(report, design):
+    """The code review with the designer's approving review folded in (P4-T3): the design area's
+    evidence is the designer's, and its findings (advisories here) follow the code review's, up to
+    the 50-finding limit."""
+    room = max(0, 50 - len(report["findings"]))
+    kept = design["findings"][:room]
+    left = len(design["findings"]) - len(kept)
+    summary = report["summary"] + "\n[design] " + design["summary"]
+    if left:
+        summary += f" ({left} design advisories beyond the 50-finding limit are in the designer's log)"
+    evidence = {**report["evidence"], DESIGN_LENS: design["evidence"][DESIGN_LENS]}
+    return {**report, "summary": summary, "evidence": evidence, "findings": report["findings"] + kept}
 
 
 def lens_prompt(lens, passages=()):
@@ -563,9 +605,17 @@ def gate_evidence(packet):
 def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passages=()):
     """The reviewer's prompt. ``knowledge_path`` is where the run's approved knowledge packs are
     readable (P3-T2), when they are; ``shell`` says the reviewer may run commands in the sandbox;
-    ``lens`` and its ``passages`` make it one of the four lens reviews (P3-T4)."""
+    ``lens`` and its ``passages`` make it one of the four lens reviews (P3-T4). Lens ``design``
+    is the designer's review of a frontend candidate (P4-T3), ``role`` then the frozen designer."""
     from .knowledge import where
     from .team import render
+
+    if lens == DESIGN_LENS:
+        from .design import antipattern_rules
+        pack = role.get("knowledge", {}).get("anti-patterns.md")
+        focus = design_prompt(antipattern_rules(pack)[1] if pack else ())
+    else:
+        focus = lens_prompt(lens, passages) if lens else ""
 
     return (
         render(role)
@@ -583,7 +633,7 @@ def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passage
         + CANDIDATE_SWEEP
         + EVIDENCE_PROMPT
         + (PROVE_PROMPT if shell else "")
-        + (lens_prompt(lens, passages) if lens else "")
+        + focus
         + (packet["size_note"] + " Review it in full all the same.\n" if packet.get("size_note") else "")
         + (EARLIER_PROMPT if packet.get("earlier_blockers") else "")
         + ((CLAIMS_PROMPT if packet["claims"] else NO_CLAIMS_PROMPT) + "\n" if "claims" in packet else "")
