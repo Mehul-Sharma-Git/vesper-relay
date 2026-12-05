@@ -250,6 +250,29 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(cut=cut):
                 self.assertEqual(ADAPTERS["codex"].summary(cut + "\n" + message), "- [verified] tests pass")
 
+    def test_a_whole_log_keeps_a_json_looking_first_line(self):
+        # Review round 2 on PR #88: only a tail read can start inside an event. Doctor reads the
+        # whole log, so a first line such as Codex's HTTP error stays.
+        line = 'ERROR: unexpected status 400: {"detail":"model not supported"}'
+        self.assertEqual(ADAPTERS["codex"].summary(line, whole=True), line)
+        self.assertEqual(ADAPTERS["codex"].summary(line), "")  # a tail read may have cut it
+        for adapter in ADAPTERS.values():
+            adapter.summary("text", whole=True)  # every adapter takes the flag
+
+    def test_doctor_shows_a_whole_log_first_line(self):
+        import tempfile
+
+        from builder.doctor import Probe
+        line = 'ERROR: unexpected status 400: {"detail":"model not supported"}'
+
+        def fake_launch(brain, operation, engine, trust_host, *, log, **_):
+            Path(log).write_text(line + "\n")
+            return 1
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builder.brains.launch", fake_launch):
+            code, said = Probe({"VESPER_STATE_DIR": folder, "PATH": os.environ["PATH"]}).dry_call(
+                Brain("codex", ADAPTERS["codex"]), "none")
+        self.assertEqual((code, said), (1, line))
+
     def test_codex_tokens_come_from_its_event_log_never_its_reply(self):
         # PR #52's note: the reply is the last message, which may quote an event line.
         import tempfile

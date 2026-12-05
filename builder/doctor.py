@@ -137,7 +137,7 @@ class Probe:
             reply = reply_path(brain, response, log, engine)  # never an event-stream log (P2-T10)
             if reply is None:  # no reply; a failed call still shows why
                 return code, "" if code == 0 or not log.is_file() else brain.adapter.summary(
-                    log.read_text(encoding="utf-8", errors="replace"))
+                    log.read_text(encoding="utf-8", errors="replace"), whole=True)
             return code, reply.read_text(encoding="utf-8", errors="replace") if reply.is_file() else ""
 
 

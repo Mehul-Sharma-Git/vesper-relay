@@ -89,7 +89,7 @@ class ClaudeCode(Adapter):
         # JSON output carries a usage block for the ledger (P2-T3); summary() keeps the human text.
         return self.command(tool_list(tools), ["--output-format", "json"], model, effort, max_turns, program, mcp)
 
-    def summary(self, text):
+    def summary(self, text, whole=False):
         """The result text of ``--output-format json``. The log holds stderr too, so a whole-log
         parse failing falls back to the last line that is a result object (P3-T1: the worker's
         hand-off's labelled claims are read from it)."""
