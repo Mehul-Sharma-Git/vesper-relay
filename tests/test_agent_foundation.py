@@ -198,6 +198,13 @@ class HandoffClaimsTests(unittest.TestCase):
         self.assertTrue(claim.endswith(CUT_MARK + " [verified]"), claim[-40:])
         short = handoff_claims("- Ran it [verified]\n")
         self.assertNotIn(CUT_MARK, short[0])
+        # Review round 1 on PR #89: a label longer than the room left keeps only its kind, and the
+        # cap still holds.
+        long_label = ("- Big:\n" + "".join(f"  - item {n} {'x' * 60}\n" for n in range(20))
+                      + "[verified " + "y" * 600 + "]\n")
+        (claim,) = handoff_claims(long_label)
+        self.assertEqual(len(claim), CLAIM_LENGTH)
+        self.assertTrue(claim.endswith(CUT_MARK + " [verified]"), claim[-40:])
 
     def test_heading_line_claims_reach_the_reviewer_whole(self):
         # P3-T1d, finding 70: run G3's J_API sent 4 of its 11 claims as the heading alone.
