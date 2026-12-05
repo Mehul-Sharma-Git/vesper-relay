@@ -127,9 +127,11 @@ class Codex(Adapter):
     def summary(self, text):
         """The agent's messages and errors, plus any plain lines (stderr); never raw events."""
         said = []
-        for event, line in events(text):
+        for index, (event, line) in enumerate(events(text)):
             if event is None:
-                if not line.endswith("}"):  # a line ending in } is a cut-off event
+                # Only a tail read's first line can be a cut-off event, and it ends like JSON
+                # ('"key":...}'); a plain stderr line that ends in "}" is kept (PR #52's note).
+                if not (index == 0 and line.endswith("}") and '":' in line):
                     said.append(line)
                 continue
             item = event.get("item") if isinstance(event.get("item"), dict) else {}

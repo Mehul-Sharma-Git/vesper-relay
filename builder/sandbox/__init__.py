@@ -51,6 +51,10 @@ ENGINE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "USER", "LOGNAME", "XDG_RUNTIME_
 LOGIN_DIR = "/run/vesper-login"
 # Copies a read-only login file into the private home, so the CLI can write next to it.
 LOGIN_COPY = 'mkdir -p "$(dirname "$HOME/$1")" && cp "$2" "$HOME/$1" && shift 2 && exec "$@"'
+# What an engine says when it can't be reached (its daemon or socket), checked before "no such image".
+UNREACHABLE = ("cannot connect", "unable to connect", "dial unix", "connection refused", "no such file or directory",
+               "is the docker daemon running")
+PROXY_LOG_LINES = 2000  # the proxy log is read from its end (with the character limit below)
 HOST_NAME = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
@@ -242,8 +246,13 @@ class Container(Sandbox):
         result = engine("image", "inspect", "--format", "{{.Id}}", self.tag())
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()
+            lower = detail.lower()
+            # An engine that is down names its socket, often with "no such file or directory":
+            # that is not a missing image (PR #20's note).
+            require(not any(word in lower for word in UNREACHABLE),
+                    f"{self.name} could not be reached (is it running?): {detail[:400]}")
             # Docker: "No such image"; Podman: "image not known".
-            require(any(word in detail.lower() for word in ("no such", "not found", "unknown", "not known")),
+            require(any(word in lower for word in ("no such", "not found", "unknown", "not known")),
                     f"{self.name} could not be reached (is it running?): {detail[:400]}")
             # Docker Desktop 29.2 (containerd image store) at times answers "No such image" for a
             # tag that `image ls` lists, while the image ID still resolves: use the listed ID.
@@ -283,7 +292,9 @@ class Container(Sandbox):
         # It runs in run()'s cleanup: it must never raise.
         with contextlib.suppress(Exception):
             # Bytes, not text: a worker can put any bytes in the log (tinyproxy logs refused host names).
-            result = subprocess.run([self.program, "logs", proxy], env=env, capture_output=True, timeout=120, check=False)
+            # --tail bounds what the engine sends (PR #24's note); the last characters are kept.
+            result = subprocess.run([self.program, "logs", "--tail", str(PROXY_LOG_LINES), proxy], env=env,
+                                    capture_output=True, timeout=120, check=False)
             data = (result.stdout + result.stderr)[-PROXY_LOG_LIMIT:]
             if result.returncode == 0 and data:
                 Path(log).with_suffix(".proxy.log").write_text(data.decode("utf-8", "replace"), encoding="utf-8")

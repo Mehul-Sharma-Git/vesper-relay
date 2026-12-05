@@ -239,7 +239,9 @@ class ArgumentTests(unittest.TestCase):
         kept = self.root / "worker.proxy.log"
         self.assertIn('refused on filtered domain "statsig.anthropic.com"', kept.read_text())
         commands = calls.read_text().splitlines()
-        logs = next(i for i, line in enumerate(commands) if line.startswith("logs vesper-"))
+        logs = next(i for i, line in enumerate(commands) if line.startswith("logs "))
+        # Only the end of the log is read (PR #24's note): the engine bounds it, not Python's memory.
+        self.assertTrue(commands[logs].startswith("logs --tail "), commands[logs])
         removed = next(i for i, line in enumerate(commands) if line.startswith("rm -f vesper-") and "-proxy" in line)
         self.assertLess(logs, removed)  # read before the container is gone
 
@@ -408,6 +410,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("vesper sandbox build", command("run", "--brain", "codex", code=2))
         fake.write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
         self.assertIn("docker could not be reached", command("run", "--brain", "codex", code=2))
+        # PR #20's note: an engine that is down can say "no such file" (its socket); that is not a
+        # missing image.
+        for down in (("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. dial unix "
+                      "/var/run/docker.sock: connect: no such file or directory"),
+                     "Error: unable to connect to Podman socket: no such file or directory"):
+            fake.write_text(f"#!/bin/sh\necho '{down}' >&2\nexit 1\n")
+            said = command("run", "--brain", "codex", code=2)
+            self.assertIn("docker could not be reached", said)
+            self.assertNotIn("vesper sandbox build", said)
 
 
 def engine_ready():
