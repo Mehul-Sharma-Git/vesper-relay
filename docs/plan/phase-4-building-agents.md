@@ -199,7 +199,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      decision record (or `open`), and the IDs of the jobs that depend on it.
   8. **The skill:** `team/skills/owner-decisions/SKILL.md`, a core skill of the planner and the
      tech lead (in both roles' entries in `PROFILES` in `builder/team.py`, so it is always
-     loaded) and named in both role files. That changes the tech lead's revision: update the
+     loaded) and named in both role files. Each `PROFILES` entry holds one core skill today:
+     make the core slot a tuple of core skills, the first staying `default_skill` in
+     `catalog()`, so `owner-decisions` joins `discovery` for the planner and
+     `interface-coordination` for the tech lead (the planner's revision changes too). That changes the tech lead's revision: update the
      fixture's `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks
      it, as P4-T7 item 6 says). The skill says how to run such
      a decision: which questions to ask for each kind (stack, framework exception, database,
