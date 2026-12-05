@@ -382,6 +382,14 @@ class McpTests(unittest.TestCase):
         self.assertEqual(config["mcpServers"]["motion"], {"type": "http", "url": "https://mcp.motion.dev"})
         self.assertEqual(json.loads(ADAPTERS["claude-code"].worker_command(program="claude")[
             claude.index("--mcp-config") + 1]), {"mcpServers": {}})
+        # dontAsk denies any tool not on the allow list: each server's tools are allowed by name.
+        for argv in (claude, ADAPTERS["claude-code"].consult_command(program="claude", mcp=servers)):
+            allowed = argv[argv.index("--allowedTools") + 1].split(",")
+            self.assertIn("mcp__shadcn", allowed)
+            self.assertIn("mcp__motion", allowed)
+            self.assertFalse(any(name.startswith("mcp__") for name in argv[argv.index("--tools") + 1].split(",")))
+        reviewer = ADAPTERS["claude-code"].reviewer_command(program="claude")
+        self.assertNotIn("mcp__", reviewer[reviewer.index("--allowedTools") + 1])
         codex = ADAPTERS["codex"].worker_command(program="codex", mcp=servers)
         self.assertIn('mcp_servers.shadcn.command="npx"', codex)
         self.assertIn('mcp_servers.motion.url="https://mcp.motion.dev"', codex)

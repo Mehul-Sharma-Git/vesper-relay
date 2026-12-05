@@ -78,9 +78,12 @@ class ClaudeCode(Adapter):
 
     def command(self, tools, output, model, effort, max_turns, program, mcp=()):
         choice = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        # dontAsk denies every tool without an allow rule. --tools limits the built-in tools only;
+        # each granted MCP server's tools are allowed by its ``mcp__<name>`` rule (P4-T2).
+        allowed = ",".join((tools, *(f"mcp__{server.name}" for server in mcp)))
         return [program or self.executable(), "--restricted", "-p", "--strict-mcp-config", "--mcp-config",
                 mcp_config(mcp), "--permission-mode", "dontAsk", "--tools", tools,
-                "--allowedTools", tools, "--max-turns", str(max_turns), *output, *choice]
+                "--allowedTools", allowed, "--max-turns", str(max_turns), *output, *choice]
 
     def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         # JSON output carries a usage block for the ledger (P2-T3); summary() keeps the human text.
