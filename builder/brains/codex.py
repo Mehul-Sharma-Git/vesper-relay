@@ -57,12 +57,26 @@ def events(text):
         yield (event if isinstance(event, dict) else None), line
 
 
+def mcp_overrides(servers):
+    """``-c mcp_servers.NAME.*`` overrides (TOML values; ``--ignore-user-config`` keeps them): a
+    stdio server as command and args, a hosted one as its streamable-HTTP url (P4-T2)."""
+    flags = []
+    for server in servers:
+        key = f"mcp_servers.{server.name}"
+        if server.url:
+            flags += ["-c", f"{key}.url={json.dumps(server.url)}"]
+        else:
+            flags += ["-c", f"{key}.command={json.dumps(server.command[0])}",
+                      "-c", f"{key}.args={json.dumps(list(server.command[1:]))}"]
+    return flags
+
+
 class Codex(Adapter):
     name = "codex"
     binary = "codex"
     capabilities = Capabilities(edit_files=True, run_shell=True, strict_output=False, model_select=True,
                                 effort_select=True, usage_report=True,
-                                sandbox_login=("file", "~/.codex/auth.json"))
+                                sandbox_login=("file", "~/.codex/auth.json"), mcp_servers=True)
     credentials = ("OPENAI_API_KEY", "CODEX_HOME")
     # The API, plus ChatGPT sign-in (chatgpt.com) and its token refresh (auth.openai.com).
     sandbox_hosts = ("api.openai.com", "chatgpt.com", "auth.openai.com")
@@ -77,16 +91,16 @@ class Codex(Adapter):
     help_command = ("exec", "--help")
     reply_in_log = False  # with --json the log is the event stream, never the reply
 
-    def command(self, mode, response, model, effort, program):
+    def command(self, mode, response, model, effort, program, mcp=()):
         output = ["--output-last-message", str(response)] if response else []
         choice = (["-m", model] if model else []) + (
             ["-c", f'model_reasoning_effort="{effort}"'] if effort else [])
         return [program or self.executable(), "exec", "-c", 'approval_policy="never"', "--skip-git-repo-check",
-                "--sandbox", mode, "--ignore-user-config", "--json", *output, *choice, "-"]
+                "--sandbox", mode, "--ignore-user-config", "--json", *output, *choice, *mcp_overrides(mcp), "-"]
 
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         mode = "danger-full-access" if "shell" in tools else "workspace-write"
-        return self.command(mode, None, model, effort, program)
+        return self.command(mode, None, model, effort, program, mcp)
 
     def reviewer_command(self, *, response=None, schema=None, model=None, effort=None, max_turns=20,
                          program=None, tools=READ_TOOLS):
@@ -94,8 +108,8 @@ class Codex(Adapter):
         return self.command(mode, response, model, effort, program)
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
-        return self.command("read-only", response, model, effort, program)
+                        tools=READ_TOOLS, mcp=()):
+        return self.command("read-only", response, model, effort, program, mcp)
 
     def usage(self, text):
         """Input and output tokens summed over every turn's usage block in the event log."""

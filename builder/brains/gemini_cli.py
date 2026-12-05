@@ -64,7 +64,9 @@ class GeminiCli(Adapter):
         return [program or self.executable(), "--approval-mode", mode, "--output-format", output, *NO_MCP, *shell,
                 *choice, "-p", CLOSING]
 
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    # No mcp_servers capability: Gemini CLI reads servers only from its settings file, so the
+    # core never passes any (P4-T2) and NO_MCP keeps every server off.
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         return self.command("auto_edit", "text", model, program, tools)
 
     def reviewer_command(self, *, response=None, schema=None, model=None, effort=None, max_turns=20,
@@ -72,7 +74,7 @@ class GeminiCli(Adapter):
         return self.command("plan", "json", model, program, tools)
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
+                        tools=READ_TOOLS, mcp=()):
         return self.command("plan", "text", model, program, tools)
 
     @staticmethod

@@ -87,7 +87,10 @@ def render(profile_data):
     return "\n\n".join(text)
 
 
-def validate_design(spec):
+def validate_design(spec, artifacts=None):
+    """plan/design.json: the brief, two to four directions that differ in composition, one chosen.
+    ``artifacts`` ((plan folder, its inventory)) also requires the designer's plan/design/ files
+    (P4-T2): a build or design run with a frontend job passes it."""
     require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in
             ("audience", "primary_task", "representative_content", "chosen", "reason", "avoid")),
             "Design brief needs audience, task, real content, a chosen direction, rationale, and patterns to avoid")
@@ -105,3 +108,6 @@ def validate_design(spec):
     states = spec.get("states")
     require(isinstance(states, dict) and states and all(nonempty(value) for value in states.values()),
             "Describe the applicable interaction states")
+    if artifacts is not None:
+        from .design import check_artifacts
+        check_artifacts(*artifacts, spec)

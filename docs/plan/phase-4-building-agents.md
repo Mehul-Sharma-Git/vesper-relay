@@ -54,20 +54,22 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
 - **Read first:** `team/roles/designer.md`, `team/skills/interaction-design/SKILL.md`,
   `builder/team.py` (`validate_design`), `builder/contracts.py` (`review_bundle`),
-  `builder/providers.py` (MCP flags), `assets/wireframes/`.
+  `builder/brains/` (MCP flags; the adapters replaced `builder/providers.py` in P1-T8),
+  `docs/plan/assets/wireframes/`.
 - **Change:**
   1. **Designer becomes a planning-stage writer:** `vesper --project RUN draft-design
      --brain strong` runs the designer over a copy of `plan/design/`; the owner reviews
      the result before approval (same pattern as P3-T3 `draft-checks`).
   2. **MCP per role:** today every provider call uses `--strict-mcp-config` with an
      empty server list. Allow a per-role server list from the personal config (P1-T7). The
-     designer gets the shadcn MCP (`npx shadcn@latest mcp`, which also reaches Kokonut and
-     Bklit registries) and Motion's AI Kit MCP (`npx motion-ai`); Mobbin MCP only if the owner
-     configures it. Servers run inside the sandbox.
+     designer gets the shadcn MCP (`npx shadcn mcp`, pinned, which also reaches Kokonut and
+     Bklit registries) and Motion's AI Kit MCP (the hosted server `https://mcp.motion.dev`
+     that `npx motion-ai` installs; the package itself is an installer, finding 76); Mobbin
+     MCP only if the owner configures it. Servers run inside the sandbox.
   3. **See the work:** `vesper render PATH_OR_URL --widths 375,1280 --themes light,dark
      --out DIR` (Playwright inside the sandbox) writes PNGs. The designer uses it on its
      mocks and on candidates.
-  4. **Sketch style:** turn `assets/wireframes/build.py` into a template the designer can
+  4. **Sketch style:** turn `docs/plan/assets/wireframes/build.py` into a template the designer can
      use for first-round directions. Bundle an OFL handwriting font (Caveat or Patrick
      Hand from the Google Fonts repository) with its licence file; the test-run sandbox
      could not download fonts.

@@ -19,6 +19,7 @@ from build_local import (
     review_limit_options,
 )
 from builder.brains import Selection, launch, reply_path
+from builder.brains.mcp import servers_for
 from builder.contracts import BuilderError, fingerprint, inventory, read_json, require
 from builder.git_bridge import apply_change, change, repository, seed_repository
 from builder.learning import (
@@ -42,6 +43,7 @@ from builder.repair import (
 )
 from builder.repair import draft as draft_repair
 from builder.runner import Runner, atomic_json, copy_tree
+from builder.sandbox import BACKENDS
 from builder.team import catalog, profile, render
 
 ROOT = Path(__file__).resolve().parent
@@ -76,6 +78,19 @@ def install(target):
             path.write_text(content)
     return {"command": str(entry), "skills": [str(path) for path in destinations],
             "checkout": str(ROOT)}
+
+
+def widths(value):
+    """--widths 375,1280: whole pixel widths, checked while parsing."""
+    try:
+        return tuple(int(item) for item in value.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("takes comma-separated widths in px, for example 375,1280") from None
+
+
+def themes(value):
+    """--themes light,dark."""
+    return tuple(item.strip() for item in value.split(","))
 
 
 def start(args):
@@ -141,7 +156,8 @@ def consult(project, args):
     role = profile(args.role, args.skill)
     require(role["access"] != "review", "Use review-candidate for independent review")
     require(args.task.strip(), "Describe the consultation task")
-    brain = Selection(worker=chosen(args)).worker(args.role)
+    selection = Selection(worker=chosen(args))
+    brain = selection.worker(args.role)
     seed = project / "seed"
     require(seed.is_dir(), "Initialize a project before consulting a specialist")
     launcher, trust_host = resolve_boundary(args)
@@ -159,7 +175,8 @@ def consult(project, args):
         response, log = directory / "response.md", directory / "consult.log"
         code = launch(brain, "consult", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                       timeout=180, response=response, role=args.role,
-                      ledger={"run": project, "job": None, "role": "consult"})
+                      ledger={"run": project, "job": None, "role": "consult"},
+                      mcp=servers_for(args.role, selection.values()))
         require(code == 0, f"Consultation failed with exit {code}")
         require(inventory(workspace) == before, "Consultation changed its read-only baseline copy")
         report = reply_path(brain, response, log, launcher)  # never an event-stream log (P2-T10)
@@ -230,6 +247,25 @@ def main():
     boundary_options(drafting)
     drafting.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                           help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
+                                    "over a copy of plan/, before approval")
+    brain_options(designing)
+    boundary_options(designing)
+    designing.add_argument("--task", help="The owner's note for this round (for example the direction they picked)")
+    designing.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
+                           help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    rendering = commands.add_parser("render", help="Screenshot a page or URL at each width and theme (PNGs)")
+    rendering.add_argument("target", metavar="PATH_OR_URL", help="An .html file, a folder with index.html, "
+                           "or an http(s) URL")
+    rendering.add_argument("--widths", type=widths, default=(375, 1280), help="Viewport widths in px (default 375,1280)")
+    rendering.add_argument("--themes", type=themes, default=("light", "dark"),
+                           help="Colour schemes: light, dark or both (default light,dark)")
+    rendering.add_argument("--out", type=Path, required=True, help="Folder for the PNGs")
+    render_boundary = rendering.add_mutually_exclusive_group()
+    render_boundary.add_argument("--sandbox", choices=BACKENDS,
+                                 help="Sandbox backend (default: sandbox.backend in the config)")
+    render_boundary.add_argument("--trust-host", action="store_true",
+                                 help="Render with this machine's python3 and Playwright (the same as --sandbox none)")
     exploring = commands.add_parser("explore", help="QA explores a frontend job's tested candidate "
                                     "(focused and full depth) and reports bugs with repro steps")
     brain_options(exploring)
@@ -357,6 +393,23 @@ def main():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
                 result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout)
+        elif args.command == "draft-design":
+            from builder.design import draft_design
+            require(args.project, "Pass --project PATH before the command")
+            runner = Runner(args.project.resolve())
+            with runner.lock():
+                selection = Selection(worker=chosen(args))
+                brain = selection.worker("designer")
+                launcher, trust_host = resolve_boundary(args)
+                result = draft_design(runner, brain, launcher, trust_host, timeout=args.timeout, task=args.task,
+                                      servers=servers_for("designer", selection.values()))
+        elif args.command == "render":
+            from builder.design import render as render_page
+            from builder.sandbox import Sandbox
+            args.launcher = None
+            launcher, _ = resolve_boundary(args)
+            require(launcher is None or isinstance(launcher, Sandbox), "Render runs in a sandbox backend or on this machine")
+            result = render_page(args.target, args.widths, args.themes, args.out, sandbox=launcher)
         elif args.command == "explore":
             from builder.exploratory import explore
             require(args.project, "Pass --project PATH before the command")

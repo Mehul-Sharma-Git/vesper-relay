@@ -32,14 +32,14 @@ from builder.review_gate import decode_provider_report
 for name in ('preamble-fence.json', 'preamble-fence-2.json'):
     report = decode_provider_report(open('$PLAN_DIR/fixtures/pocket-todo/reviewer-replies/' + name).read())
     assert report['verdict'] == 'approve', name"
-check "brain adapters claude-code/codex/gemini-cli in builder/brains/ build worker/reviewer/consult commands (P1-T8)" "P1-T9, P1-T10, P1-T11" \
+check "brain adapters claude-code/codex/gemini-cli in builder/brains/ build worker/reviewer/consult commands (P1-T8); capabilities include mcp_servers (P4-T2)" "P1-T9, P1-T10, P1-T11" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')
 from builder.brains import ADAPTERS
 assert set(ADAPTERS) == {'claude-code', 'codex', 'gemini-cli'}
 for adapter in ADAPTERS.values():
     assert set(adapter.capabilities._fields) == {'edit_files', 'run_shell', 'strict_output', 'model_select',
-                                                 'effort_select', 'usage_report', 'sandbox_login'}
+                                                 'effort_select', 'usage_report', 'sandbox_login', 'mcp_servers'}
     assert all(callable(getattr(adapter, name)) for name in
                ('worker_command', 'reviewer_command', 'consult_command', 'parse_result', 'environment'))"
 check "reviewers get a JSON Schema (review.schema.json; --json-schema for strict-output brains; P1-T2, P1-T8)" "P3-T4" \
@@ -127,6 +127,8 @@ check "estimates the guard can trust: weighted tokens (cache reads 0.1), the rep
     sh -c 'grep -q "^CACHE_READ_WEIGHT = 0.1" builder/usage.py && grep -q "^def weighted_tokens(call)" builder/usage.py && grep -q "^def guard_rate(calibration, account, model, limit)" builder/usage.py && grep -q "^def project_attempt(bundle, job, rows, \*, brains, explore=False)" builder/usage.py && grep -q "def model(self, text)" builder/brains/claude_code.py && grep -q "attempt=len(self.attempts_for(state, ready)) + 1" builder/runner.py && test -f tests/fixtures/usage-before-g4.jsonl'
 check "top model by default: each adapter declares top_model, a brain with no model runs it, attempts record adapter and model, the plan sheet shows each job's brain, doctor names each brain's model (P4-T12)" "P4-G, P5-T4" \
     sh -c 'grep -q "top_model = None" builder/brains/base.py && grep -q "^def default_model(adapter, model)" builder/brains/__init__.py && grep -q "    top_model = \"" builder/brains/claude_code.py && grep -q "    top_model = \"" builder/brains/codex.py && grep -q "    top_model = \"" builder/brains/gemini_cli.py && grep -q "\"adapter\": adapter, \"model\": model" builder/runner.py && grep -q "^def brain_line(brain, mapping)" builder/sheets.py && grep -q "^def model_text(brain, values)" builder/doctor.py'
+check "designer tools (P4-T2): plan/design/ artifacts checked by validate_design for a build/design run with a frontend job (builder/design.py), draft-design and render commands, per-role MCP servers ([mcp] config, builder/brains/mcp.py, sandbox only), design kit in team/design-kit/" "P4-T3, P4-T4" \
+    sh -c 'grep -q "^def check_artifacts(plan_root, plans, spec)" builder/design.py && grep -q "def validate_design(spec, artifacts=None)" builder/team.py && grep -q "add_parser(\"draft-design\"" vesper.py && grep -q "add_parser(\"render\"" vesper.py && grep -q "^def servers_for(role, settings)" builder/brains/mcp.py && grep -q "\"mcp\": \"personal\"" builder/config.py && test -f team/design-kit/sketch.py && test -f team/design-kit/render.py && test -f team/design-kit/fonts/OFL.txt'
 check "approve requires an approving plan critique at full/focused depth, or the owner's decision on each blocker (P2-T7)" "P2-T2, P2-T5" \
     grep -q "Independent plan critique must approve" builder/runner.py
 check "review_plan decodes through the brain adapter (tolerant decoder; P1-T1, P1-T8)" "P3-T4" \

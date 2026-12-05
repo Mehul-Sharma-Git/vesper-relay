@@ -17,6 +17,7 @@ from .amendments import (
 from .brains import REPLY_LIMIT, launch, parse_result, reply_path, usage
 from .brains import command as brain_command
 from .brains import tools as brain_tools
+from .brains.mcp import servers_for
 from .contracts import (
     BuilderError,
     fingerprint,
@@ -1284,10 +1285,12 @@ class Runner:
                 attempt["child_pid"] = pid
                 self.save(state)
 
+            # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
+            servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
             code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                           timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
                           ledger={"run": self.root, "job": job["id"], "role": job["role"]},
-                          knowledge=pack_copy if pack_copy.is_dir() else None)
+                          knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))

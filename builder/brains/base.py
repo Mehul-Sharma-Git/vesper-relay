@@ -39,6 +39,7 @@ class Capabilities(NamedTuple):
     effort_select: bool   # accepts an effort choice
     usage_report: bool    # reports tokens or usage per call
     sandbox_login: tuple  # ("env", NAME) or ("file", PATH mounted read-only) inside the sandbox
+    mcp_servers: bool = False  # can be given MCP servers per call (P4-T2; used only inside a sandbox)
 
 
 class Adapter:
@@ -70,7 +71,9 @@ class Adapter:
     # executable; the sandbox passes the bare name found on the image's PATH.
     # ``tools`` is the set of granted tool names (see the module docstring); "shell" in it
     # means the brain may run any command, which the core allows only inside a sandbox.
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    # ``mcp`` is the role's MCP servers (``mcp.Server``), given only to an adapter that declares
+    # ``mcp_servers`` and only inside a sandbox (P4-T2); reviewers never get any.
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         """Edit the approved paths in the workspace (the current directory); prompt on stdin."""
         raise NotImplementedError
 
@@ -81,7 +84,7 @@ class Adapter:
         raise NotImplementedError
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
+                        tools=READ_TOOLS, mcp=()):
         """Read-only consultation that returns a handoff as text."""
         raise NotImplementedError
 
