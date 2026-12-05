@@ -263,7 +263,9 @@ criteria agreed before it runs.
   site's address in the API's CORS allow-list, migrations before traffic. The URLs depend on
   each other, so the order matters, and each mistake shows up only in a browser.
 - **Read first:** `team/knowledge/technical-lead/hosting.md` and the operations plan
-  template (P4-T7), the seeds' host files (P4-T8), `team/knowledge/technical-lead/ci.md`,
+  template (P4-T7), the seeds (P4-T8: `go-api`'s health and readiness and `migrations/`, each
+  seed's `.github/workflows/ci.yml`), `team/knowledge/technical-lead/ci.md`,
+  `builder/sandbox/__init__.py` (networks),
   `builder/approvals.py` (the confirmer), `builder/sandbox/secrets.py`, `builder/runner.py`
   (`export`), `team/knowledge/backend/security-baseline.md`, `team/knowledge/backend/migrations.md`.
 - **Change:**
@@ -278,7 +280,8 @@ criteria agreed before it runs.
      values, and item 3 walks the owner through that host's screens; a template for a new
      host is a knowledge-pack change (`hosting.md`).
   2. **Rehearsal in the sandbox.** Run the site, the API and a database container together
-     with the same variables, run the migrations, and pass the smoke checks (item 5) before
+     on a private network of their own with no outside access (an `--internal` network, as
+     the brain proxy's in `builder/sandbox/`), with the same variables, run the migrations, and pass the smoke checks (item 5) before
      any remote step.
   3. **Facilitated steps, in order, each behind the confirmer:** accounts and logins (the
      provider CLIs or API tokens; tokens kept in Keychain or the mode-600 secrets file, never
@@ -310,7 +313,9 @@ criteria agreed before it runs.
 - **Do not:** deploy, create an account or resource, push, or change DNS without the human
   confirmer; put a secret in a generated file, the repository, a config or a log; upgrade the
   owner to a paid plan; keep a free service awake with scheduled pings against the host's
-  terms; edit a user's existing hosting setup outside a deploy task.
+  terms; edit a user's existing hosting setup outside a deploy task; edit a repository's
+  existing CI (the backup workflow is a new file, added in Git mode only when the owner
+  confirms it; `00-context.md`, "Don't touch a user's CI").
 - **Acceptance:** tests with stand-in provider CLIs: the Pocket Todo fixture (Vite site, Go
   API, Postgres) gets a deploy plan listing every variable with its service and kind, the
   order and the warnings; no generated file holds a secret; every outward step is refused

@@ -166,7 +166,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 ## P4-T6 — Planner role, templates and estimates
 
 - **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`,
-  `team/skills/owner-decisions/SKILL.md` (new):
+  `team/skills/owner-decisions/SKILL.md` (new), and `builder/planning.py` and `builder/runner.py`
+  (`approve`) for item 7's refusal:
   1. Problem framing: why, success measure, non-goals; challenge the request once (build,
      buy, don't build) with a reason; the owner decides.
   2. Discovery depth follows the planning depth: `skip` 2–3 questions; `full` new app 10–15
@@ -190,6 +191,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      and the answer recorded as a decision record (P4-T7's template). The planner never
      decides for the owner and never takes silence as a choice; an open decision stays open
      on the plan sheet, and `approve` is refused while a decision a job depends on is open.
+     The decisions are recorded in `plan/planning.json` as `decisions`: each with an ID, its
+     decision record (or `open`), and the IDs of the jobs that depend on it.
   8. **The skill:** `team/skills/owner-decisions/SKILL.md`, loaded by the planner and the tech
      lead (`PROFILES` in `builder/team.py`) and named in both role files, says how to run such
      a decision: which questions to ask for each kind (stack, framework exception, database,
@@ -201,7 +204,9 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 - **Acceptance:** a `full`-depth fixture plan passes P2-T5 validation and `review-plan`;
   `review` output contains the estimate block; the fixture records each owner decision
   (stack, database, hosting) with the options shown and the owner's answer; `owner-decisions`
-  exists, loads for the planner and the tech lead, and both role files name it.
+  exists, loads for the planner and the tech lead, and both role files name it; `approve`
+  refuses a plan whose `decisions` has an open one a job depends on, naming it, and accepts
+  the same plan once it is decided.
 
 ## P4-T7 — Tech lead (System Design Engineer): templates and hosting pack
 
@@ -234,7 +239,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      backups: list it with that warning, never as a default. The tech lead uses it to help
      the owner choose, through the `owner-decisions` skill (P4-T6 items 7 and 8); Vesper
      names no default provider.
-  5b. `data-modelling.md` in the same pack, read by the backend too: entities and keys,
+  5b. `data-modelling.md` in the same pack. The backend reads it at `/knowledge/technical-lead/`
+     (every role's pack is mounted for every worker, P3-T2), and `team/roles/backend.md` names it: entities and keys,
      constraints that hold invariants, indexes from the queries, tenancy and ownership
      columns, time zones and money, soft delete and retention, and how each choice
      migrates later (`team/knowledge/backend/migrations.md`).
