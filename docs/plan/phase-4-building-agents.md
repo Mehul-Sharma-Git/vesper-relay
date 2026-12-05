@@ -188,7 +188,7 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      with their current limits from the knowledge packs, a recommendation with its reason,
      and the answer recorded as a decision record (P4-T7's template). The planner never
      decides for the owner and never takes silence as a choice; an open decision stays open
-     on the plan sheet.
+     on the plan sheet, and `approve` is refused while a decision a job depends on is open.
 - **Acceptance:** a `full`-depth fixture plan passes P2-T5 validation and `review-plan`;
   `review` output contains the estimate block; the fixture records each owner decision
   (stack, database, hosting) with the options shown and the owner's answer.

@@ -275,7 +275,7 @@ criteria agreed before it runs.
      cold-starts; the chosen database's pausing, expiry and backup limits). The owner sees it
      on a plain-language deploy sheet before anything happens.
   2. **Rehearsal in the sandbox.** Run the site, the API and a database container together
-     with the same variables, run the migrations, and pass the smoke checks (item 6) before
+     with the same variables, run the migrations, and pass the smoke checks (item 5) before
      any remote step.
   3. **Facilitated steps, in order, each behind the confirmer:** accounts and logins (the
      provider CLIs or API tokens; tokens kept in Keychain or the mode-600 secrets file, never
@@ -285,17 +285,19 @@ criteria agreed before it runs.
      site's origin in the API's allow-list, the API's address in the site's rewrite or
      configuration). Where a host has no CLI or API for a step, Vesper shows the exact clicks
      and values and waits for the owner to confirm it is done.
-  4. **Same origin by default:** the site reaches the API at `/api` through a Vercel rewrite
-     to the Render service, so cookies stay first-party and no CORS is needed; a separate API
-     origin is an exception with a CORS allow-list (`security-baseline.md` SB-08).
+  4. **Same origin, recommended:** the deploy sheet recommends that the site reach the API at
+     `/api` through a Vercel rewrite to the Render service, so cookies stay first-party and no
+     CORS is needed; the project owner chooses (`00-context.md`, "The user decides; Vesper
+     facilitates"). A separate API origin needs a CORS allow-list (`security-baseline.md` SB-08).
   5. **Smoke test on the live URLs:** health and readiness, one real user journey, a foreign
      Origin refused, the security headers present, the site's metadata served. Results are
      recorded; a failure names the step and variable most likely wrong.
   6. **Record and repeat:** `deploy/state.json` keeps the URLs, the commit, the migration
      version and the time of each deploy. A later run redeploys through the same steps (CI
      from P4-T11 where the owner chose it); rollback (the previous deploy and the migration's
-     down or repair step) and teardown are commands too. Backups: a scheduled `pg_dump` (a
-     GitHub Actions workflow) with a tested restore when the chosen database has none.
+     down or repair step) and teardown are commands too. Backups: a scheduled dump with the
+     engine's own tool (`pg_dump` for Postgres, the SQLite backup for SQLite or libSQL) in a
+     GitHub Actions workflow, with a tested restore, when the chosen database has none.
   7. **Custom domain (optional):** the DNS records to add, HTTPS, and HSTS once only HTTPS
      is served.
   8. `docs/USAGE.md` gets a line for each new command.

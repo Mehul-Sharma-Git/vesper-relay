@@ -199,9 +199,10 @@ class QaOfferTests(unittest.TestCase):
             with self.subTest(gate=gate["id"]):
                 self.assertIn(json.dumps(gate["command"]), brief)
         # Until P4-T8 the sandbox cannot run four of them, and QA is told which (finding 77).
-        self.assertIn("finding 77", brief)
+        start = brief.index("finding 77")
+        note = brief[start:brief.index("- GO_", start)]  # the note alone, not the gate list after it
         for name in ("GO_TEST", "GO_STATICCHECK", "GO_LINT", "GO_VULN"):
-            self.assertIn(name, brief[brief.index("finding 77"):])
+            self.assertIn(name, note)
 
     def test_a_plan_without_a_backend_job_is_not_offered_them(self):
         contract = json.loads((self.root / "plan/contract.json").read_text())
