@@ -383,6 +383,27 @@ class DesignReviewTests(test_design.Base):
         _, attempt = self.run_job()
         self.assertEqual(attempt["review"]["design"]["provider"], "claude-code")
 
+    def test_the_plan_sheet_names_the_design_review_brain(self):
+        from builder.brains import resolve
+        test_design.write_design(self.root)
+        brains = {"frontend": resolve("claude-code", {}), "reviewer": resolve("codex", {}),
+                  "design-review": resolve("claude-code", {})}
+        with mock.patch("builder.sheets.job_brains", return_value=brains.get):
+            sheet = self.runner.review_sheet()
+        self.assertIn("  Reviews: brain: codex", sheet)
+        self.assertIn("  Design review: brain: claude-code", sheet)
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["role"] = "backend"
+        self.assertNotIn("Design review:", self.sheet_for(contract, brains))
+
+    def sheet_for(self, contract, brains):
+        from builder.contracts import review_bundle
+        from builder.sheets import plan_sheet
+        bundle = review_bundle(self.root)[1]
+        bundle["team"] = freeze_team(contract)
+        with mock.patch("builder.sheets.job_brains", return_value=brains.get):
+            return plan_sheet(self.root, contract, bundle, "digest", Path(self.temp.name) / "store").full
+
     def test_the_designer_is_frozen_only_for_a_run_with_a_frontend_job(self):
         test_design.write_design(self.root)
         frozen = self.runner.review()["files"]["team"]["designer"]
@@ -407,6 +428,16 @@ class EstimateTests(unittest.TestCase):
         calls = lambda bundle: estimate(contract, bundle, [], brains=lambda role: None)["calls"]
         self.assertEqual(calls(bundle), [3, 6])  # worker, the designer's review and one code review
         self.assertEqual(calls({**bundle, "design_review": False}), [2, 4])
+
+    def test_the_reserve_guard_counts_the_designers_review_on_its_own_brain(self):
+        from builder.brains import resolve
+        from builder.usage import attempt_calls
+        bundle = {"team": {"designer": {}}, "design_review": True, "planning": {"depth": "full"}}
+        brains = {"frontend": resolve("claude-code", {}), "reviewer": resolve("claude-code", {}),
+                  "design-review": resolve("codex", {})}
+        calls = attempt_calls(bundle, {"id": "J", "role": "frontend"}, brains.get)
+        self.assertEqual([(kind, brain.name, count) for kind, brain, count in calls],
+                         [("worker", "claude-code", 1), ("reviewer", "claude-code", 4), ("reviewer", "codex", 1)])
 
     def test_the_designers_review_is_charged_to_the_designer_brain(self):
         from builder.brains import resolve
