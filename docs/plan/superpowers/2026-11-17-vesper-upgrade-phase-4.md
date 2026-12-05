@@ -99,7 +99,7 @@ Depends on: P3-G · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, sec
 - [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P4-T6: Planner role, templates and estimates
-Depends on: P2-T3, P3-G · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T6
+Depends on: P2-T3, P3-G, P4-T7 · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T6
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P4-T6 and every file under its "Read first"
