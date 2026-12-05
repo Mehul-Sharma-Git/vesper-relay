@@ -267,7 +267,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   only `motion.json`'s fallbacks run) and `DESIGN_FIDELITY` (each screen within its threshold of
   its mock; it saves the two side by side). QA finishes `checks/design-gates/config.json` and
   writes their broken variants; `gates/design/README.md` describes each gate. After the gates
-  pass, `run` and `review-candidate --brain` launch the designer, on the reviewer brain, as a
+  pass, `run` and `review-candidate --brain` launch the designer, on the brain mapped to
+  `roles.designer` (the one `draft-design` uses; the reviewer brain when none is mapped, and
+  `--brain`/`--reviewer-brain` choose only the code reviewer once one is), as a
   blocking reviewer with lens `design`: a design blocker returns the job before the code
   reviewer runs, and its advisories join the code review. An attested `--report` covers the
   design area itself.

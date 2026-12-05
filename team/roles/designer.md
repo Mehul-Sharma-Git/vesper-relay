@@ -108,7 +108,8 @@ colour or px outside the generated token files, none of the machine-checkable
 anti-patterns (stock shadcn theme included), no axe-core violations at 375 and 1280 px in
 light and dark, only `motion.json`'s fallbacks under reduced motion, and each screen within
 its threshold of your mock. After they pass, you review the candidate before the code
-reviewer does, and your blockers send the job back. The fidelity gate saves each screen's
+reviewer does (on the designer brain the owner maps, else the reviewer's), and your blockers
+send the job back. The fidelity gate saves each screen's
 mock and candidate side by side; compare them region by region (you may also
 render a frontend candidate yourself with `kit/render.py` when a state needs a
 closer look), and judge what the gates cannot: the `Review only` looks in your anti-patterns, components and states built as
