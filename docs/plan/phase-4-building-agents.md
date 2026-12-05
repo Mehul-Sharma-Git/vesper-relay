@@ -165,7 +165,13 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
 ## P4-T6 — Planner role, templates and estimates
 
-- **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`:
+Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record template and
+`hosting.md`.
+
+- **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`,
+  `team/skills/owner-decisions/SKILL.md` (new), `team/roles/technical-lead.md` and
+  `builder/team.py` for item 8, and `builder/planning.py` and `builder/runner.py` (`approve`)
+  for item 7's refusal:
   1. Problem framing: why, success measure, non-goals; challenge the request once (build,
      buy, don't build) with a reason; the owner decides.
   2. Discovery depth follows the planning depth: `skip` 2–3 questions; `full` new app 10–15
@@ -182,8 +188,32 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      The tech lead's architecture handoff and the engineers' and QA's acknowledgement of
      the canonical contract are already enforced in `builder/planning.py`.
   6. Show the plan-limit estimate (P2-T3) with every `review`.
+  7. **The user decides; Vesper facilitates** (owner, 5 Dec 2026). Every decision that is the
+     project owner's (stack, a framework exception, database, hosting, auth, deployment) goes
+     through a decision sheet: the questions that matter for it, two to four real options
+     with their current limits from the knowledge packs, a recommendation with its reason,
+     and the answer recorded as a decision record (P4-T7's template). The planner never
+     decides for the owner and never takes silence as a choice; an open decision stays open
+     on the plan sheet, and `approve` is refused while a decision a job depends on is open.
+     The decisions are recorded in `plan/planning.json` as `decisions`: each with an ID, its
+     decision record (or `open`), and the IDs of the jobs that depend on it.
+  8. **The skill:** `team/skills/owner-decisions/SKILL.md`, a core skill of the planner and the
+     tech lead (in both roles' entries in `PROFILES` in `builder/team.py`, so it is always
+     loaded) and named in both role files. That changes the tech lead's revision: update the
+     fixture's `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks
+     it, as P4-T7 item 6 says). The skill says how to run such
+     a decision: which questions to ask for each kind (stack, framework exception, database,
+     hosting, auth, deployment), how to build the options from the knowledge packs and check
+     their dates, how to state the recommendation and its reason, and how to record the
+     answer. Its database section asks about the data's shape and size, users and regions,
+     commercial use, backups and how long the free tier must last, then compares the free
+     hosted databases in P4-T7's `hosting.md`.
 - **Acceptance:** a `full`-depth fixture plan passes P2-T5 validation and `review-plan`;
-  `review` output contains the estimate block.
+  `review` output contains the estimate block; the fixture records each owner decision
+  (stack, database, hosting) with the options shown and the owner's answer; `owner-decisions`
+  exists, loads for the planner and the tech lead, and both role files name it; `approve`
+  refuses a plan whose `decisions` has an open one a job depends on, naming it, and approves
+  the plan once that decision is recorded and the changed plan has been reviewed again.
 
 ## P4-T7 — Tech lead (System Design Engineer): templates and hosting pack
 
@@ -208,7 +238,20 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   4. `vesper --project RUN spike --question "..."`: a time-boxed throwaway prototype in the
      sandbox, started only after the owner approves its plan-limit estimate; never promoted.
   5. `hosting.md` with `last_checked`: Render free and Vercel Hobby limits from
-     `appendix-a-research.md` section 3, plus the external database once chosen (open item).
+     `appendix-a-research.md` section 3, plus the free hosted databases the project owner
+     chooses from (owner, 5 Dec 2026): research Neon, Supabase, Turso and any other current
+     free hosted Postgres or SQLite service, and for each record storage, compute or row
+     limits, pausing or expiry, connection limits, backups, regions and whether commercial
+     use is allowed, with sources. Render's free Postgres expires after 30 days with no
+     backups: list it with that warning, never as a default. The tech lead uses it to help
+     the owner choose; Vesper names no default provider. P4-T6, which runs after this task,
+     adds the `owner-decisions` skill that uses this list (P4-T6 items 7 and 8); this task
+     does not write it.
+  5b. `data-modelling.md` in the same pack. The backend reads it at `/knowledge/technical-lead/`
+     (every role's pack is mounted for every worker, P3-T2), and `team/roles/backend.md` names it: entities and keys,
+     constraints that hold invariants, indexes from the queries, tenancy and ownership
+     columns, time zones and money, soft delete and retention, and how each choice
+     migrates later (`team/knowledge/backend/migrations.md`).
   6. Changing the role file changes its revision: update the fixture's
      `planning.json` `architecture.revision` in the same PR (`verify-facts.sh` checks it).
   7. `team/knowledge/technical-lead/ci.md` with `last_checked`: the one CI rule set for
@@ -220,7 +263,9 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
      permissions; actions pinned to commit SHAs.
 - **Acceptance:** a `full`-depth fixture includes an options memo, component table and ADR;
   `spike` refuses to run without owner confirmation; the hosting pack warns when a design
-  stores data on local disk.
+  stores data on local disk; `hosting.md` lists at least three free hosted databases, each
+  with its limits and a `last_checked` source, and a full-depth fixture's decision records
+  include the database choice with the options shown.
 
 ## P4-T8 — Starter seeds
 
@@ -236,7 +281,8 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   Go gates (`GO_GATES` in `builder/qa.py`), which the image cannot run yet (finding 77): add
   pinned `staticcheck`, `golangci-lint` and `govulncheck` and a C compiler (for `-race`) to
   `sandbox/Dockerfile`, and let build setup fetch the Go vulnerability database for offline
-  `govulncheck -db file://...`. Each seed ships
+  `govulncheck -db file://...`. Then remove the finding-77 note from `GO_GATES_TASK` in
+  `builder/qa.py` and its assertion in `tests/test_backend_role.py`, so QA offers all six. Each seed ships
   `.github/workflows/ci.yml` following `team/knowledge/technical-lead/ci.md` (P4-T7) and
   running its command gates; Trivy scans its lockfiles, and its image when it has a
   Dockerfile (owner, 4 Dec 2026).

@@ -53,7 +53,8 @@ class FrontMatterTests(unittest.TestCase):
         meta, body = knowledge.front_matter(CORPUS["csrf.md"], "csrf.md")
         self.assertEqual(meta["title"], "CSRF and Origin")
         self.assertEqual(meta["tags"], ["security", "web"])
-        self.assertEqual(meta["last_checked"], date.today())
+        # The page carries TODAY from import time: a run that crosses midnight must not fail.
+        self.assertEqual(meta["last_checked"], date.fromisoformat(TODAY))
         self.assertEqual(meta["sources"], ["https://owasp.org/www-community/attacks/csrf"])
         self.assertTrue(body.startswith("# CSRF and Origin"))
         block = page("Body\n", sources="\n  - https://a.example/one\n  - https://b.example/two")

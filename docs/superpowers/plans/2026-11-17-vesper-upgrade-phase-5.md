@@ -76,8 +76,19 @@ Depends on: P4-T12 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.m
 - [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P5-T8: Deploy and wire the hosted app (facilitated, human-confirmed)
+Depends on: P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T8
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T8 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t8`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T6: Release candidates, permission ladder, SETUP.md, v1.0
-Depends on: P5-T3, P5-T5, P5-T7 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
+Depends on: P5-T3, P5-T5, P5-T7, P5-T8 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T6 and every file under its "Read first"
