@@ -27,6 +27,21 @@ def short_form(title, facts, changed, digest):
 
 # Plan approval ------------------------------------------------------------------------------
 
+def job_brains():
+    """Role → the Brain the config picks for it, or None (P4-T12)."""
+    from .usage import configured_brains
+    return configured_brains()
+
+
+def brain_line(brain, mapping):
+    """Which brain and model a job runs (P4-T12); `run --brain` can still choose another."""
+    if brain is None:
+        return f"brain: none in the config yet (map {mapping}, or choose one with --brain at run time)"
+    model = brain.model or "the CLI's own default"
+    top = ", the top model" if brain.model and brain.model == brain.adapter.top_model else ""
+    return f"brain: {brain.name} ({brain.adapter.name}, {model}{top})"
+
+
 def plan_sheet(root, contract, bundle, digest, store):
     from .approvals import tree_entries
     files = tree_entries(root, bundle)
@@ -65,10 +80,14 @@ def plan_sheet(root, contract, bundle, digest, store):
     lines += [f"  {item['id']}: {one_line(item['description'], 160)} → {', '.join(item['checks'])}"
               for item in contract["requirements"]]
     lines += ["", "Jobs (who changes what):"]
+    brains = job_brains()
     for job in contract["jobs"]:
         after = f", after {', '.join(job['depends_on'])}" if job.get("depends_on") else ""
         lines.append(f"  {job['id']} ({job['role']}{after}): {one_line(job['goal'])}")
         lines.append(f"    may change only: {', '.join(job['paths'])}")
+        lines.append("    " + brain_line(brains(job["role"]), f"[roles] {job['role']}"))
+    if "team" in bundle:
+        lines.append("  Reviews: " + brain_line(brains("reviewer"), "[roles] reviewer"))
     lines += [""]
     if planning:
         lines.append(f"Planning: {planning['depth']} depth, manifest version {manifest.get('version')}")

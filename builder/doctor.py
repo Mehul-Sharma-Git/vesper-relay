@@ -6,7 +6,8 @@ engine can see Vesper's state folder, where runs live); then, for
 every brain in the config, its adapter's CLI (inside the image when a sandbox runs it, on
 this machine with ``none``), whether ``--help`` still lists every flag the adapter uses
 (CLIs change their flags over time), the sandbox login, and a tiny dry call per distinct
-brain (``--no-call`` skips it).
+brain (``--no-call`` skips it). Each brain's check says which model it runs: the one it names,
+else its adapter's top model (P4-T12), which the dry call passes to the CLI.
 
 Everything the checks ask the machine goes through ``Probe``, so tests can give it a fake
 environment. ``vesper setup`` (builder/wizard.py) shares the probe and the fix texts.
@@ -195,6 +196,15 @@ def configured_brains(values):
                   values.get(f"brains.{name}.effort")) for name in names]
 
 
+def model_text(brain, values):
+    """Which model a brain runs, for its dry-call check (P4-T12)."""
+    if not brain.model:
+        return "the CLI's own default model"
+    if values.get(f"brains.{brain.name}.model") is None and brain.model == brain.adapter.top_model:
+        return f"{brain.model} (the top model, the default)"
+    return brain.model
+
+
 def doctor(config=None, call=True, probe=None, project=None):
     """Run every check; return {"status": "ok"|"failed", "checks": [...]} (warnings don't fail)."""
     from .config import DEFAULTS, PROJECT_FILE, load_config, personal_path
@@ -301,21 +311,24 @@ def doctor(config=None, call=True, probe=None, project=None):
         if key in seen:
             continue
         seen.add(key)
+        runs = model_text(item, values)
         if not call:
-            add(label, SKIP, "skipped (--no-call)")
+            add(label, SKIP, f"skipped (--no-call); runs {runs}")
         elif not usable[item.adapter.name]:
-            add(label, SKIP, f"{item.adapter.name} is not ready (see above)")
+            add(label, SKIP, f"{item.adapter.name} is not ready (see above); would run {runs}")
         else:
             try:
                 code, output = probe.dry_call(item, backend)
             except (BuilderError, OSError) as exc:
                 code, output = 1, str(exc)
+            other = (f"; to run another model, set model under [brains.{item.name}]"
+                     if values.get(f"brains.{item.name}.model") is None and item.model else "")
             add(label, OK if code == 0 and output.strip() else FAIL,
-                f"{item.adapter.name} answered" if code == 0 and output.strip()
-                else f"exit {code}: {tail(output) or 'no reply'}",
+                f"{item.adapter.name} answered; runs {runs}" if code == 0 and output.strip()
+                else f"exit {code}: {tail(output) or 'no reply'} (model {runs})",
                 "" if code == 0 and output.strip() else
-                f"Check the login ({item.adapter.login_help}), the model name and your plan limits, then run "
-                "vesper doctor again")
+                f"Check the login ({item.adapter.login_help}), that the CLI accepts the model {item.model or ''} "
+                f"and your plan limits{other}, then run vesper doctor again")
 
     failed = any(item["status"] == FAIL for item in checks)
     return {"status": "failed" if failed else "ok", "checks": checks}

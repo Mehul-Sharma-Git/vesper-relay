@@ -1,7 +1,8 @@
 """Brains: any AI as Vesper's brain, named by purpose in the config.
 
 A brain is a name the user chooses (``[brains.strong] use = "claude-code"``, optional
-``model`` and ``effort``) or an adapter name used directly. Roles map to brains under
+``model`` and ``effort``) or an adapter name used directly. A brain that names no model runs
+its adapter's ``top_model`` (P4-T12); one that names a model keeps it. Roles map to brains under
 ``[roles]`` (``frontend = "strong"``, ``reviewer = "reviewer"``). Every choice resolves as:
 command flag > config > fallback. One brain is enough for every role: the reviewer's
 independence comes from a fresh process, a read-only copy, no access to the worker's
@@ -53,8 +54,16 @@ class Brain(NamedTuple):
     effort: str = None
 
 
+def default_model(adapter, model):
+    """The model a brain runs: the one it names, else its adapter's ``top_model`` (P4-T12)."""
+    if model is None and adapter.capabilities.model_select:
+        return adapter.top_model
+    return model
+
+
 def brain(name, adapter_name, model=None, effort=None):
-    """A brain on one adapter, with the model and effort choices the adapter accepts."""
+    """A brain on one adapter, with the model and effort choices the adapter accepts; with no
+    model, its adapter's top model."""
     adapter = ADAPTERS.get(adapter_name)
     require(adapter, f"Brain {name} names adapter {adapter_name!r}; known adapters: " + ", ".join(ADAPTERS))
     for value, capability, label in ((model, "model_select", "a model"), (effort, "effort_select", "an effort")):
@@ -65,7 +74,7 @@ def brain(name, adapter_name, model=None, effort=None):
                 f"{key} must be a plain name (letters, digits, . _ : / -)")
         require(getattr(adapter.capabilities, capability),
                 f"Adapter {adapter.name} does not accept {label} choice ({key})")
-    return Brain(name, adapter, model, effort)
+    return Brain(name, adapter, default_model(adapter, model), effort)
 
 
 def load_settings(environ=os.environ):
@@ -85,7 +94,7 @@ def resolve(name, settings):
         return brain(name, use, settings.get(f"brains.{name}.model"), settings.get(f"brains.{name}.effort"))
     require(name in ADAPTERS, f"Unknown brain {name!r}: define [brains.{name}] in the config or use an "
                               "adapter name (" + ", ".join(ADAPTERS) + ")")
-    return Brain(name, ADAPTERS[name])
+    return Brain(name, ADAPTERS[name], default_model(ADAPTERS[name], None))
 
 
 def legacy(provider, flag="--provider"):
@@ -93,7 +102,8 @@ def legacy(provider, flag="--provider"):
     replacement = "--reviewer-brain" if flag == "--reviewer-provider" else "--brain"
     print(f"vesper: {flag} is deprecated and will be removed; use {replacement} {LEGACY[provider]}",
           file=sys.stderr)
-    return Brain(LEGACY[provider], ADAPTERS[LEGACY[provider]])
+    adapter = ADAPTERS[LEGACY[provider]]
+    return Brain(LEGACY[provider], adapter, default_model(adapter, None))
 
 
 class Selection:

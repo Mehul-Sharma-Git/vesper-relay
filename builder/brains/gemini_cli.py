@@ -49,6 +49,9 @@ class GeminiCli(Adapter):
                                 effort_select=False, usage_report=True,
                                 sandbox_login=("env", "GEMINI_API_KEY"))
     sandbox_hosts = ("generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com")
+    # The CLI's documented alias for its most capable model (``-m pro``); the CLI was not
+    # installed here, so `vesper doctor`'s dry call is what confirms it (P4-T12).
+    top_model = "pro"
     login_help = ("create a Gemini API key, then store it: security add-generic-password -s vesper-relay "
                   "-a GEMINI_API_KEY -w (or add it to ~/.config/vesper/secrets.env)")
     install_help = "npm install -g @google/gemini-cli"
