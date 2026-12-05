@@ -249,16 +249,18 @@ def note_call(brain, ledger, start, response, log):
     """Add one AI call to the usage ledger; a ledger problem never fails the call."""
     from ..usage import now, record_call
     end = now()
-    counts = None
+    counts = model = None
     try:
         for path in (response, log):
             if path is not None and Path(path).is_file() and not Path(path).is_symlink():
                 # A log over the limit is read from its end, where the last turns' usage is.
-                counts = usage(brain, read_end(path, REPLY_LIMIT))
+                text = read_end(path, REPLY_LIMIT)
+                counts = usage(brain, text)
                 if counts:
+                    model = reported_model(brain, text)
                     break
         record_call(run=ledger.get("run"), job=ledger.get("job"), role=ledger.get("role"), brain=brain,
-                    start=start, end=end, counts=counts)
+                    start=start, end=end, counts=counts, model=model)
     except (OSError, ValueError, BuilderError) as exc:
         print(f"vesper: the usage ledger could not record this call: {exc}", file=sys.stderr)
 
@@ -300,6 +302,11 @@ def parse_result(brain, text):
 def usage(brain, text):
     """Token usage from a reply, only for brains that report it; otherwise time only."""
     return brain.adapter.usage(text) if brain.adapter.capabilities.usage_report else None
+
+
+def reported_model(brain, text):
+    """The model the adapter says ran the call (P4-T0), only for brains that report usage."""
+    return brain.adapter.model(text) if brain.adapter.capabilities.usage_report else None
 
 
 __all__ = [

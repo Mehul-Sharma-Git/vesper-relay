@@ -14,6 +14,13 @@ calibrates from the owner's own runs:
   when the calls used one model). Unmarked readings, which can include the host assistant's own
   use of the same account, never calibrate (P2-T9). A session reset between two readings (the %
   went down) is no sample for that limit;
+- tokens are weighted (P4-T0): cache reads count 0.1, input, cache writes and output count 1;
+  the ledger keeps the raw counts. A call is logged with the model its brain names, else the
+  model the adapter reports. A model with fewer than ``CONFIDENT`` samples of its own is
+  uncalibrated: its band uses every sample of the account, and the guard projects it at their
+  maximum;
+- before every attempt of a job the reserve guard (``limit_check``) projects one attempt at the
+  80th percentile of call sizes and rates; the plan sheet's band stays min–max;
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
@@ -22,6 +29,7 @@ import itertools
 import json
 import math
 import os
+import statistics
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -30,6 +38,8 @@ from .contracts import BuilderError, require
 ACCOUNTS = {"claude-code": "claude", "codex": "chatgpt", "gemini-cli": "gemini"}
 LIMITS = ("session", "week")
 CONFIDENT = 5  # calibrated runs before an estimate is more than "low" confidence
+CACHE_READ_WEIGHT = 0.1  # a cache read costs a tenth of a fresh token (P4-T0)
+CACHE_READS = frozenset({"cache_read_input_tokens"})  # Claude Code's name in a call's token_detail
 
 
 def ledger_path():
@@ -95,12 +105,36 @@ def total_tokens(counts):
     return None
 
 
-def record_call(*, run, job, role, brain, start, end, counts):
-    """Called once per AI call (``brains.launch``)."""
+def weigh(counts):
+    """An adapter's usage block as one number, cache reads at ``CACHE_READ_WEIGHT``."""
+    numbers = []
+    for key, value in counts.items():
+        if isinstance(value, dict):
+            value = weigh(value)
+            if value is not None:
+                numbers.append(value)
+        elif type(value) is int:
+            numbers.append(value * CACHE_READ_WEIGHT if key in CACHE_READS else value)
+    return sum(numbers) if numbers else None
+
+
+def weighted_tokens(call):
+    """A logged call's tokens as calibration, estimates and the guard count them (P4-T0): from its
+    ``token_detail`` with cache reads at 0.1; a call with no detail counts its ``tokens``."""
+    detail = call.get("token_detail")
+    value = weigh(detail) if isinstance(detail, dict) else None
+    if value is None:
+        return call.get("tokens")
+    return round(value)
+
+
+def record_call(*, run, job, role, brain, start, end, counts, model=None):
+    """Called once per AI call (``brains.launch``). ``model`` is the model the adapter reports;
+    the call is logged with the brain's own model when it names one, else with that (P4-T0)."""
     return append({"kind": "call", "run": str(run) if run else None, "job": job, "role": role,
                    "brain": brain.name, "adapter": brain.adapter.name,
                    "account": ACCOUNTS.get(brain.adapter.name, brain.adapter.name),
-                   "model": brain.model, "effort": brain.effort, "start": start, "end": end,
+                   "model": brain.model or model, "effort": brain.effort, "start": start, "end": end,
                    "tokens": total_tokens(counts), "token_detail": counts or None})
 
 
@@ -148,7 +182,9 @@ def inside_window(call, before, after):
 
 def calibrate(rows):
     """{(account, model or None): [{"session": rate or None, "week": rate or None, "tokens": n}]},
-    rates in % per 1k tokens, one sample per marked pair of readings with calls between (P2-T9)."""
+    rates in % per 1k weighted tokens, one sample per marked pair of readings with calls between
+    (P2-T9). The None key holds every sample of the account; a model's key, the samples whose
+    calls all ran on that model."""
     calls = [row for row in rows if row.get("kind") == "call"]
     samples = {}
     for account in sorted({row["account"] for row in rows if row.get("kind") == "reading"}):
@@ -156,7 +192,9 @@ def calibrate(rows):
             window = [call for call in calls if call.get("account") == account and inside_window(call, before, after)]
             if not window or any(not call.get("tokens") for call in window):
                 continue  # nothing ran, or some call's tokens are unknown
-            tokens = sum(call["tokens"] for call in window)
+            tokens = sum(weighted_tokens(call) for call in window)
+            if not tokens:
+                continue  # a few cache reads weigh nothing once rounded
             sample = {"tokens": tokens}
             for limit in LIMITS:
                 rise = after[limit] - before[limit]
@@ -168,8 +206,45 @@ def calibrate(rows):
     return samples
 
 
+def model_calibrated(calibration, account, model):
+    """Whether `model` has ``CONFIDENT`` samples of its own; None (no model named) is the account."""
+    return model is None or len(calibration.get((account, model)) or []) >= CONFIDENT
+
+
 def samples_for(calibration, account, model):
-    return calibration.get((account, model)) or calibration.get((account, None)) or []
+    """The samples a projection for `model` uses: its own once it has ``CONFIDENT`` of them, else
+    every sample of the account, of any model (P4-T0)."""
+    if model_calibrated(calibration, account, model):
+        return calibration.get((account, model)) or []
+    return calibration.get((account, None)) or []
+
+
+def uncalibrated_note(calibration, account, model):
+    count = len(calibration.get((account, model)) or [])
+    return (f"{account}: model {model} has {count} calibrated run{'' if count == 1 else 's'} of its own "
+            f"(fewer than {CONFIDENT}), so it is projected from all of the account's runs, and the guard "
+            "uses their highest rate; marked readings around its runs will calibrate it")
+
+
+def typical_bad(values):
+    """The guard's size of a value (P4-T0): the 80th percentile, interpolated between the closest
+    ranks, from ``CONFIDENT`` values; the maximum below that."""
+    values = list(values)
+    if len(values) < CONFIDENT:
+        return max(values)
+    return statistics.quantiles(values, n=10, method="inclusive")[7]
+
+
+def guard_rate(calibration, account, model, limit):
+    """(rate, note) the guard projects `model` at, in % of `limit` per 1k weighted tokens: the 80th
+    percentile of its rates, or for an uncalibrated model the maximum of all the account's rates
+    with a note. (None, None) when nothing is calibrated."""
+    rates = [sample[limit] for sample in samples_for(calibration, account, model) if sample.get(limit) is not None]
+    if not rates:
+        return None, None
+    if not model_calibrated(calibration, account, model):
+        return max(rates), uncalibrated_note(calibration, account, model)
+    return typical_bad(rates), None
 
 
 def percent_band(calibration, account, model, tokens, limit):
@@ -225,7 +300,7 @@ def estimate(contract, bundle, rows, *, brains, reserve=25, explore=False):
             continue
         durations.setdefault(kind, []).append(seconds)
         if call.get("tokens"):
-            tokens_by_kind.setdefault((kind, call.get("account")), []).append(call["tokens"])
+            tokens_by_kind.setdefault((kind, call.get("account")), []).append(weighted_tokens(call))
     result = {"jobs": len(contract["jobs"]), "calls": [sum(item[3] for item in plan), sum(item[4] for item in plan)],
               "reserve_percent": reserve, "accounts": {}}
     seconds = [0.0, 0.0]
@@ -261,6 +336,9 @@ def estimate(contract, bundle, rows, *, brains, reserve=25, explore=False):
             continue
         entry["confidence"] = confidence(samples)
         entry["calibrated_runs"] = len(samples)
+        if not model_calibrated(calibration, account, model):
+            entry["confidence"] = "low"
+            entry["model_note"] = uncalibrated_note(calibration, account, model)
         for limit in LIMITS:
             low = percent_band(calibration, account, model, entry["tokens"][0], limit)
             high = percent_band(calibration, account, model, entry["tokens"][1], limit)
@@ -304,6 +382,8 @@ def render(result):
                          f"needed (keeping a {result['reserve_percent']}% reserve)")
         parts.append(f"confidence {entry['confidence']} ({entry['calibrated_runs']} calibrated runs)")
         lines.append("  " + ", ".join(parts))
+        if entry.get("model_note"):
+            lines.append("  " + entry["model_note"])
     return "\n".join(lines)
 
 
@@ -402,36 +482,82 @@ def wait_until(hhmm, *, clock=None, sleep=None):
     return target
 
 
-def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=False):
-    """(pause or None, notes). Pause when the last plan reading, the usage logged since it and the
-    high end of this job's estimate would cross 100% minus the reserve, for any account and limit."""
+def kind_of(role):
+    return "reviewer" if role in ("reviewer", "critic", "consult") else "worker"
+
+
+def attempt_calls(bundle, job, brains, explore=False):
+    """(kind, brain, count) for one attempt of `job`: its worker call, its reviews (four lens
+    reviews at full depth, P3-T4) and, with ``explore``, its exploratory QA session (P3-T5)."""
+    from .review_gate import LENSES
+    calls = [("worker", brains(job["role"]), 1)]
+    if "team" in bundle:
+        full = (bundle.get("planning") or {}).get("depth") == "full"
+        calls.append(("reviewer", brains("reviewer"), len(LENSES) if full else 1))
+        if explore:
+            from .exploratory import why_not
+            if why_not(bundle, job) is None:
+                calls.append(("worker", brains("qa"), 1))
+    return calls
+
+
+def project_attempt(bundle, job, rows, *, brains, explore=False):
+    """({account: {"session": points, "week": points, "rate": {limit: guard rate}}}, notes): what the
+    guard projects one attempt of `job` to use (P4-T0). Each call is sized at the 80th percentile
+    of its kind's logged calls (weighted tokens) and counted at the guard rate of its brain's
+    model. An account missing from the result is uncalibrated, or its calls' sizes are unknown."""
     notes = []
-    threshold = 100 - reserve
-    result = estimate(dict(contract, jobs=[job]), {**bundle, "plan_critique": True}, rows, brains=brains,
-                      reserve=reserve, explore=explore)
     calibration = calibrate(rows)
-    model = {}
-    roles = (job["role"], *(("reviewer",) if "team" in bundle else ()))
-    if explore and "team" in bundle:
-        from .exploratory import why_not
-        roles += ("qa",) if why_not(bundle, job) is None else ()
-    for role in roles:
-        brain = brains(role)
-        if brain:
-            model.setdefault(ACCOUNTS.get(brain.adapter.name, brain.adapter.name), set()).add(brain.model)
-    for account, entry in sorted(result["accounts"].items()):
-        if account == "unassigned":
+    sizes = {}
+    for row in rows:
+        if row.get("kind") == "call" and row.get("tokens"):
+            sizes.setdefault((kind_of(row.get("role")), row.get("account")), []).append(weighted_tokens(row))
+    plan = {}
+    for kind, brain, count in attempt_calls(bundle, job, brains, explore):
+        if brain is not None:
+            plan.setdefault(ACCOUNTS.get(brain.adapter.name, brain.adapter.name), []).append((kind, brain.model, count))
+    projection = {}
+    for account, items in sorted(plan.items()):
+        if any((kind, account) not in sizes for kind, _, _ in items):
             continue
+        entry = {"rate": {}}
+        for limit in LIMITS:
+            points, rates = 0.0, []
+            for kind, model, count in items:
+                rate, note = guard_rate(calibration, account, model, limit)
+                if rate is None:
+                    break
+                if note and note not in notes:
+                    notes.append(note)
+                rates.append(rate)
+                points += count * typical_bad(sizes[(kind, account)]) * rate / 1000
+            else:
+                entry[limit] = points
+                entry["rate"][limit] = max(rates)
+        if any(limit in entry for limit in LIMITS):
+            projection[account] = entry
+    return projection, notes
+
+
+def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=False, attempt=1):
+    """(pause or None, notes), checked before every attempt of a job (P4-T0). Pause when the last
+    plan reading, the usage logged since it and one projected attempt (``project_attempt``) would
+    cross 100% minus the reserve, for any account and limit. Calls since the reading count at the
+    guard's rate. A running attempt is never stopped: the runner calls this only between attempts."""
+    threshold = 100 - reserve
+    projection, notes = project_attempt(bundle, job, rows, brains=brains, explore=explore)
+    accounts = sorted({ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
+                       for _, brain, _ in attempt_calls(bundle, job, brains, explore) if brain is not None})
+    for account in accounts:
         reading = last_reading(rows, account)
         if reading is None:
             notes.append(f"{account}: no plan reading yet, so {job['id']} started without a limit check "
                          "(record one with `vesper usage record`)")
             continue
-        if not entry.get("calibrated"):
+        entry = projection.get(account)
+        if entry is None:
             notes.append(f"{account}: uncalibrated, so {job['id']} started without a limit check")
             continue
-        models = model.get(account, {None})
-        chosen = models.pop() if len(models) == 1 else None
         for limit in LIMITS:
             if limit not in entry:
                 continue
@@ -441,17 +567,17 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
                 base, start = 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
             else:
                 base, start = reading[limit], reading["at"]
-            since = sum(row.get("tokens") or 0 for row in rows if row.get("kind") == "call"
+            since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
                         and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
-            used = percent_band(calibration, account, chosen, since, limit)[1] if since else 0.0
-            projected = base + used + entry[limit][1]
+            used = entry["rate"][limit] * since / 1000
+            projected = base + used + entry[limit]
             if projected > threshold:
                 reset = next_reset(rows, account, limit, now)
                 local = reset.astimezone() if reset else None
                 soon = bool(reset) and reset - now < timedelta(hours=23)
-                return {"job": job["id"], "account": account, "limit": limit,
+                return {"job": job["id"], "attempt": attempt, "account": account, "limit": limit,
                         "last_reading": base, "used_since": round(used, 1),
-                        "job_estimate": entry[limit][1], "projected": round(projected, 1),
+                        "job_estimate": round(entry[limit], 1), "projected": round(projected, 1),
                         "threshold": threshold,
                         "resets_at": reset.isoformat(timespec="minutes") if reset else None,
                         "resets_at_local": local.strftime("%Y-%m-%d %H:%M") if local else None,
