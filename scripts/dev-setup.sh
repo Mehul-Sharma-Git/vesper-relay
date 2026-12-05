@@ -165,6 +165,7 @@ if command -v npm >/dev/null 2>&1 && [ -n "$AXE_PIN" ]; then
             echo "dev-setup: Playwright, Chromium and axe-core $AXE_PIN ready in $BROWSER_DIR (design gate browser tests)"
         fi
     else
+        [ "$modules" = installed ] && note_change "installed Playwright and axe-core $AXE_PIN in $BROWSER_DIR (Chromium failed)"
         echo "dev-setup: could not set up $BROWSER_DIR; step 6 skips the design gates' browser tests" >&2
     fi
 else

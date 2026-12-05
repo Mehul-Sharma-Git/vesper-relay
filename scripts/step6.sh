@@ -16,12 +16,12 @@
 
 set -u
 
+LOGS=${1:-$(mktemp -d "${TMPDIR:-/tmp}/vesper-step6.XXXXXX")}
+mkdir -p "$LOGS" && LOGS=$(cd "$LOGS" && pwd) || exit 1  # absolute, from where you ran it
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 cd "$ROOT" || exit 1
 PY=.venv/bin/python3
-SHARDS=${STEP6_SHARDS:-2}
-LOGS=${1:-$(mktemp -d "${TMPDIR:-/tmp}/vesper-step6.XXXXXX")}
-mkdir -p "$LOGS" || exit 1
+SHARDS=${STEP6_SHARDS:-2}  # the owner's choice, 5 Dec 2026 (see above)
 rm -f "$LOGS"/*.exit  # a reused folder must not lend a check an earlier run's result
 
 if [ ! -x "$PY" ]; then
@@ -79,7 +79,7 @@ for name in $names replay_repo_fix replay_stockroom replay_repair lint facts; do
     code=$(cat "$LOGS/$name.exit" 2>/dev/null || echo missing)
     case $name in
         unit-*)
-            ran=$(grep -E '^Ran [0-9]+ tests' "$LOGS/$name.log" | tail -1)
+            ran=$(grep -E '^Ran [0-9]+ tests?' "$LOGS/$name.log" | tail -1)
             count=$(echo "$ran" | awk '{print $2}')
             total=$((total + ${count:-0}))
             detail="$ran, $(grep -E '^(OK|FAILED)' "$LOGS/$name.log" | tail -1)"
