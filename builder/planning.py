@@ -20,7 +20,8 @@ from .team import profile, render
 
 IMPACTS = ("new_system", "data", "security", "integrations", "deployment", "cross_layer")
 CRITIQUE_AREAS = ("plan", "checks", "seed")
-# A finding cites one supplied file (optionally :LINE or :START-END), never a folder.
+# A finding cites one supplied file (optionally :LINE, :START-END or an item id such as :A11 or
+# :C5-C8; finding 72), never a folder.
 CITATION = r"^(plan|checks|seed)(/(\.?[^/.][^/]*|\.\.[^/]+))+$"  # no "." or ".." segment
 PLAN_REVIEW_TIMEOUT = 600  # a full sweep of plan, checks and seed takes minutes (P1-G: about 3)
 CITABLE_LIMIT = 200  # list at most this many files in the prompt; seed/ is summarised beyond it
@@ -268,7 +269,7 @@ def validate_critique(report, bundle, packet_digest):
                 "Plan findings need scenario, consequence, evidence and smallest correction")
         require(finding.get("category") in CATEGORIES, "Each plan finding needs a category: " + ", ".join(CATEGORIES))
         citation = safe_path(finding.get("path"))
-        path = re.sub(r":[1-9][0-9]*(?:-[1-9][0-9]*)?$", "", citation)
+        path = re.sub(r":[A-Za-z]{0,3}[1-9][0-9]*(?:-[A-Za-z]{0,3}[1-9][0-9]*)?$", "", citation)
         area, separator, relative = path.partition("/")
         if separator and area in ("plan", "checks", "seed"):
             records = [bundle[area].get(relative)]
