@@ -21,6 +21,17 @@ Depends on: P3-G · Size: S · Spec: `docs/plan/phase-4-building-agents.md`, sec
 - [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P4-T0: Estimates the reserve guard can trust (P3-G finding 74)
+Depends on: P3-G · Size: M · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T0
+
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P4-T0 and every file under its "Read first"
+- [x] Create branch `plan/p4-t0-guard-estimates`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P4-T1: Designer knowledge pack (content)
 Depends on: P3-T2 · Size: L · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T1
 

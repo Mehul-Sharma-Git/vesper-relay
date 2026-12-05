@@ -167,7 +167,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   tests; `vesper doctor` warns whenever it is set.
 - **Plan usage.** Every AI call Vesper starts is logged in
   `~/.local/state/vesper-relay/usage.jsonl` (run, job, role, brain, model, start, end,
-  and tokens when the AI reports them). Estimates are in % of your plan's session and
+  and tokens when the AI reports them). The model is the one the brain names, else the
+  one the AI reports (Claude Code does; for a call that used a helper model too, the one
+  with more tokens). Estimates count tokens weighted: a cache read counts a tenth, every
+  other token in full; the ledger keeps the raw counts. Estimates are in % of your plan's session and
   weekly limits and wall time, never dollars. Vendors don't publish exact plan numbers,
   so Vesper learns from your runs. Log what your plan shows with
   `vesper usage record --account claude --session 42 --week 13` (accounts:
@@ -185,6 +188,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   plan sheet from `review`) then shows jobs, AI calls, tokens, wall time, session and
   weekly % per account as a low–high band, sessions needed with your reserve
   (`[limits] reserve_percent`), and a confidence level, low until 5 calibrated runs.
+  Rates are kept per account and model: a model with fewer than 5 calibrated runs of its
+  own is estimated from all the account's runs, with a note that marked readings around
+  its runs will calibrate it.
   An account with no marked pair says "uncalibrated" and shows tokens and time only.
   `approve` keeps the estimate the plan was approved on, and
   `vesper --project PATH usage check` compares it, per account and limit, with the
@@ -193,11 +199,15 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `above` the band, where a rise within one point of the band counts as inside
   because plan readings are whole points. A run approved without a band, or with a
   part of its work not bracketed by marked readings, is `unchecked`. `status` of a
-  complete run shows the check once its marked readings exist. Before each job `run`
-  checks the last reading, the usage since it and the job's estimate against your
-  reserve; if the job could cross it, `run` stops before that job (never during one)
-  with status `paused_for_limits` and exit code 3, says when the window should
-  reset, and continues from the accepted work when you run it again.
+  complete run shows the check once its marked readings exist. Before every attempt of
+  a job, a retry included, `run` checks the last reading, the usage since it and one
+  attempt (its worker call, its reviews, and its QA session with `--explore`) against
+  your reserve. This check sizes each call and rate at the 80th percentile of your
+  logged ones (the highest, with fewer than 5; for a model not yet calibrated, the
+  account's highest rate); the plan sheet's band stays lowest to highest. If the attempt
+  could cross the reserve, `run` stops before it (never during one) with status
+  `paused_for_limits` and exit code 3, says when the window should reset, and continues
+  with that attempt, from the accepted work, when you run it again.
   `run --start-after HH:MM` waits for that local time first.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision

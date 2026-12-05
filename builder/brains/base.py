@@ -90,6 +90,11 @@ class Adapter:
         """Token counts from a call's reply file or log, or None. Called only when ``usage_report``."""
         return
 
+    def model(self, text):
+        """The model that ran the call, from the same reply or log as ``usage``, or None when the
+        adapter does not say (P4-T0). The ledger uses it when the brain names no model."""
+        return
+
     def environment(self, launcher, environ=None):
         """The variables the brain's process sees. A launcher logs in on its own side."""
         environ = os.environ if environ is None else environ

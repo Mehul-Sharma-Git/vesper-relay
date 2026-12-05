@@ -1207,9 +1207,10 @@ class Runner:
         full depth gets an exploratory QA session (the qa brain) before its review; a session
         that fails is a warning on the attempt, and the review goes on.
 
-        Before a job's first attempt the plan limits are checked (P2-T4): a job that would cross
-        the reserve is not started and the run returns ``paused_for_limits``; a started job is
-        never stopped. ``start_after`` ("HH:MM") waits for that local time first."""
+        Before every attempt of a job, a retry included, the plan limits are checked (P2-T4,
+        P4-T0): an attempt that would cross the reserve is not started and the run returns
+        ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
+        stopped. ``start_after`` ("HH:MM") waits for that local time first."""
         from . import usage as plan_usage
         review_limits(review_timeout, review_max_turns)
         if start_after:
@@ -1249,17 +1250,16 @@ class Runner:
                 break
             # Choose and check every brain the job needs before it starts.
             ready = self.ready(state, contract)
-            if not self.attempts_for(state, ready):
-                current = ready
-                pause, found = plan_usage.limit_check(
-                    contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
-                    brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
-                                                          else selection.worker(role)),
-                    now=clock() if clock else datetime.now(UTC))
-                notes += found
-                if pause:
-                    return {**self.status(), "status": "paused_for_limits", "pause": pause,
-                            **({"limit_notes": notes} if notes else {})}
+            current = ready
+            pause, found = plan_usage.limit_check(
+                contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
+                brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
+                                                      else selection.worker(role)),
+                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1)
+            notes += [note for note in found if note not in notes]
+            if pause:
+                return {**self.status(), "status": "paused_for_limits", "pause": pause,
+                        **({"limit_notes": notes} if notes else {})}
             brain = selection.worker(ready["role"])
             brain_command(brain, "worker", launcher, trust_host, role=ready["role"])
             reviewer = reviewer_for(ready) if "team" in state["bundle"] else None
