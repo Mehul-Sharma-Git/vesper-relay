@@ -99,8 +99,9 @@ case "$1" in
 esac
 ''')
 
-    def cli(self, adapter, drop=(), fails=False):
-        """An AI CLI whose --help lists the adapter's flags (minus ``drop``) and that replies OK."""
+    def cli(self, adapter, drop=(), fails=False, refuse=None):
+        """An AI CLI whose --help lists the adapter's flags (minus ``drop``) and that replies OK;
+        with ``refuse``, a call that names that model fails as an unknown model (P4-T12)."""
         name = ADAPTERS[adapter].binary
         flags = [flag for flag in sorted(used_flags(ADAPTERS[adapter])) if flag not in drop]
         help_file = self.state / f"{name}-help"
@@ -108,8 +109,10 @@ esac
                                                                          for flag in flags))
         failing = self.state / f"{name}-fails"
         failing.write_text("") if fails else failing.unlink(missing_ok=True)
+        refused = shlex.quote(refuse or "")
         return script(self.bin / name, f'''for a in "$@"; do
   [ "$a" = "--help" ] && {{ /bin/cat {shlex.quote(str(help_file))}; exit 0; }}
+  [ -n {refused} ] && [ "$a" = {refused} ] && {{ echo "Error: unknown model {refuse}"; exit 1; }}
 done
 /bin/cat > /dev/null
 [ -e {shlex.quote(str(failing))} ] && {{ echo "Invalid API key"; exit 1; }}

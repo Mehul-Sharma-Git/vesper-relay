@@ -275,6 +275,14 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   also take `--reviewer-brain NAME`. The reviewer defaults to `[roles] reviewer`,
   then to the worker's brain. `--provider claude|codex` and
   `--reviewer-provider` are deprecated aliases kept for one release.
+  A brain that names no `model` runs the top model of its AI: `claude-opus-5-5`
+  for `claude-code`, `gpt-6.2-astra` for `codex`, `pro` for `gemini-cli`. Quality
+  comes first; quota is recoverable, because `run` pauses for limits and resumes
+  after the reset. A brain that names a model keeps it. Each attempt records the
+  adapter and model that ran, the plan sheet shows each job's brain and model,
+  `vesper setup` shows the default, and `vesper doctor`'s dry call checks that the
+  CLI accepts the model and says which model each brain runs. Nothing moves to a
+  cheaper model on its own.
 
 Supervised mode uses the current assistant and the local runner. Unattended
 mode uses a separately authenticated agent CLI (a brain) and the operator's approved

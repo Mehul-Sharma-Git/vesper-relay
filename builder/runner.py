@@ -579,7 +579,7 @@ class Runner:
     def attempt_dir(self, attempt):
         return self.control / "attempts" / attempt["id"]
 
-    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False):
+    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False, model=None):
         from .decisions import open_decisions
         job = self.ready(state, contract)
         previous = self.attempts_for(state, job) if job else []
@@ -593,8 +593,9 @@ class Runner:
         base = self.check_snapshot(state)
         require(GATES_DIR not in base, f"{GATES_DIR} is reserved for the workers' copy of the gates; "
                                        "rename it in the seed")
+        # P4-T12: a launched attempt records the adapter and the model that ran.
         attempt = {"id": uuid4().hex, "job": job["id"], "provider": provider,
-                   **({"adapter": adapter} if adapter else {}),
+                   **({"adapter": adapter, "model": model} if adapter else {}),
                    "started_at": stamp(), "base": state["snapshot_id"], "checks": []}
         directory = self.attempt_dir(attempt)
         directory.mkdir(parents=True)
@@ -925,7 +926,7 @@ class Runner:
                 downgraded += count
                 spent.append({"lens": lens, "reported_verdict": raw["verdict"], "verdict": reports[lens]["verdict"],
                               "findings": len(raw["findings"]), **({"usage": used} if used else {})})
-            launched = {"provider": brain.name, "adapter": brain.adapter.name}
+            launched = {"provider": brain.name, "adapter": brain.adapter.name, "model": brain.model}
             if lenses == LENSES:
                 report = merge_lenses(reports, packet)
                 reported = "request_changes" if any(item["reported_verdict"] == "request_changes"
@@ -1274,7 +1275,7 @@ class Runner:
             # Shell only inside a real sandbox backend (P1-T10); the prompt says so only then.
             shell = "shell" in brain_tools(brain, "worker", ready["role"], isinstance(launcher, Sandbox))
             job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
-                                                         sandboxed=isinstance(launcher, Sandbox))
+                                                         sandboxed=isinstance(launcher, Sandbox), model=brain.model)
             pack_copy = self.attempt_dir(attempt) / "knowledge"
             log = self.attempt_dir(attempt) / "worker.log"
             print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}", file=sys.stderr, flush=True)

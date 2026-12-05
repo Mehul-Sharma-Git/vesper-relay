@@ -8,6 +8,11 @@ to the adapter's declared capabilities:
 - no ``usage_report``: nothing but wall time is recorded for the call;
 - no ``run_shell``: no brain process gets the shell tool, even inside a sandbox.
 
+Models (P4-T12): an adapter that accepts a model declares ``top_model``, its AI's most capable
+model, and a brain that names no model runs it. The vendor's model name lives only in the
+adapter. ``top_model`` is the id the CLI reports for the call where it reports one (Claude
+Code's ``modelUsage``), so a call is logged and projected under the same key.
+
 Tools (P1-T10) come from the role (``team.PROFILES``) as names: read, edit, write, search,
 shell. The core grants shell only inside a real sandbox backend and never gives a reviewer
 or consultant edit or write; each adapter translates the granted names into its own flags.
@@ -43,6 +48,7 @@ class Adapter:
     credentials = ()      # host variables that carry this brain's login (never given to gates)
     sandbox_hosts = ()    # the only hosts the brain may reach from the sandbox (HTTPS, through a proxy)
     sandbox_env = ()      # (name, value) pairs set inside the sandbox
+    top_model = None      # the model a brain that names none runs (P4-T12); only with model_select
     login_help = ""       # how to create the sandbox login named by capabilities.sandbox_login
     install_help = ""     # how to install the CLI on this machine
     # `vesper doctor` runs ``binary *help_command`` and checks that every flag the adapter's

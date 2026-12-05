@@ -66,6 +66,9 @@ class Codex(Adapter):
     credentials = ("OPENAI_API_KEY", "CODEX_HOME")
     # The API, plus ChatGPT sign-in (chatgpt.com) and its token refresh (auth.openai.com).
     sandbox_hosts = ("api.openai.com", "chatgpt.com", "auth.openai.com")
+    # "Our most capable model for complex coding and professional work" in codex-cli 0.171.0's
+    # model list (~/.codex/models_cache.json, read 2026-12-05). Codex reports no model per call.
+    top_model = "gpt-6.2-astra"
     login_help = "run `codex login` on this machine (it writes ~/.codex/auth.json)"
     install_help = "npm install -g @openai/codex"
     help_command = ("exec", "--help")

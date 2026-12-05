@@ -61,6 +61,8 @@ class ClaudeCode(Adapter):
     credentials = ("ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
     sandbox_hosts = ("api.anthropic.com",)
     sandbox_env = (("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1"))
+    # Opus 5.5 (owner, 5 Dec 2026). The full id, as `--model` takes it and `modelUsage` reports it.
+    top_model = "claude-opus-5-5"
     login_help = ("run `claude setup-token` once, then store the token: security add-generic-password "
                   "-s vesper-relay -a CLAUDE_CODE_OAUTH_TOKEN -w (or add it to ~/.config/vesper/secrets.env)")
     install_help = "npm install -g @anthropic-ai/claude-code"
