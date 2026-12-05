@@ -296,6 +296,10 @@ def review_bundle(root, *, include_critique=True, estimating=False):
             validate_design(json.loads(reviewed_text(root / "plan", "design.json", plans)),
                             (root / "plan", plans) if visual_build else None)
             bundle["design_review"] = True
+        if visual_build:
+            # P4-T4: components first; the designer reviews them before any page job starts.
+            from .design import components_first
+            components_first(contract)
     if "repair.json" in plans:
         from .repair import validate_repair
         require(not contract.get("build", {}).get("setup"), "Vesper repairs cannot run build setup")

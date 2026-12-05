@@ -13,6 +13,7 @@ export type Config = {
   themes: string[];
   settle_ms: number;
   screens: Record<string, { path: string; mock: string; threshold?: number }>;
+  storybook?: { build: string[] | null; out: string } | null;
 };
 
 export type Rule = {

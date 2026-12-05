@@ -1,21 +1,21 @@
 // Vesper's design gates (P4-T3). QA's overlay copies this folder into the candidate's gate copy
 // as .vesper-design/, and each gate runs as a command gate:
 //
-//   node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity
+//   node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity|stories
 //
 // from the candidate's root. config.json (beside this file) says what to scan, build, serve and
 // screenshot; rules.json holds anti-patterns.md's rules; mocks/ the approved screens; motion.json
-// the approved motion spec. Exit 0 passes, 1 fails, 2 means the gate could not run.
+// the approved motion spec; components.json the approved component inventory (P4-T4). Exit 0 passes, 1 fails, 2 means the gate could not run.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { a11y, build, domRules, fidelity, motion, open } from "./browser.ts";
+import { a11y, build, domRules, fidelity, motion, open, stories } from "./browser.ts";
 import { type Config, type Rule, selfTest, sourceRules, tokens } from "./source.ts";
 
-const GATES = ["tokens", "antipatterns", "a11y", "motion", "fidelity"];
+const GATES = ["tokens", "antipatterns", "a11y", "motion", "fidelity", "stories"];
 const DEFAULTS: Config = {
   source: ["src"], token_files: [], build: null, serve: ".", dark_class: null, widths: [375, 1280],
-  themes: ["light", "dark"], settle_ms: 300, screens: {},
+  themes: ["light", "dark"], settle_ms: 300, screens: {}, storybook: null,
 };
 
 function json(path: string): any {
@@ -30,7 +30,9 @@ export function config(here: string): Config {
       || !(data.dark_class === null || typeof data.dark_class === "string")
       || !Array.isArray(data.widths) || !data.widths.length || !data.widths.every((w: unknown) => Number.isInteger(w))
       || !Array.isArray(data.themes) || !data.themes.length || !data.themes.every((t: string) => ["light", "dark"].includes(t))
-      || typeof data.screens !== "object" || data.screens === null) {
+      || typeof data.screens !== "object" || data.screens === null
+      || !(data.storybook === null || (typeof data.storybook === "object" && typeof data.storybook.out === "string"
+        && (data.storybook.build === null || (list(data.storybook.build) && data.storybook.build.length))))) {
     throw new Error("config.json: see gates/design/README.md for its fields");
   }
   for (const [name, screen] of Object.entries<any>(data.screens)) {
@@ -48,12 +50,15 @@ async function main(gate: string): Promise<number> {
   const root = process.cwd();
   const settings = config(here);
   const rules: Rule[] = json(join(here, "rules.json")).rules;
-  if (gate !== "tokens" && !Object.keys(settings.screens).length) {
+  if (gate !== "tokens" && gate !== "stories" && !Object.keys(settings.screens).length) {
     throw new Error("config.json names no screens to check");
   }
   let problems: string[] = [];
   if (gate === "tokens") {
     problems = tokens(root, settings);
+  } else if (gate === "stories") {
+    problems = await stories(root, here, settings, json(join(here, "components.json")),
+      process.env.VESPER_ARTIFACTS ? resolve(process.env.VESPER_ARTIFACTS) : null);
   } else {
     if (gate === "antipatterns") {
       const broken = rules.map(selfTest).filter(Boolean) as string[];

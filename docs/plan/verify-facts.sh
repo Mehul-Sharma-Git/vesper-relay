@@ -83,8 +83,8 @@ check "validate_design lives in builder/team.py" "P4-T2" \
     grep -q "def validate_design" builder/team.py
 check "role catalogue PROFILES in builder/team.py" "P1-T10, P3-T1" \
     grep -q "^PROFILES = {" builder/team.py
-check "frontend role forbids new dependencies" "P4-T4" \
-    grep -q "Do not add a new dependency" team/roles/frontend.md
+check "frontend role allows only dependencies listed in the approved spec (P4-T4)" "P4-T8, P4-G" \
+    grep -q "only dependencies listed in the approved" team/roles/frontend.md
 check "repair commands exist" "P5-T3" \
     grep -q 'add_parser("repair-run")' vesper.py
 check "repair uses typed VESPER_REPRO evidence with a failure id" "P5-T3" \
@@ -131,6 +131,8 @@ check "designer tools (P4-T2): plan/design/ artifacts checked by validate_design
     sh -c 'grep -q "^def check_artifacts(plan_root, plans, spec)" builder/design.py && grep -q "def validate_design(spec, artifacts=None)" builder/team.py && grep -q "add_parser(\"draft-design\"" vesper.py && grep -q "add_parser(\"render\"" vesper.py && grep -q "^def servers_for(role, settings)" builder/brains/mcp.py && grep -q "\"mcp\": \"personal\"" builder/config.py && test -f team/design-kit/sketch.py && test -f team/design-kit/render.py && test -f team/design-kit/fonts/OFL.txt'
 check "design gates (P4-T3): gates/design/ (gate.ts tokens|antipatterns|a11y|motion|fidelity, rules.json from anti-patterns.md); draft-checks installs it for a frontend job with DESIGN_* command gates (install_gates in builder/design.py); the frozen designer reviews a frontend candidate first (lens design, on roles.designer else the reviewer brain) and a design blocker returns the job before the code reviewer; axe-core in the sandbox image" "P4-T4, P4-G" \
     sh -c 'test -f gates/design/gate.ts && test -f gates/design/browser.ts && test -f gates/design/source.ts && test -f gates/design/rules.json && grep -q "^def install_gates(workspace)" builder/design.py && grep -q "install_gates(workspace)" builder/qa.py && grep -q "frozen\[\"designer\"\] = profile(\"designer\")" builder/team.py && grep -q "DESIGN_LENS)" builder/runner.py && grep -q "^def with_design(report, design)" builder/review_gate.py && grep -q "    def designer(self, fallback):" builder/brains/__init__.py && grep -q "axe-core@\${AXE_CORE_VERSION}" sandbox/Dockerfile'
+check "frontend contract (P4-T4): a build/design run with frontend jobs needs J_COMPONENTS first, every other frontend job depending on it (components_first in builder/design.py, called by review_bundle); its DESIGN_STORIES gate (gate.ts stories) checks every component and state in components.json has a Storybook story; a worker's ## Design deviations become design backlog items (record_deviations) the designer's review decides; skills vite-app, astro-site, storybook-components, web-performance" "P4-T6, P4-T8, P4-G" \
+    sh -c 'grep -q "^def components_first(contract)" builder/design.py && grep -q "components_first(contract)" builder/contracts.py && grep -q "\"DESIGN_STORIES\", \"stories\"" builder/design.py && grep -q "^export async function stories(" gates/design/browser.ts && grep -q "^def design_deviations(text)" builder/providers.py && grep -q "^def record_deviations(root, attempt, deviations)" builder/decisions.py && test -f team/skills/vite-app/SKILL.md && test -f team/skills/astro-site/SKILL.md && test -f team/skills/storybook-components/SKILL.md && test -f team/skills/web-performance/SKILL.md'
 check "approve requires an approving plan critique at full/focused depth, or the owner's decision on each blocker (P2-T7)" "P2-T2, P2-T5" \
     grep -q "Independent plan critique must approve" builder/runner.py
 check "review_plan decodes through the brain adapter (tolerant decoder; P1-T1, P1-T8)" "P3-T4" \

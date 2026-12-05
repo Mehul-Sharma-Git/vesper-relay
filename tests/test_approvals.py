@@ -172,6 +172,17 @@ class PocketTodoSheetTests(unittest.TestCase):
         # The fixture predates P4-T2: give its directions the plan/design/ artifacts a build needs.
         directions = [item["name"] for item in json.loads((project / "plan" / "design.json").read_text())["directions"]]
         test_design.write_design(project, directions=directions)
+        # It predates P4-T4 too: components first, with the page job waiting for them.
+        path = project / "plan" / "contract.json"
+        contract = json.loads(path.read_text())
+        contract["jobs"].insert(0, {"id": "J_COMPONENTS", "role": "frontend", "goal": "Build the components as stories",
+                                    "paths": ["components"], "depends_on": [], "checks": ["G_UI"]})
+        next(job for job in contract["jobs"] if job["id"] == "J_UI")["depends_on"].append("J_COMPONENTS")
+        path.write_text(json.dumps(contract))
+        manifest = project / "plan" / "planning.json"
+        planning = json.loads(manifest.read_text())
+        planning["estimate"]["jobs"] = len(contract["jobs"])
+        manifest.write_text(json.dumps(planning))
         return project
 
     def text(self, project, *args):

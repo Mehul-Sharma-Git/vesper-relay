@@ -19,7 +19,8 @@ SHARED_SKILLS = ("critical-thinking",)
 PROFILES = {
     "planner": ("consult", "discovery", (), CONSULT_TOOLS),
     "designer": ("consult", "interaction-design", ("webgl-motion",), CONSULT_TOOLS),
-    "frontend": ("write", "frontend-delivery", ("react", "webgl-motion"), WRITER_TOOLS),
+    "frontend": ("write", "frontend-delivery", ("react", "webgl-motion", "vite-app", "astro-site",
+                                                "storybook-components", "web-performance"), WRITER_TOOLS),
     "backend": ("write", "backend-delivery", ("sqlite", "postgres"), WRITER_TOOLS),
     "qa": ("consult", "acceptance-evidence", ("react", "sqlite", "postgres", "webgl-motion"), CONSULT_TOOLS),
     "reviewer": ("review", "candidate-review", ("security-diff",), REVIEWER_TOOLS),

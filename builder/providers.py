@@ -212,6 +212,48 @@ def handoff_claims(text):
     return labelled_claims(text)[0]
 
 
+# P4-T4: a frontend worker that departs from the approved design on purpose says so under this
+# heading, one list item each; the designer's review decides each one.
+DEVIATIONS_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+design deviations[ \t:]*$", re.IGNORECASE)
+DEVIATIONS_LIMIT = 20
+DEVIATION_LENGTH = 600
+NOTHING = re.compile(r"^(?:none|nothing|n/?a|no deviations?)[ \t.!]*$", re.IGNORECASE)
+
+
+def design_deviations(text):
+    """The items of the final message's `## Design deviations` section (any heading level): each
+    top-level list item with the lines under it, else each paragraph, joined into one line. "None"
+    is no deviation. At most DEVIATIONS_LIMIT, each cut to DEVIATION_LENGTH."""
+    lines = (text or "").replace("\u2019", "'").splitlines()
+    start = next((index + 1 for index, line in enumerate(lines) if DEVIATIONS_HEADING.match(line)), None)
+    if start is None:
+        return []
+    end = next((index for index in range(start, len(lines)) if ANY_HEADING.match(lines[index])), len(lines))
+    body = lines[start:end]
+    depth = min((indent(line) for line in body if LIST_ITEM.match(line)), default=None)
+    found, current, intro = [], [], depth is not None
+    for line in body:
+        item = depth is not None and bool(LIST_ITEM.match(line)) and indent(line) == depth
+        if item and intro:
+            # The prose line right before a list's first item, ending in ":", introduces it ("Two
+            # deviations:"); any prose above it is a deviation of its own.
+            if current and current[-1].endswith(":"):
+                current.pop()
+            intro = False
+        # A list splits at its top-level items (a blank line inside an item keeps it whole); prose
+        # splits at blank lines.
+        if current and (item or (depth is None and not line.strip())):
+            found.append(" ".join(current))
+            current = []
+        if line.strip():
+            current.append(LIST_ITEM.sub("", line, count=1).strip() if item else line.strip())
+    if current:
+        found.append(" ".join(current))
+    found = [item for item in found if not NOTHING.match(item)]
+    return [item if len(item) <= DEVIATION_LENGTH else item[:DEVIATION_LENGTH - len(CUT_MARK)] + CUT_MARK
+            for item in found][:DEVIATIONS_LIMIT]
+
+
 def gate_lines(gates):
     lines = []
     for check in gates:

@@ -1,5 +1,5 @@
 // Browser gates (P4-T3): accessibility, reduced motion, visual fidelity and the anti-pattern
-// lint's `dom` rules. Playwright and axe-core come from the project's node_modules, else from
+// lint's `dom` rules; and (P4-T4) the components job's Storybook stories. Playwright and axe-core come from the project's node_modules, else from
 // the sandbox image's global install; the gate runs with no network.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -119,21 +119,25 @@ function each(config: Config, widths: number[] = config.widths) {
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+/** axe-core's WCAG 2.x A and AA violations on the open page. */
+async function violations(tab: any, axe: string) {
+  await tab.addScriptTag({ content: axe });
+  return tab.evaluate(async (tags: string[]) => {
+    const result = await (window as any).axe.run(document, { runOnly: { type: "tag", values: tags } });
+    return result.violations.map((item: any) => ({
+      id: item.id, impact: item.impact, help: item.help,
+      targets: item.nodes.slice(0, 5).map((node: any) => node.target.join(" ")),
+    }));
+  }, AXE_TAGS);
+}
+
 export async function a11y(session: Session, root: string, config: Config): Promise<string[]> {
   const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
   const problems: string[] = [];
   for (const run of each(config)) {
     const { context, page: tab } = await page(session, run.width, run.theme, config);
     await visit(tab, session.site + run.path, config.settle_ms);
-    await tab.addScriptTag({ content: axe });
-    const violations = await tab.evaluate(async (tags: string[]) => {
-      const result = await (window as any).axe.run(document, { runOnly: { type: "tag", values: tags } });
-      return result.violations.map((item: any) => ({
-        id: item.id, impact: item.impact, help: item.help,
-        targets: item.nodes.slice(0, 5).map((node: any) => node.target.join(" ")),
-      }));
-    }, AXE_TAGS);
-    for (const item of violations) {
+    for (const item of await violations(tab, axe)) {
       problems.push(`DESIGN_A11Y ${run.screen} at ${run.width}px ${run.theme}: ${item.id} (${item.impact}): ` +
         `${item.help} - ${item.targets.join(", ")}`);
     }
@@ -322,6 +326,84 @@ export async function fidelity(session: Session, config: Config, artifacts: stri
     }
   }
   if (artifacts) save(artifacts, "fidelity.txt", Buffer.from(lines.join("\n") + "\n"));
+  return problems;
+}
+
+// --- 6. components first: the stories (P4-T4) ---------------------------------------------------
+
+const word = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Every component in components.json has a story whose title ends in its name, and every state
+ * but "default" is named by one of its stories. */
+export function coverage(entries: any[], components: any): string[] {
+  const problems: string[] = [];
+  for (const [name, spec] of Object.entries<any>(components?.components ?? {})) {
+    const own = entries.filter((entry) => word(String(entry.title).split("/").pop() ?? "") === word(name));
+    if (!own.length) {
+      problems.push(`DESIGN_STORIES ${name}: no story (components.json lists it; give it a story whose title ends in ${name})`);
+      continue;
+    }
+    for (const state of Array.isArray(spec?.states) ? spec.states : []) {
+      if (word(String(state)) === "default") continue;
+      if (!own.some((entry) => word(String(entry.name)).includes(word(String(state))))) {
+        problems.push(`DESIGN_STORIES ${name}: no story shows state ${state} (name a story after it)`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** Build Storybook statically, check every component and state has a story, open each story at
+ * each width and theme, fail on a story that does not render or has an axe-core violation, and
+ * save its screenshot (<story>-<width>-<theme>-story.png) and stories.txt for the designer. */
+export async function stories(root: string, here: string, config: Config, components: any,
+                              artifacts: string | null): Promise<string[]> {
+  const book = config.storybook;
+  if (!book) throw new Error("config.json names no storybook (see gates/design/README.md)");
+  if (book.build) {
+    const [program, ...args] = book.build;
+    const result = spawnSync(program, args, { cwd: root, stdio: "inherit" });
+    if (result.status !== 0) throw new Error(`The Storybook build (${book.build.join(" ")}) exited ${result.status ?? result.signal}`);
+  }
+  const out = resolve(root, book.out);
+  let index: any;
+  try {
+    index = JSON.parse(readFileSync(join(out, "index.json"), "utf8"));
+  } catch {
+    throw new Error(`${book.out}/index.json is missing or unreadable: build Storybook 7 or later statically ` +
+      "(storybook build) into storybook.out");
+  }
+  const entries = Object.values<any>(index?.entries ?? {}).filter((entry) => entry?.type === "story"
+    && typeof entry.id === "string" && typeof entry.title === "string" && typeof entry.name === "string");
+  if (!entries.length) return ["DESIGN_STORIES the Storybook build has no stories"];
+  const problems = coverage(entries, components);
+  save(artifacts, "stories.txt", Buffer.from(entries.map((entry) => `${entry.title}: ${entry.name} (${entry.id})`)
+    .join("\n") + "\n"));
+  const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
+  const { chromium } = load("playwright", root).module;
+  const browser = await chromium.launch();
+  const server = await serve(out, join(here, "mocks"));
+  const session: Session = { browser, site: server.url, close: async () => { server.close(); await browser.close(); } };
+  try {
+    for (const entry of entries) for (const width of config.widths) for (const theme of config.themes) {
+      const label = `${entry.id} at ${width}px ${theme}`;
+      const { context, page: tab } = await page(session, width, theme, config);
+      await visit(tab, `${session.site}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`, config.settle_ms);
+      if (await tab.evaluate(() => document.body.classList.contains("sb-show-errordisplay"))) {
+        problems.push(`DESIGN_STORIES ${label}: the story failed to render`);
+        await context.close();
+        continue;
+      }
+      save(artifacts, `${entry.id.replace(/[^A-Za-z0-9_-]/g, "_")}-${width}-${theme}-story.png`,
+        await tab.screenshot({ fullPage: true, animations: "disabled" }));
+      for (const item of await violations(tab, axe)) {
+        problems.push(`DESIGN_STORIES ${label}: ${item.id} (${item.impact}): ${item.help} - ${item.targets.join(", ")}`);
+      }
+      await context.close();
+    }
+  } finally {
+    await session.close();
+  }
   return problems;
 }
 

@@ -1,0 +1,12 @@
+{
+  "v": 5,
+  "entries": {
+    "intro--docs": {
+      "id": "intro--docs",
+      "title": "Intro",
+      "name": "Docs",
+      "type": "docs",
+      "importPath": "./src/Intro.mdx"
+    }
+  }
+}
