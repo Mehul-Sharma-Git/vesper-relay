@@ -147,7 +147,7 @@ check "review-plan, consult and repair-run take --brain (P1-T8)" "P5-T1, P5-T3" 
     sh -c 'grep -q "brain_options(plan_review, group=choice)" vesper.py && grep -q "brain_options(advice)" vesper.py && grep -q "brain_options(repair_run, reviewer=True)" vesper.py'
 check "specialist evals call a brain adapter (--brain, default codex; P1-T8)" "P5-T4" \
     grep -q "command(args.brain, 'consult'" examples/specialist_evals/run_evals.py
-check "fixture architecture revision matches the technical-lead role" "P1-G, P4-T7" \
+check "fixture architecture revision matches the technical-lead role" "P1-G, P4-T7, P4-T6" \
     "$PYTHON" -B -c "
 import json, sys; sys.path.insert(0, '.')
 from builder.team import profile

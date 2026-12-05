@@ -1,8 +1,9 @@
 # Phase 5 — Doors, self-repair, measurement and the v1.0 release
 
 **Goal:** Vesper is usable from any AI app that supports connectors, installs in one step,
-repairs itself up to a pull request, is measured on a fixed bench, and reaches v1.0 when
-the owner promotes a release candidate.
+helps its user deploy what it builds to their chosen free hosts, repairs itself up to a pull
+request, is measured on a fixed bench, and reaches v1.0 when the owner promotes a release
+candidate.
 
 **One engine, many doors.** All doors share the same engine and run data, so a run started
 in one door can be followed in another.
@@ -247,6 +248,83 @@ criteria agreed before it runs.
   writes the adapter's default; `approve` and `run` refuse a brain with no model and name
   the line to add; a config that names every model approves and runs as before; doctor
   warns for a brain with no model.
+
+## P5-T8 — Deploy and wire the hosted app
+
+- **Owner decisions (5 Dec 2026):** taking a built app from the local machine to the
+  project owner's chosen free hosts, and connecting the parts, is Vesper's job to
+  facilitate: it prepares, checks and explains every step. Each step that publishes
+  something or touches an account is human-confirmed, like applying a patch (`00-context.md`,
+  "Human-only approvals"). No DevOps agent (4 Dec 2026): the tech lead's operations plan
+  (P4-T7) and the seeds (P4-T8) give the shape; this task carries it out.
+- **Why:** Vesper exports a working app and stops. The owner is left to create accounts,
+  push the code, create the database, deploy the API and the site, and connect them: the
+  database URL as a secret on the API, the API's address on the site (or a rewrite), the
+  site's address in the API's CORS allow-list, migrations before traffic. The URLs depend on
+  each other, so the order matters, and each mistake shows up only in a browser.
+- **Read first:** `team/knowledge/technical-lead/hosting.md` and the operations plan
+  template (P4-T7), the seeds (P4-T8: `go-api`'s health and readiness and `migrations/`, each
+  seed's `.github/workflows/ci.yml`), `team/knowledge/technical-lead/ci.md`,
+  `builder/sandbox/__init__.py` (networks),
+  `builder/approvals.py` (the confirmer), `builder/sandbox/secrets.py`, `builder/runner.py`
+  (`export`), `team/knowledge/backend/security-baseline.md`, `team/knowledge/backend/migrations.md`.
+- **Change:**
+  1. **Deploy plan and sheet.** From the approved plan, the owner's hosting and database
+     decisions and the exported app, generate `deploy/`: host files (`render.yaml`,
+     `vercel.json`), `deploy/env.json` (each variable: the service that reads it, secret or
+     public, and where its value comes from), the order of steps, and the free-tier warnings
+     that apply (Vercel Hobby is non-commercial only; Render sleeps after 15 minutes and
+     cold-starts; the chosen database's pausing, expiry and backup limits). The owner sees it
+     on a plain-language deploy sheet before anything happens. For a host the owner chose
+     that Vesper has no template for, the plan still lists the variables, the order and the
+     values, and item 3 walks the owner through that host's screens; a template for a new
+     host is a knowledge-pack change (`hosting.md`).
+  2. **Rehearsal in the sandbox.** Run the site, the API and a database container together
+     on a private network of their own with no outside access (an `--internal` network, as
+     the brain proxy's in `builder/sandbox/`), with the same variables, run the migrations, and pass the smoke checks (item 5) before
+     any remote step.
+  3. **Facilitated steps, in order, each behind the confirmer:** accounts and logins (the
+     provider CLIs or API tokens; tokens kept in Keychain or the mode-600 secrets file, never
+     in a config, the repository or a log); the GitHub repository created and the code pushed;
+     the database created (or its URL entered by the owner at a secret prompt); migrations
+     run; the API deployed with its variables; the site deployed; the URLs filled back in (the
+     site's origin in the API's allow-list, the API's address in the site's rewrite or
+     configuration). Where a host has no CLI or API for a step, Vesper shows the exact clicks
+     and values and waits for the owner to confirm it is done.
+  4. **Same origin, recommended:** the deploy sheet recommends that the site reach the API at
+     `/api` through a Vercel rewrite to the Render service, so cookies stay first-party and no
+     CORS is needed; the project owner chooses (`00-context.md`, "The user decides; Vesper
+     facilitates"). A separate API origin needs a CORS allow-list (`security-baseline.md` SB-08).
+  5. **Smoke test on the live URLs:** health and readiness, one real user journey, a foreign
+     Origin refused, the security headers present, the site's metadata served. Results are
+     recorded; a failure names the step and variable most likely wrong.
+  6. **Record and repeat:** `deploy/state.json` keeps the URLs, the commit, the migration
+     version and the time of each deploy. A later run redeploys through the same steps (CI
+     from P4-T11 where the owner chose it); rollback (the previous deploy and the migration's
+     down or repair step) and teardown are commands too. Backups: a scheduled dump with the
+     engine's own tool (`pg_dump` for Postgres, the SQLite backup for SQLite or libSQL) in a
+     GitHub Actions workflow, with a tested restore, when the chosen database has none. The
+     dumps hold the owner's data: they go where the owner chooses (encrypted, with a stated
+     retention), and adding the database URL as a repository secret for the workflow is a
+     confirmed step.
+  7. **Custom domain (optional):** the DNS records to add, HTTPS, and HSTS once only HTTPS
+     is served.
+  8. `docs/USAGE.md` gets a line for each new command.
+- **Do not:** deploy, create an account or resource, push, or change DNS without the human
+  confirmer; put a secret in a generated file, the repository, a config or a log; upgrade the
+  owner to a paid plan; keep a free service awake with scheduled pings against the host's
+  terms; edit a user's existing hosting setup outside a deploy task; edit a repository's
+  existing CI (the backup workflow is a new file, added in Git mode only when the owner
+  confirms it; `00-context.md`, "Don't touch a user's CI").
+- **Acceptance:** tests with stand-in provider CLIs, on a fixture this task adds under
+  `tests/fixtures/`: an exported app made from P4-T8's `vite-app` and `go-api` seeds (a Vite
+  site, a Go API, Postgres) with an approved plan that records the owner's hosting and
+  database decisions. It gets a deploy plan listing every variable with its service and kind, the
+  order and the warnings; no generated file holds a secret; every outward step is refused
+  without the confirmer; the URL back-fill puts the site's origin in the API's allow-list and
+  the API's address in the rewrite; the sandbox rehearsal passes its smoke checks, and a
+  fixture with the wrong API address fails them, naming that variable; `deploy/state.json`
+  records each deploy.
 
 ## P5-T6 — Release candidates, permission ladder and v1.0
 

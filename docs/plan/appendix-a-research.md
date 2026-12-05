@@ -49,7 +49,9 @@ layer (paperclipai wireframe, MIT); render to an image and inspect before showin
 | [Render free](https://render.com/docs/free) | Web services sleep after 15 min without traffic, ~1 min to wake; 750 instance hours per workspace per month; **ephemeral disk, no persistent disks**; free Postgres 1 GB, **expires 30 days after creation**, no backups; free Key Value in-memory only; no free workers or cron; may restart at any time | Stateless Go API, external database, expect cold starts, no background jobs on the free tier |
 | [Vercel Hobby](https://vercel.com/docs/plans/hobby) | **Personal, non-commercial use only**; functions max 300 s; 1M invocations; 100 GB fast data transfer; no persistent local disk; exceeding a limit can disable a feature for 30 days | Static React site; commercial products need another plan |
 
-The external database provider is still an open owner decision.
+The database provider is the project owner's decision, which Vesper facilitates (owner, 5 Dec 2026). P4-T7
+researches the free hosted options (Neon, Supabase, Turso and others) and dates their limits. Render's free
+Postgres expires 30 days after creation with no backups, so it is never a default.
 
 ## 4. Claude plan limits (checked 11 Nov 2026)
 
