@@ -249,6 +249,38 @@ def lens_prompt(lens, passages=()):
             body = "\n".join("  " + line for line in hit["text"].split("\n"))
             lines.append(f"- {hit['file']} > {hit['heading']}\n{body}")
     return "\n".join(lines) + "\n"
+
+
+# P4-T5: the backend security baseline is a checklist (items "## SB-NN Title"). The review of a
+# backend job works through it: the packet carries the items from the run's frozen backend pack.
+SECURITY_BASELINE = "security-baseline.md"
+CHECKLIST_ITEM = re.compile(r"^## (SB-\d{2}) (.+)$", re.MULTILINE)
+CHECKLIST_LENSES = (None, "security")   # the combined review and the security lens
+
+
+def security_checklist(text):
+    """The baseline's items as [{"id", "title"}], in file order."""
+    from .knowledge import front_matter
+    body = front_matter(text, SECURITY_BASELINE)[1]
+    return [{"id": found.group(1), "title": found.group(2).strip()} for found in CHECKLIST_ITEM.finditer(body)]
+
+
+def checklist_prompt(checklist):
+    """The part of the review prompt that hands a backend job's reviewer the security checklist."""
+    if checklist.get("depth") == "skip":
+        scope = ("This is a skip-depth change, so the checklist is lighter: check the items the changed and "
+                 "touched code reaches, never none.")
+    else:
+        scope = "Check the whole service the candidate ships against every item, not only the changed lines."
+    return ("Security checklist: this is a backend job, so check the candidate against the backend security "
+            f"baseline, backend/security-baseline.md in the approved knowledge packs, where each item says what to "
+            f"look for, the repro that proves it is missing and the fix. {scope} Report each item the candidate "
+            "misses as a finding with category security whose evidence starts with the item ID and title; a "
+            "missing item a request can exploit is a blocker, with the request that shows it as repro. In the "
+            "security evidence area, name the items you checked and what you saw for each.\n"
+            + "".join(f"- {item['id']} {item['title']}\n" for item in checklist["items"]))
+
+
 SECURITY_PATH = re.compile(r"(^|[/_.-])(auth\w*|acl|permissions?|secrets?|tokens?|crypto\w*|tenants?|workflows)([/_.-]|$)", re.IGNORECASE)
 
 
@@ -626,6 +658,8 @@ def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passage
         focus = design_prompt(antipattern_rules(pack)[1] if pack else ())
     else:
         focus = lens_prompt(lens, passages) if lens else ""
+    if packet.get("security_checklist") and lens in CHECKLIST_LENSES:
+        focus += checklist_prompt(packet["security_checklist"])
 
     return (
         render(role)

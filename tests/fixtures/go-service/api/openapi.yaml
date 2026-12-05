@@ -1,0 +1,77 @@
+openapi: 3.1.0
+info:
+  title: Notes API (Vesper fixture)
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        "200": {description: The process is up}
+  /readyz:
+    get:
+      operationId: readiness
+      responses:
+        "200": {description: Ready for traffic}
+        "503": {description: Draining before shutdown}
+  /api/v1/notes:
+    get:
+      operationId: listNotes
+      responses:
+        "200":
+          description: The newest notes, at most 50
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Note"}}
+    post:
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Note"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+components:
+  schemas:
+    Note:
+      type: object
+      required: [id, text, created_at]
+      properties:
+        id: {type: integer}
+        text: {type: string}
+        created_at: {type: string, format: date-time}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            request_id: {type: string}
+  responses:
+    Error:
+      description: A stable error code, a safe message and the request ID
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
