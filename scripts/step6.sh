@@ -1,8 +1,13 @@
 #!/bin/sh
-# README step 6, in parallel: Vesper's unit tests in 4 shards (scripts/ci_shard.py, the same
-# split CI uses, which checks that every test file is in exactly one shard) and the three
-# replays, all at once, then ruff lint and the plan facts. The same checks as running each
-# command in turn, in about half the time; the repair replay is the longest.
+# README step 6, in parallel: Vesper's unit tests in shards (scripts/ci_shard.py, the split CI
+# uses, which checks that every test file is in exactly one shard) and the three replays, all
+# at once, then ruff lint and the plan facts. The same checks as running each command in turn,
+# in about half the time.
+#
+# The repair replay is the long pole: its VESPER_REGRESSION gate runs the whole suite again
+# (900 s limit). Two shards finish well inside its time; more shards do not shorten the run and
+# starve that gate (4 shards plus other test work timed it out, 5 Dec 2026). Run nothing else
+# heavy meanwhile. STEP6_SHARDS overrides the shard count.
 #
 #   sh scripts/step6.sh [LOG_DIR]    LOG_DIR defaults to a new temporary folder
 #
@@ -14,7 +19,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 cd "$ROOT" || exit 1
 PY=.venv/bin/python3
-SHARDS=4
+SHARDS=${STEP6_SHARDS:-2}
 LOGS=${1:-$(mktemp -d "${TMPDIR:-/tmp}/vesper-step6.XXXXXX")}
 mkdir -p "$LOGS" || exit 1
 rm -f "$LOGS"/*.exit  # a reused folder must not lend a check an earlier run's result
@@ -60,8 +65,17 @@ wait
 
 failed=0
 total=0
-echo "Step 6 on $(git rev-parse --short HEAD 2>/dev/null || echo '?') ($(uname -s), $($PY -c 'import platform; print(platform.python_version())')), $(( $(date +%s) - started )) s; logs in $LOGS"
-for name in unit-0 unit-1 unit-2 unit-3 replay_repo_fix replay_stockroom replay_repair lint facts; do
+commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+version=$("$PY" -c "import platform; print(platform.python_version())")
+elapsed=$(( $(date +%s) - started ))
+echo "Step 6 on $commit ($(uname -s), Python $version, $SHARDS shards), $elapsed s; logs in $LOGS"
+names=""
+index=0
+while [ "$index" -lt "$SHARDS" ]; do
+    names="$names unit-$index"
+    index=$((index + 1))
+done
+for name in $names replay_repo_fix replay_stockroom replay_repair lint facts; do
     code=$(cat "$LOGS/$name.exit" 2>/dev/null || echo missing)
     case $name in
         unit-*)
@@ -83,6 +97,10 @@ if [ -n "$expected" ] && [ "$total" -eq "$expected" ] && [ "$total" -gt 0 ]; the
 else
     echo "  unit total        FAIL: the shards ran $total tests, the full suite has ${expected:-?}"
     failed=1
+fi
+if grep -q "VESPER_REGRESSION exited 124" "$LOGS/replay_repair.log" 2>/dev/null; then
+    echo "  note: the repair replay's VESPER_REGRESSION gate timed out (900 s); the machine was too busy."
+    echo "        Run step 6 again with nothing else running."
 fi
 if [ -z "${VESPER_DESIGN_MODULES:-}" ]; then
     echo "  note: the design gates' browser tests were skipped (no Playwright and axe-core for Node)"

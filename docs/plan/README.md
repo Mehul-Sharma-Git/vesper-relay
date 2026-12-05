@@ -49,7 +49,7 @@ then `/next-task`.
 6. **Verify, once, on the final commit.** After the PR is open and the independent
    review's fixes are in (step 8), run `sh scripts/step6.sh` and paste its summary into
    the PR description, plus the output of any extra command in the task's "Acceptance".
-   It runs these, the unit tests split into four shards, all at the same time, then
+   It runs these, the unit tests split into two shards, all at the same time, then
    `ruff` and `verify-facts.sh`:
    ```sh
    .venv/bin/python3 -B -m unittest discover -s tests -v
