@@ -221,34 +221,46 @@ NOTHING = re.compile(r"^(?:none|nothing|n/?a|no deviations?)[ \t.!]*$", re.IGNOR
 
 
 def design_deviations(text):
-    """The items of the final message's `## Design deviations` section (any heading level): each
-    top-level list item with the lines under it, else each paragraph, joined into one line. "None"
-    is no deviation. At most DEVIATIONS_LIMIT, each cut to DEVIATION_LENGTH."""
+    """The deviations in the final message's `## Design deviations` section (any heading level).
+    A list item is one deviation with the lines under it, nested items included (a blank line
+    inside it keeps it whole); an item at its own depth or shallower starts the next. Prose is one
+    deviation per paragraph, and prose after a blank line below an item is its own. The sentence
+    that introduces a list ("Two deviations:", even wrapped onto two lines) is not a deviation, and
+    neither is "None". Each is joined into one line, at most DEVIATIONS_LIMIT, each cut to
+    DEVIATION_LENGTH."""
     lines = (text or "").replace("\u2019", "'").splitlines()
     start = next((index + 1 for index, line in enumerate(lines) if DEVIATIONS_HEADING.match(line)), None)
     if start is None:
         return []
     end = next((index for index in range(start, len(lines)) if ANY_HEADING.match(lines[index])), len(lines))
-    body = lines[start:end]
-    depth = min((indent(line) for line in body if LIST_ITEM.match(line)), default=None)
-    found, current, intro = [], [], depth is not None
-    for line in body:
-        item = depth is not None and bool(LIST_ITEM.match(line)) and indent(line) == depth
-        if item and intro:
-            # The prose line right before a list's first item, ending in ":", introduces it ("Two
-            # deviations:"); any prose above it is a deviation of its own.
-            if current and current[-1].endswith(":"):
-                current.pop()
-            intro = False
-        # A list splits at its top-level items (a blank line inside an item keeps it whole); prose
-        # splits at blank lines.
-        if current and (item or (depth is None and not line.strip())):
-            found.append(" ".join(current))
-            current = []
-        if line.strip():
-            current.append(LIST_ITEM.sub("", line, count=1).strip() if item else line.strip())
-    if current:
-        found.append(" ".join(current))
+    chunks, kind, depth, blank = [], None, 0, False  # chunks: [kind, lines], kind "item" or "prose"
+    for line in lines[start:end]:
+        if not line.strip():
+            blank = True
+            if kind == "prose":
+                kind = None
+            continue
+        listed = bool(LIST_ITEM.match(line))
+        if listed and (kind != "item" or indent(line) <= depth):
+            chunks.append(["item", [LIST_ITEM.sub("", line, count=1).strip()]])
+            kind, depth = "item", indent(line)
+        elif kind == "prose" or (kind == "item" and (listed or not blank or indent(line) > depth)):
+            # Prose goes on until a blank line; an item takes its nested lines, and a line after
+            # a blank line only when it is indented under the item.
+            chunks[-1][1].append(line.strip())
+        else:
+            chunks.append(["prose", [line.strip()]])
+            kind = "prose"
+        blank = False
+    for index, (kind, parts) in enumerate(chunks):
+        if kind == "prose" and index + 1 < len(chunks) and chunks[index + 1][0] == "item" \
+                and parts[-1].endswith(":"):
+            # Drop the introducing sentence: its line ending in ":" and the lines of that sentence
+            # above it; an earlier sentence (ending . ! or ?) is a deviation of its own.
+            parts.pop()
+            while parts and not parts[-1].endswith((".", "!", "?")):
+                parts.pop()
+    found = [" ".join(parts) for _, parts in chunks if parts]
     found = [item for item in found if not NOTHING.match(item)]
     return [item if len(item) <= DEVIATION_LENGTH else item[:DEVIATION_LENGTH - len(CUT_MARK)] + CUT_MARK
             for item in found][:DEVIATIONS_LIMIT]

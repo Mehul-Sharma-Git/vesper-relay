@@ -42,21 +42,29 @@ then `/next-task`.
 3. **Branch per task.** From an up-to-date `dev` (`git switch dev && git pull`):
    `git switch -c plan/<task-id>-<short-name>`. Set the task to `doing` on the board.
 4. **Tests first.** Write the failing test named in "Acceptance", watch it fail,
-   then implement.
+   then implement. While building, run only the tests for what you change and
+   `.venv/bin/ruff check .`; the full checks run once, in step 6.
 5. **Stay in scope.** Change only the files the task names, plus tests. If another file
    must change, stop and say why before touching it.
-6. **Verify.** Run, and paste the results into the PR description:
+6. **Verify, once, on the final commit.** After the PR is open and the independent
+   review's fixes are in (step 8), run `sh scripts/step6.sh` and paste its summary into
+   the PR description, plus the output of any extra command in the task's "Acceptance".
+   It runs these, the unit tests split into four shards, all at the same time, then
+   `ruff` and `verify-facts.sh`:
    ```sh
    .venv/bin/python3 -B -m unittest discover -s tests -v
    .venv/bin/python3 -B examples/replay_repo_fix.py "$(mktemp -d)/repo-pilot"
    .venv/bin/python3 -B examples/replay_stockroom.py "$(mktemp -d)/build-pilot"
    .venv/bin/python3 -B examples/replay_repair.py "$(mktemp -d)/repair-pilot"
    ```
-   plus any extra command in the task's "Acceptance".
+   Any code change after it, even a review fix, means running it again. The checks are the
+   same as before; only their order and speed changed (owner, 5 Dec 2026).
 7. **Update this board.** Set the task to `done` (or `blocked` with a reason) in the
    same PR. Add any new finding to `appendix-b-test-run-evidence.md`.
-8. **PR and merge into `dev`.** Open the PR into `dev` with the step-6 results, then merge
-   it yourself only as "Branches, PRs and merging" below allows.
+8. **PR and merge into `dev`.** Open the PR into `dev` once the targeted tests and lint
+   pass. CI and the independent review then run at the same time; fix what they find,
+   run step 6 on the final commit, add its results to the PR, and merge it yourself only
+   as "Branches, PRs and merging" below allows.
 9. **Stop and ask** when a task is ambiguous, when a decision in `00-context.md` seems
    wrong, or when finishing would need more than the task allows. Never guess on
    security, licensing, or anything the owner decided.

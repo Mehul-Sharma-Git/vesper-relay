@@ -34,8 +34,9 @@ For every remaining commit, read its message and full diff (for a merge commit,
 it completes, shrinks, changes or makes obsolete; facts in `verify-facts.sh`; fixtures;
 owner decisions in `00-context.md`; new gaps.
 
-Then run README step 6 (tests and the three replays with `.venv/bin/python3`) and
-`sh docs/plan/verify-facts.sh`, and keep the outputs. Done when every commit has a
+Then run README step 6 (`sh scripts/step6.sh`: the tests, the three replays, lint and
+`verify-facts.sh`), and keep the outputs. Run it again on the final commit if the PR
+changes afterwards. Done when every commit has a
 written effect, even "none".
 
 ## 3. Update the plan

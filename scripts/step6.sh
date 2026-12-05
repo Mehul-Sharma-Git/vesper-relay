@@ -1,0 +1,82 @@
+#!/bin/sh
+# README step 6, in parallel: Vesper's unit tests in 4 shards (scripts/ci_shard.py, the same
+# split CI uses, which checks that every test file is in exactly one shard) and the three
+# replays, all at once, then ruff lint and the plan facts. The same checks as running each
+# command in turn, in about half the time; the repair replay is the longest.
+#
+#   sh scripts/step6.sh [LOG_DIR]    LOG_DIR defaults to a new temporary folder
+#
+# Run it once per task, on the final commit (after the review's fixes): README, "How to work
+# through the plan". Exit 0 only when every check passed. The summary is for the PR.
+
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+cd "$ROOT" || exit 1
+PY=.venv/bin/python3
+SHARDS=4
+LOGS=${1:-$(mktemp -d "${TMPDIR:-/tmp}/vesper-step6.XXXXXX")}
+mkdir -p "$LOGS" || exit 1
+
+if [ ! -x "$PY" ]; then
+    echo "step6: $PY is missing; run: sh scripts/dev-setup.sh" >&2
+    exit 2
+fi
+
+# The design gates' browser tests run when Playwright and axe-core are installed for Node
+# (scripts/dev-setup.sh puts them in examples/stockroom-browser), as in CI.
+MODULES="$ROOT/examples/stockroom-browser/node_modules"
+if [ -z "${VESPER_DESIGN_MODULES:-}" ] && [ -d "$MODULES/playwright" ] && [ -d "$MODULES/axe-core" ]; then
+    VESPER_DESIGN_MODULES=$MODULES
+    export VESPER_DESIGN_MODULES
+fi
+
+started=$(date +%s)
+run() {  # run <name> <command...>: in the background, output in LOGS/<name>.log
+    name=$1
+    shift
+    ( "$@" > "$LOGS/$name.log" 2>&1; echo $? > "$LOGS/$name.exit" ) &
+}
+
+index=0
+while [ "$index" -lt "$SHARDS" ]; do
+    run "unit-$index" "$PY" -B scripts/ci_shard.py --shards "$SHARDS" --index "$index"
+    index=$((index + 1))
+done
+run replay_repo_fix "$PY" -B examples/replay_repo_fix.py "$(mktemp -d)/repo-pilot"
+run replay_stockroom "$PY" -B examples/replay_stockroom.py "$(mktemp -d)/build-pilot"
+run replay_repair "$PY" -B examples/replay_repair.py "$(mktemp -d)/repair-pilot"
+wait
+
+if [ -x .venv/bin/ruff ]; then
+    run lint .venv/bin/ruff check .
+else
+    echo "ruff is not installed (sh scripts/dev-setup.sh installs it); CI's lint job still runs" > "$LOGS/lint.log"
+    echo skipped > "$LOGS/lint.exit"
+fi
+run facts env PYTHON="$PY" sh docs/plan/verify-facts.sh
+wait
+
+failed=0
+total=0
+echo "Step 6 on $(git rev-parse --short HEAD 2>/dev/null || echo '?') ($(uname -s), $($PY -c 'import platform; print(platform.python_version())')), $(( $(date +%s) - started )) s; logs in $LOGS"
+for name in unit-0 unit-1 unit-2 unit-3 replay_repo_fix replay_stockroom replay_repair lint facts; do
+    code=$(cat "$LOGS/$name.exit" 2>/dev/null || echo missing)
+    case $name in
+        unit-*)
+            ran=$(grep -E '^Ran [0-9]+ tests' "$LOGS/$name.log" | tail -1)
+            count=$(echo "$ran" | awk '{print $2}')
+            total=$((total + ${count:-0}))
+            detail="$ran, $(grep -E '^(OK|FAILED)' "$LOGS/$name.log" | tail -1)"
+            ;;
+        replay_repair) detail=$(grep -o '\\"outcome\\": \\"[a-z_]*\\"' "$LOGS/$name.log" | tail -1 | tr -d '\\') ;;
+        *) detail=$(grep -v '^[[:space:]]*$' "$LOGS/$name.log" | tail -1) ;;
+    esac
+    if [ "$code" = 0 ]; then status=pass; elif [ "$code" = skipped ]; then status=skip; else status="FAIL ($code)"; failed=1; fi
+    printf '  %-17s %-9s %s\n' "$name" "$status" "$detail"
+done
+echo "  unit total        $total tests"
+if [ -z "${VESPER_DESIGN_MODULES:-}" ]; then
+    echo "  note: the design gates' browser tests were skipped (no Playwright and axe-core for Node)"
+fi
+exit "$failed"

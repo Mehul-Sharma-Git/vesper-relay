@@ -28,6 +28,10 @@ Update the status board in the same change. If a task is unclear or conflicts wi
 
 ## Commands
 
+`sh scripts/step6.sh` runs all four below in parallel (README step 6: once per task, on the
+final commit, after the review's fixes). While building, run only the tests you need and
+`.venv/bin/ruff check .`.
+
 ```sh
 .venv/bin/python3 -B -m unittest discover -s tests -v
 .venv/bin/python3 -B examples/replay_repo_fix.py "$(mktemp -d)/repo-pilot"

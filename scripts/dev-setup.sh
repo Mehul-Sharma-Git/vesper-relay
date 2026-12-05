@@ -131,7 +131,38 @@ if ! grep -qxE '/?\.venv/?' .gitignore 2>/dev/null; then
     note_change "added .venv/ to .gitignore"
 fi
 
-# 4. Optional tools needed by later plan tasks: report only, never install.
+# 4. Development-only tools for README step 6 (scripts/step6.sh). Never a dependency of the
+#    runner, which stays standard-library Python. Each pin is read from where CI keeps it.
+RUFF_PIN=$(grep -oE 'ruff==[0-9.]+' .github/workflows/checks.yml 2>/dev/null | head -1)
+if [ -n "$RUFF_PIN" ]; then
+    if [ "$(.venv/bin/ruff --version 2>/dev/null)" = "ruff ${RUFF_PIN#ruff==}" ]; then
+        echo "dev-setup: $RUFF_PIN already in .venv (lint for step 6)"
+    elif "$VENV_PY" -m pip install --quiet --disable-pip-version-check "$RUFF_PIN"; then
+        note_change "installed $RUFF_PIN in .venv (development only: step 6 lint)"
+    else
+        echo "dev-setup: could not install $RUFF_PIN; step 6 skips lint and CI still runs it" >&2
+    fi
+fi
+# The design gates' browser tests need Playwright (examples/stockroom-browser's lockfile) and
+# axe-core (the version the sandbox image pins) for Node.
+AXE_PIN=$(sed -n 's/^ARG AXE_CORE_VERSION=//p' sandbox/Dockerfile 2>/dev/null | head -1)
+BROWSER_DIR=examples/stockroom-browser
+if command -v npm >/dev/null 2>&1 && [ -n "$AXE_PIN" ]; then
+    if [ -d "$BROWSER_DIR/node_modules/playwright" ] \
+        && [ "$(cd "$BROWSER_DIR" && node -p "require('axe-core/package.json').version" 2>/dev/null)" = "$AXE_PIN" ]; then
+        echo "dev-setup: Playwright and axe-core $AXE_PIN ready in $BROWSER_DIR (design gate browser tests)"
+    elif (cd "$BROWSER_DIR" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null \
+            && npm install --no-save --ignore-scripts --no-audit --no-fund "axe-core@$AXE_PIN" >/dev/null \
+            && npx playwright install chromium >/dev/null); then
+        note_change "installed Playwright, Chromium and axe-core $AXE_PIN in $BROWSER_DIR (design gate browser tests)"
+    else
+        echo "dev-setup: could not set up $BROWSER_DIR; step 6 skips the design gates' browser tests" >&2
+    fi
+else
+    echo "dev-setup: npm not found; step 6 skips the design gates' browser tests (install node)"
+fi
+
+# 5. Optional tools needed by later plan tasks: report only, never install.
 tool_line() {  # tool_line <command> <brew install command> <first task>
     if command -v "$1" >/dev/null 2>&1; then
         printf '  %-14s found      (needed from %s)\n' "$1" "$3"
@@ -153,7 +184,7 @@ else
     printf '  %-14s missing    (needed from %s)  install: %s\n' "docker/colima" "P1-T9" "brew install colima docker"
 fi
 
-# 5. Prove the environment works.
+# 6. Prove the environment works.
 echo
 echo "dev-setup: running $VENV_PY -B -m unittest discover -s tests"
 if "$VENV_PY" -B -m unittest discover -s tests; then tests="passed"; else tests="FAILED"; fi

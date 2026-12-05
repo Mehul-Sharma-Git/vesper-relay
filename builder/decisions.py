@@ -287,18 +287,39 @@ def designer_decides(root, deviations, findings, attempt_id):
     review_gate.downgrade, which waits for the owner); accepted when a plain advisory does; nothing
     when no finding names it in its evidence or recommendation. The item stays noted: the
     designer's blocker itself returns the job, or waits for the owner."""
-    data = load(root)
+    verdicts = {}
     for deviation in deviations:
-        named = re.compile(rf"\b{re.escape(deviation['id'])}\b")
-        cited = [finding for finding in findings
-                 if any(named.search(str(finding.get(name, ""))) for name in ("evidence", "recommendation"))]
-        if not cited:
-            continue
-        verdict = "blocked" if any(strength(item) for item in cited) else "accepted"
-        for item in data["items"]:
-            if item["id"] == deviation["id"]:
-                item["decision"] = {"kind": "designer", "verdict": verdict, "attempt": attempt_id}
+        cited = [finding for finding in findings if names(finding, deviation["id"])]
+        if cited:
+            verdicts[deviation["id"]] = "blocked" if any(strength(item) for item in cited) else "accepted"
+    record_verdicts(root, verdicts, kind="designer", attempt=attempt_id)
+
+
+def names(finding, deviation_id):
+    """True when a finding's evidence or recommendation names the deviation's backlog ID."""
+    pattern = re.compile(rf"\b{re.escape(deviation_id)}\b")
+    return any(pattern.search(str(finding.get(name, ""))) for name in ("evidence", "recommendation"))
+
+
+def record_verdicts(root, verdicts, **decision):
+    """Set each deviation item's decision to {**decision, "verdict": its verdict}."""
+    if not verdicts:
+        return
+    data = load(root)
+    for item in data["items"]:
+        if item["id"] in verdicts:
+            item["decision"] = {**decision, "verdict": verdicts[item["id"]]}
     save(root, data)
+
+
+def owner_follows(root, attempt, finding_ids, verdict):
+    """The owner's decision on findings that name a deviation decides it too (review of PR #92):
+    a dismissed or accepted finding accepts the deviation it blocked; one sent back to fix
+    blocks it."""
+    deviations = attempt.get("deviation_ids", [])
+    verdicts = {deviation: verdict for name in finding_ids for deviation in deviations
+                if names(job_item(attempt, name), deviation)}
+    record_verdicts(root, verdicts, kind="owner", attempt=attempt["id"], finding=", ".join(finding_ids))
 
 
 def exploratory_waiting(attempt):
@@ -365,6 +386,7 @@ def decide_job(runner, state, attempt, finding_id, fix, reason, dismiss=False):
                 {"job": job["id"], "reason": f"Owner decision: fix {finding_id}", "at": stamp()})
             runner.save(state)
         mark(runner.root, set(waiting), "fix", decisions)
+        owner_follows(runner.root, attempt, waiting, "blocked")
         return runner.status()
     what = "blocker" if item["severity"] == "blocking" else "finding"
     if pending:
@@ -387,6 +409,7 @@ def decide_job(runner, state, attempt, finding_id, fix, reason, dismiss=False):
     runner.save(state)
     mark(runner.root, {finding_id}, "dismissed" if dismiss else "accepted", decisions)
     keep()
+    owner_follows(runner.root, attempt, [finding_id], "accepted")
     if dismiss and item["source"] == "job-review":
         # Calibration measures the reviewer; an exploratory finding is QA's (P3-T5).
         from . import calibration
