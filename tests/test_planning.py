@@ -147,11 +147,14 @@ class PlanningTests(unittest.TestCase):
         report = self.report("request_changes")
         report["packet_digest"] = packet
         for path in ("plan/architecture.md:A11", "plan/architecture.md:C5-C8", "architecture.md:A9",
-                     "plan/architecture.md:12-20", "plan/architecture.md"):
+                     "plan/architecture.md:12-20", "plan/architecture.md", "plan/contract.json:J",
+                     "plan/contract.json:J_API", "checks/gate.py:G_API", "plan/planning.json:RISK1",
+                     "plan/architecture.md:R-1"):
             with self.subTest(path=path):
                 report["findings"][0]["path"] = path
                 validate_critique(report, bundle, packet)
-        for path in ("plan/missing.md:A11", "plan/architecture.md:A11:extra"):
+        for path in ("plan/missing.md:A11", "plan/architecture.md:A11:extra", "plan/missing.md:J_API",
+                     "plan/architecture.md:"):
             with self.subTest(path=path), self.assertRaisesRegex(BuilderError, "cite a supplied file"):
                 report["findings"][0]["path"] = path
                 validate_critique(report, bundle, packet)
