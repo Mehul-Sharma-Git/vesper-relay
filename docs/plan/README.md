@@ -209,7 +209,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T1 | Designer knowledge pack (content) | P3-T2 | L | done |
 | P4-T2 | Designer tools and design artifacts | P4-T1 | M | done |
 | P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | done |
-| P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | todo |
+| P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | doing |
 | P4-T5 | Backend (Go) role and skills | P3-G | M | todo |
 | P4-T6 | Planner role, templates and estimates | P2-T3, P3-G | M | todo |
 | P4-T7 | Tech lead role, templates and hosting pack | P3-G | M | todo |
