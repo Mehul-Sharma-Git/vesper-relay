@@ -232,7 +232,11 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   - `go-api`: `net/http`, `slog`, health and readiness, `api/openapi.yaml`, `migrations/`,
     Makefile targets for every P4-T5 quality gate.
   Pin exact versions checked at implementation time; commit lockfiles; each seed's own
-  command gates pass out of the box inside the sandbox. Each seed ships
+  command gates pass out of the box inside the sandbox. For `go-api` that means P4-T5's six
+  Go gates (`GO_GATES` in `builder/qa.py`), which the image cannot run yet (finding 77): add
+  pinned `staticcheck`, `golangci-lint` and `govulncheck` and a C compiler (for `-race`) to
+  `sandbox/Dockerfile`, and let build setup fetch the Go vulnerability database for offline
+  `govulncheck -db file://...`. Each seed ships
   `.github/workflows/ci.yml` following `team/knowledge/technical-lead/ci.md` (P4-T7) and
   running its command gates; Trivy scans its lockfiles, and its image when it has a
   Dockerfile (owner, 4 Dec 2026).

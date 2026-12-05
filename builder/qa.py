@@ -22,6 +22,7 @@ approval. `draft-checks` runs QA as a writer over a copy of plan/ and checks/ be
 what it changes reaches the run like any plan change, so the owner reviews it and the plan
 critique and proof are redone.
 """
+import json
 import os
 import re
 import shutil
@@ -412,6 +413,44 @@ change: the owner reviews it, and the plan critique and prove-checks run again.
 """
 
 
+# P4-T5: the Go quality gates QA is offered for a plan with a backend job, as command gates. Each is
+# its own gate, so each fails (and is proven) on its own. `gofmt -l` exits 0 whatever it lists, so
+# its gate fails when the list is not empty.
+GOFMT_SCRIPT = ('unformatted=$(gofmt -l .) || exit 1; [ -z "$unformatted" ] && exit 0; '
+                'printf "gofmt would change:\\n%s\\n" "$unformatted"; exit 1')
+GO_GATES = (
+    {"id": "GO_FMT", "command": ["sh", "-c", GOFMT_SCRIPT], "timeout": 120,
+     "description": "gofmt -l . prints nothing"},
+    {"id": "GO_VET", "command": ["go", "vet", "./..."], "timeout": 600, "description": "go vet is clean"},
+    {"id": "GO_STATICCHECK", "command": ["staticcheck", "./..."], "timeout": 600,
+     "description": "staticcheck is clean"},
+    {"id": "GO_LINT", "command": ["golangci-lint", "run"], "timeout": 600, "description": "golangci-lint is clean"},
+    {"id": "GO_VULN", "command": ["govulncheck", "./..."], "timeout": 600,
+     "description": "No known vulnerability reaches the code"},
+    {"id": "GO_TEST", "command": ["go", "test", "-race", "./..."], "timeout": 900,
+     "description": "Every Go test passes with the race detector"},
+)
+GO_GATES_TASK = """
+This plan has a backend job, built in Go by default. Vesper offers you its six Go quality gates as
+command gates: add each one a Go job must pass to plan/contract.json, assign it to those jobs, and
+give it a broken variant like any check (an unformatted file, a vet or lint finding, a module with a
+known vulnerability, a test that fails under -race). The builders run the same commands
+(team/skills/go-delivery/SKILL.md). Leave them out for a job that is not Go, and say why in
+checks/test-strategy.md.
+""" + "".join(f"- {gate['id']} ({gate['description']}): "
+              + json.dumps({"id": gate["id"], "command": gate["command"], "timeout": gate["timeout"]}) + "\n"
+              for gate in GO_GATES)
+
+
+def has_backend_job(plan):
+    """True when the draft's contract has a backend job: QA is then offered the Go gates."""
+    try:
+        jobs = json.loads((plan / "contract.json").read_text(encoding="utf-8")).get("jobs")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(jobs, list) and any(isinstance(job, dict) and job.get("role") == "backend" for job in jobs)
+
+
 def draft_checks(runner, brain, launcher, trust_host, timeout=600):
     """`draft-checks`: QA writes the checks over a copy of plan/ and checks/ (seed/ read-only), and
     what it changed replaces the run's plan/ and checks/ once the contract still validates."""
@@ -438,6 +477,8 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         if gates_apply(workspace / "plan"):
             install_gates(workspace)
             prompt += GATES_TASK
+        if has_backend_job(workspace / "plan"):
+            prompt += GO_GATES_TASK
         log = directory / "qa.log"
         # QA writes here, so it runs as a worker with the default writer tools (shell only in a
         # sandbox); its catalogue entry stays read-only for consultations.
