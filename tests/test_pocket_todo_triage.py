@@ -42,6 +42,13 @@ def triage_rows():
     return rows
 
 
+class KeyboardStepTests(unittest.TestCase):
+    def test_the_focus_step_tabs_until_the_toggle_has_focus(self):
+        # PR #61's note: a skip link before the toggle must not fail the browser gate.
+        text = (FIXTURE / "checks" / "browser.py").read_text()
+        self.assertIn("for _ in range(", text[text.index("keyboard focus is visible"):][:600])
+
+
 class TriageTableTests(unittest.TestCase):
     def test_every_exported_finding_appears_exactly_once(self):
         found = Counter((row["run"], row["id"]) for row in triage_rows())

@@ -142,8 +142,12 @@ def phone(browser, base):
     expect(page.locator('label[for="new-todo"]'), "the New todo label is visible").to_be_visible()
     expect(page.get_by_label("New todo", exact=True)).to_be_visible()
     settle()
-    # design.md: the menu works from the keyboard, and keyboard focus is visible.
-    page.keyboard.press("Tab")
+    # design.md: the menu works from the keyboard, and keyboard focus is visible. A skip link or
+    # another control may come first, so tab until the toggle has focus (PR #61's note).
+    for _ in range(10):
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement && document.activeElement.id === 'list-toggle'"):
+            break
     expect(toggle).to_be_focused()
     ring = page.evaluate("""() => { const s = getComputedStyle(document.activeElement);
         return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'; }""")

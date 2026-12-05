@@ -209,6 +209,17 @@ class ArtifactTests(Base):
                 self.edit("tokens.json", change)
                 self.refused(r"tokens\.json.*" + words if words != "radius" else "radius")
 
+    def test_a_top_level_schema_link_is_allowed(self):
+        # PR #87's note: design tools write "$schema" at the top of a tokens file.
+        write_design(self.root)
+        self.edit("tokens.json", lambda data: data.update({"$schema": "https://www.designtokens.org/schemas/2025.10/format.json"}))
+        self.assertTrue(self.runner.review()["digest"])
+        self.edit("tokens.json", lambda data: data.update({"$schema": 7}))
+        self.refused(r"\$schema")
+        write_design(self.root)
+        self.edit("tokens.json", lambda data: data["color"].update({"$schema": "x"}))
+        self.refused(r"\$schema")
+
     def test_a_component_with_an_unknown_source_is_refused(self):
         write_design(self.root)
         self.edit("components.json", lambda data: data["components"]["Button"].update(source="material"))
@@ -305,6 +316,11 @@ class DraftDesignTests(Base):
         for name in ("sketch.py", "render.py", "fonts"):
             self.assertIn(name, (bin_dir / "kit.txt").read_text())
         self.assertFalse((self.root / "kit").exists())
+        # On the host no MCP server starts, so none is reported (PR #87's note).
+        from builder.brains.mcp import BUILTIN
+        hosted = design.draft_design(self.runner, self.brain(), None, True, timeout=60,
+                                     servers=(BUILTIN["shadcn"],))
+        self.assertEqual(hosted["mcp"], [])
 
     def test_a_draft_outside_plan_design_is_refused_and_changes_nothing(self):
         (self.root / "seed" / "app.js").write_text("export {};\n")

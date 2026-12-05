@@ -82,6 +82,14 @@ class PatchTests(unittest.TestCase):
             qa.apply_patch(self.tree, "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-zwei\n+TWO\n")
         self.assertEqual((self.tree / "a.txt").read_text(), "one\ntwo\nthree\n")
 
+    def test_a_patch_that_lists_a_file_twice_is_refused(self):
+        # PR #58's note: Git never writes one; applying it would silently keep only the second entry.
+        twice = ("--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+ONE\n"
+                 "--- a/a.txt\n+++ b/a.txt\n@@ -3 +3 @@\n-three\n+THREE\n")
+        with self.assertRaisesRegex(BuilderError, "twice"):
+            qa.apply_patch(self.tree, twice)
+        self.assertEqual((self.tree / "a.txt").read_text(), "one\ntwo\nthree\n")
+
     def test_unsafe_paths_and_empty_patches_are_refused(self):
         for text in ("--- a/../x\n+++ b/../x\n@@ -0,0 +1 @@\n+x\n", "not a patch\n"):
             with self.assertRaises(BuilderError):

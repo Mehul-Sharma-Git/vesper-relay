@@ -482,3 +482,34 @@ Background for every task here: `appendix-a-research.md` sections 1 and 2.
   that names a model runs that model; `doctor` reports each brain's model and fails when
   the CLI refuses the `top_model`; a one-brain config runs the top model and otherwise
   behaves as before.
+
+## P4-T13 — Runs survive a sleeping Mac; a timed-out review is retried (finding 71)
+
+- **Why:** at the P3-G second rerun (finding 71) a Mac on battery slept during a run. Sleep
+  stretched one attempt to about 98 minutes of wall time, and the correctness review hit
+  its 180 s limit (exit 124) with an empty log. The tested candidate stayed `pending` until
+  someone ran `run` again. The fix that worked by hand was `caffeinate -i -s` on AC power.
+  This was an "Open" finding with no board row until 5 Dec 2026, when the owner asked for
+  one.
+- **Read first:** `builder/runner.py` (`run`, the candidate review that says "Tested
+  candidate remains pending"), `builder/process.py` (exit 124 on timeout),
+  `appendix-b-test-run-evidence.md` finding 71.
+- **Change:**
+  1. **Keep the Mac awake.** On macOS, while `run` works, Vesper holds a power assertion:
+     it starts `caffeinate -i -s -w <its own pid>` (part of macOS) and stops it when `run`
+     ends. Nowhere else, and never when `caffeinate` is missing (a warning says so once).
+  2. **Retry a review that timed out.** When a candidate review exits 124 with no reply,
+     `run` retries that review once in the same run, with the same limits, and records
+     both calls. If it times out again, the candidate stays `pending` as today, and the
+     reason names both timeouts. A timed-out review is never a verdict and never counts as
+     one of the job's attempts.
+- **Do not:** change the review limits or their defaults; retry a review that ran and
+  returned (any exit other than 124), or one that wrote a reply; keep the Mac awake outside
+  `run`.
+- **Acceptance:** tests:
+  - With a stub `caffeinate` on PATH and the platform set to darwin, `run` starts it with
+    `-w` and the run's pid, and it is gone after `run` returns. It is not started on Linux,
+    or when `caffeinate` is missing.
+  - A reviewer stub that times out once and then approves completes the job in one `run`,
+    and the ledger holds both calls. One that times out twice leaves the candidate
+    `pending`, with a reason that names both timeouts.
