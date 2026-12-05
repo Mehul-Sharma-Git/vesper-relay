@@ -336,6 +336,132 @@ def check_artifacts(plan_root, plans, spec):
                 require(file.read(8) == PNG_SIGNATURE, f"plan/{path} is not a PNG image")
 
 
+# --- design gates (P4-T3) -------------------------------------------------------------------------
+
+GATES = Path(__file__).resolve().parents[1] / "gates" / "design"
+GATE_FOLDER = "design-gates"          # in checks/
+GATE_MOUNT = ".vesper-design"         # where the overlay lands in the gate's copy of the candidate
+ANTI_PATTERN = re.compile(r"^## (AP-\d{2}) (.+)$", re.MULTILINE)
+JSON_BLOCK = re.compile(r"^```json\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
+REVIEW_ONLY = re.compile(r"^Review only: (.+)$", re.MULTILINE)
+# The five gates, each its own command gate so each fails (and is proven) on its own.
+DESIGN_GATES = (
+    ("DESIGN_TOKENS", "tokens", 120, "No raw colour or px values outside the generated token and theme files"),
+    ("DESIGN_ANTIPATTERNS", "antipatterns", 600, "None of the generic-look anti-patterns anti-patterns.md can detect"),
+    ("DESIGN_A11Y", "a11y", 600, "No axe-core violations at each approved width, light and dark"),
+    ("DESIGN_MOTION", "motion", 600, "Under prefers-reduced-motion only motion.json's fallbacks run"),
+    ("DESIGN_FIDELITY", "fidelity", 600, "Each screen matches its approved mock within its threshold"),
+)
+
+
+def antipattern_rules(text):
+    """anti-patterns.md's entries: ({"rules": [rule with id and title]}, [(id, title, reason)] review-only)."""
+    from .knowledge import front_matter
+    body = front_matter(text, "anti-patterns.md")[1]
+    heads = list(ANTI_PATTERN.finditer(body))
+    rules, review = [], []
+    for index, head in enumerate(heads):
+        section = body[head.end():heads[index + 1].start() if index + 1 < len(heads) else len(body)]
+        blocks, reasons = JSON_BLOCK.findall(section), REVIEW_ONLY.findall(section)
+        require(len(blocks) + len(reasons) == 1,
+                f"anti-patterns.md {head.group(1)} needs one json rule or one 'Review only:' line")
+        if blocks:
+            rule = json.loads(blocks[0])
+            require(isinstance(rule, dict) and rule.get("check") in ("source", "share", "dom"),
+                    f"anti-patterns.md {head.group(1)}: unknown rule check")
+            rules.append({"id": head.group(1), "title": head.group(2), **rule})
+        else:
+            review.append((head.group(1), head.group(2), reasons[0]))
+    return {"rules": rules}, review
+
+
+def designer_rules():
+    from .knowledge import pack
+    return antipattern_rules(pack("designer")["anti-patterns.md"])
+
+
+def starting_config(screens):
+    """config.json for a new gate package: QA confirms the build, what is served and each path."""
+    return {"source": ["src"], "token_files": [], "build": None, "serve": ".", "dark_class": None,
+            "widths": [375, 1280], "themes": ["light", "dark"], "settle_ms": 300,
+            "screens": {name: {"path": "/" if name in ("index", "home") else f"/{name}",
+                               "mock": f"mocks/{name}.html", "threshold": 0.05} for name in screens}}
+
+
+def gates_apply(plan):
+    """True when a draft's plan gets the design gates: a build or design run with a frontend job,
+    the runs whose plan must carry the designer's screens (review_bundle's visual build). The
+    gates compare the app with those screens, so a run without them gets none."""
+    def data(name):
+        try:
+            value = json.loads((plan / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+    jobs = data("contract.json").get("jobs")
+    return data("intake.json").get("mode") in ("build", "design") and isinstance(jobs, list) and any(
+        isinstance(job, dict) and job.get("role") == "frontend" for job in jobs)
+
+
+def install_gates(workspace):
+    """Copy the design gate package into a draft's checks/ (P4-T3): the gates, rules.json from the
+    designer's anti-patterns, the approved screens as mocks/ and motion.json, a config.json when
+    QA has none yet; then add each missing DESIGN_* check to the contract and assign the five to
+    every frontend job. Returns the check IDs it added."""
+    plan, checks = workspace / "plan", workspace / "checks"
+    target = checks / GATE_FOLDER
+    target.mkdir(parents=True, exist_ok=True)
+    for path in sorted(GATES.iterdir()):
+        if path.is_file() and path.suffix in (".ts", ".json", ".md") and path.name != "config.json":
+            shutil.copyfile(path, target / path.name)
+    (target / "rules.json").write_text(json.dumps(designer_rules()[0], indent=2) + "\n", encoding="utf-8")
+    mocks = target / "mocks"
+    if mocks.exists():
+        shutil.rmtree(mocks)
+    screens = plan / "design" / "screens"
+    if screens.is_dir():
+        shutil.copytree(screens, mocks)
+    else:
+        mocks.mkdir()
+    spec = plan / "design" / "motion.json"
+    (target / "motion.json").write_text(spec.read_text(encoding="utf-8") if spec.is_file()
+                                        else '{"interactions": {}}\n', encoding="utf-8")
+    if not (target / "config.json").exists():
+        names = sorted(path.stem for path in screens.glob("*.html")) if screens.is_dir() else []
+        (target / "config.json").write_text(json.dumps(starting_config(names), indent=2) + "\n", encoding="utf-8")
+    path = plan / "contract.json"
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    known = {item["id"] for item in contract.get("checks", [])}
+    added = []
+    for ident, gate, timeout, description in DESIGN_GATES:
+        if ident not in known:
+            contract.setdefault("checks", []).append({
+                "id": ident, "description": description, "command": ["node", f"{GATE_MOUNT}/gate.ts", gate],
+                "overlay": {"from": GATE_FOLDER, "to": GATE_MOUNT}, "timeout": timeout})
+            added.append(ident)
+    for job in contract.get("jobs", []):
+        if job.get("role") == "frontend":
+            job["checks"] = [*job.get("checks", []), *(ident for ident, *_ in DESIGN_GATES
+                                                       if ident not in job.get("checks", []))]
+    path.write_text(json.dumps(contract, indent=2) + "\n", encoding="utf-8")
+    return added
+
+
+GATES_TASK = """
+This run builds a frontend from the approved design, so Vesper copied its design gates into checks/design-gates/ and added
+DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION and DESIGN_FIDELITY to the contract,
+assigned to every frontend job (checks/design-gates/README.md explains them). Finish them:
+- checks/design-gates/config.json: the source folders to scan (only the folders the frontend jobs
+  write, in an existing repository), the generated token and theme files
+  (the only files that may hold raw colours and px), the build command if the gates must build, the
+  folder to serve, and for each screen in mocks/ the path the built app serves it at and a threshold.
+- A broken variant for each, like any check: a raw hex colour in a component, the stock shadcn theme,
+  an input without a label, an animation that ignores reduced motion, and a screen that departs from
+  its mock.
+Keep each check's command and overlay as Vesper wrote them.
+"""
+
+
 # --- draft-design ---------------------------------------------------------------------------------
 
 DRAFT_TASK = """You are the product designer, drafting this plan's design before the owner approves it.

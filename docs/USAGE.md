@@ -258,6 +258,19 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
   machine's `python3` and Playwright). The designer renders its mocks with it and, when it
   reviews a build, the frontend candidate, to compare them with `plan/design/screens/`.
+- **Design gates.** For a build or design run with a frontend job, `draft-checks` copies Vesper's design gates
+  (`gates/design/`, Playwright and TypeScript) into `checks/design-gates/` with the approved
+  screens and motion spec, and adds five command gates assigned to every frontend job:
+  `DESIGN_TOKENS` (no raw colour or px outside the generated token files), `DESIGN_ANTIPATTERNS`
+  (the machine rules in the designer's `anti-patterns.md`, the stock shadcn theme included),
+  `DESIGN_A11Y` (axe-core at each width, light and dark), `DESIGN_MOTION` (under reduced motion
+  only `motion.json`'s fallbacks run) and `DESIGN_FIDELITY` (each screen within its threshold of
+  its mock; it saves the two side by side). QA finishes `checks/design-gates/config.json` and
+  writes their broken variants; `gates/design/README.md` describes each gate. After the gates
+  pass, `run` and `review-candidate --brain` launch the designer, on the reviewer brain, as a
+  blocking reviewer with lens `design`: a design blocker returns the job before the code
+  reviewer runs, and its advisories join the code review. An attested `--report` covers the
+  design area itself.
 - **MCP servers per role.** Every brain call starts with no MCP servers. Inside a sandbox the
   designer gets the shadcn server (shadcn, Kokonut UI, Bklit and React Aria registries) and
   Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to

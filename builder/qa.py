@@ -432,6 +432,12 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         for name in areas:
             copy_tree(runner.root / name, workspace / name)
         prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
+        # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
+        # finishes like its own checks.
+        from .design import GATES_TASK, gates_apply, install_gates
+        if gates_apply(workspace / "plan"):
+            install_gates(workspace)
+            prompt += GATES_TASK
         log = directory / "qa.log"
         # QA writes here, so it runs as a worker with the default writer tools (shell only in a
         # sandbox); its catalogue entry stays read-only for consultations.

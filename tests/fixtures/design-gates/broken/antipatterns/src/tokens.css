@@ -1,0 +1,36 @@
+/* Generated from tokens.json: the only file allowed raw values (config token_files). */
+@font-face {
+  font-family: "Fixture Display";
+  src: url("/src/fonts/display.ttf") format("truetype");
+  font-display: block;
+}
+
+:root {
+  --color-surface: oklch(0.97 0.012 80);
+  --color-raised: oklch(0.93 0.02 80);
+  --color-ink: oklch(0.26 0.02 60);
+  --color-muted: oklch(0.42 0.02 60);
+  --color-accent: oklch(0.45 0.12 40);
+  --primary: oklch(0.205 0 0);
+  --color-on-accent: oklch(0.98 0.01 80);
+  --font-display: "Fixture Display", cursive;
+  --font-body: Georgia, serif;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-8: 2rem;
+  --radius-sm: 0.25rem;
+  --border-width: 0.0625rem;
+  --size-spinner: 1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface: oklch(0.2 0.012 60);
+    --color-raised: oklch(0.26 0.015 60);
+    --color-ink: oklch(0.94 0.01 80);
+    --color-muted: oklch(0.8 0.015 80);
+    --color-accent: oklch(0.78 0.11 50);
+    --color-on-accent: oklch(0.2 0.02 60);
+  }
+}

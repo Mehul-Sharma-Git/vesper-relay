@@ -281,7 +281,9 @@ def estimate(contract, bundle, rows, *, brains, reserve=25, explore=False):
         attempts = job.get("max_attempts", 2)
         plan.append(("worker", job["role"], brains(job["role"]), 1, attempts))
         if team:
-            plan.append(("reviewer", "reviewer", brains("reviewer"), reviews, attempts * reviews))
+            # P4-T3: the designer's review of a frontend candidate is one more reviewer call.
+            per = reviews + design_reviewed(bundle, job)
+            plan.append(("reviewer", "reviewer", brains("reviewer"), per, attempts * per))
         if explore and team:
             from .exploratory import why_not
             if why_not(bundle, job) is None:
@@ -486,14 +488,21 @@ def kind_of(role):
     return "reviewer" if role in ("reviewer", "critic", "consult") else "worker"
 
 
+def design_reviewed(bundle, job):
+    """True when the designer reviews this job's candidates before the code reviewer (P4-T3); that
+    review runs on the reviewer brain."""
+    return bool(bundle.get("design_review")) and job["role"] == "frontend" and "designer" in bundle.get("team", {})
+
+
 def attempt_calls(bundle, job, brains, explore=False):
     """(kind, brain, count) for one attempt of `job`: its worker call, its reviews (four lens
-    reviews at full depth, P3-T4) and, with ``explore``, its exploratory QA session (P3-T5)."""
+    reviews at full depth, P3-T4, plus the designer's for a frontend job, P4-T3) and, with
+    ``explore``, its exploratory QA session (P3-T5)."""
     from .review_gate import LENSES
     calls = [("worker", brains(job["role"]), 1)]
     if "team" in bundle:
         full = (bundle.get("planning") or {}).get("depth") == "full"
-        calls.append(("reviewer", brains("reviewer"), len(LENSES) if full else 1))
+        calls.append(("reviewer", brains("reviewer"), (len(LENSES) if full else 1) + design_reviewed(bundle, job)))
         if explore:
             from .exploratory import why_not
             if why_not(bundle, job) is None:
