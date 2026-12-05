@@ -351,8 +351,8 @@ DESIGN_GATES = (
     ("DESIGN_A11Y", "a11y", 600, "No axe-core violations at each approved width, light and dark"),
     ("DESIGN_MOTION", "motion", 600, "Under prefers-reduced-motion only motion.json's fallbacks run"),
     ("DESIGN_FIDELITY", "fidelity", 600, "Each screen matches its approved mock within its threshold"),
-    ("DESIGN_STORIES", "stories", 900, "Every component and state in components.json has a Storybook story "
-                                       "that renders with no axe-core violations"),
+    ("DESIGN_STORIES", "stories", 900, ("Every component and state in components.json has a Storybook story "
+                                        "that renders with no axe-core violations")),
 )
 # P4-T4: components first. A build or design run with frontend jobs starts with this job: it builds
 # every component and state as Storybook stories, the designer reviews them, and every other
