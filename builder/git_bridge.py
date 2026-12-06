@@ -72,9 +72,11 @@ def file_entries(contents):
 def change(runner, state, meta):
     require(runner.status()["status"] == "complete", "Finish verification before reviewing a Git patch")
     before = runner.control / "snapshots" / state["approval_id"]
-    after = runner.snapshot(state)
+    # The accepted snapshot plus the approved plan's decision records under docs/adr/ (P4-T7), so the
+    # reviewed patch and its digest cover the records too.
+    after = runner.delivery(state)
     require(inventory(before) == state["bundle"]["seed"], "Original Git baseline has changed")
-    before_entries, after_entries = state["bundle"]["seed"], runner.check_snapshot(state)
+    before_entries, after_entries = state["bundle"]["seed"], inventory(after)
     old, new = file_entries(before_entries), file_entries(after_entries)
     paths = sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
     require(paths, "Verified snapshot has no Git file changes")
@@ -103,7 +105,7 @@ def apply_change(runner, state, meta, approved_digest):
     from .sheets import patch_sheet
     head = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD", valid=(0, 1)).decode().strip()
     sheet = patch_sheet(repository_store(), str(repo), head or f"detached at {meta['commit'][:12]}", summary,
-                        runner.control / "snapshots" / state["approval_id"], runner.snapshot(state), state)
+                        runner.control / "snapshots" / state["approval_id"], runner.delivery(state), state)
     confirmation = confirm("apply-patch", str(repo), summary["digest"], sheet)
     require(repository(repo) == meta, "Repository HEAD changed while the patch was being confirmed")
     old = file_entries(state["bundle"]["seed"])

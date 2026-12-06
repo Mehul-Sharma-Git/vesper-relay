@@ -241,6 +241,9 @@ class PlanCritiqueStrictOutputTests(unittest.TestCase):
         self.assertIn("never a folder", seen["prompt"])
         # P1-G: Codex twice blocked a plan because it read the role revision as an architecture digest.
         self.assertIn(PLANNING_NOTE, seen["prompt"])
+        # P4-T7: the critic checks the plan follows or supersedes earlier decision records.
+        for words in ("seed/docs/adr/", "Supersedes: ADR-NNNN", "takes silence as a choice"):
+            self.assertIn(words, seen["prompt"])
         # P1-G: each critique round found new items of the same kinds, and Claude and Codex
         # disagreed on what blocks; the critic now sweeps each kind and blocks by a stated rule.
         for kind in ("who and what can reach the system", "concurrent changes to the same record",

@@ -1,8 +1,8 @@
 """Human-only approvals (P2-T2): confirmers, confirmation records and "what changed".
 
 A protected action (approving a plan, applying a patch, committing a repair, attesting that a
-report came from an independent reviewer, adding a check after approval, accepting a risk) runs only after
-a human confirms it on a plain-language sheet. The confirmer is chosen in the personal config:
+report came from an independent reviewer, adding a check after approval, accepting a risk, running a
+tech lead's spike (P4-T7)) runs only after a human confirms it on a plain-language sheet. The confirmer is chosen in the personal config:
 
     [approvals]
     confirmer = "tty"            # or "macos-dialog"
@@ -39,6 +39,7 @@ ACTIONS = {
     "attest-independence": "Attesting this review",
     "add-check": "Adding this check",
     "accept-risk": "Accepting this risk",
+    "run-spike": "Running this spike",
 }
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 DIALOG = """on run argv

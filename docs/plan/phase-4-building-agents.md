@@ -225,7 +225,11 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   `plan/planning.json` (`architecture`: owner, author, role revision, artifact, inputs,
   consumers; `handoff`: canonical contract acknowledged by engineers and QA), and an
   independent `review-plan` critique gates approval. Don't rebuild any of that.
-- **Change** `team/roles/technical-lead.md`, `team/skills/interface-coordination/SKILL.md`:
+- **Change** `team/roles/technical-lead.md`, `team/skills/interface-coordination/SKILL.md`
+  (and, for the runner's part, `builder/planning.py` for the template check, decision records
+  and the hosting warning, `builder/spike.py`, `builder/approvals.py` and `vesper.py` for
+  `spike`, `builder/runner.py` and `builder/git_bridge.py` for delivering the records,
+  `builder/sheets.py` for the warning on the plan sheet; done 6 Dec 2026):
   1. Templates in `team/knowledge/technical-lead/`: options memo with back-of-envelope
      numbers (users, requests, storage, hosting fit); component decision table (cache,
      queue, CDN, realtime, search, storage → now / later + trigger / no); decision record
@@ -237,6 +241,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      depth.
   2. Decision records persist: in Git runs under `docs/adr/` of the target repo; in new
      builds inside the exported app. Later runs must follow or explicitly supersede them.
+     Built as: the tech lead writes them in `plan/adr/NNNN-title.md` (bound by the plan
+     digest); `export` and the reviewed Git patch add them under `docs/adr/`; `review` checks
+     their shape, refuses a number already in `seed/docs/adr/` and a `Supersedes:` that names
+     no record; the plan critique checks the plan follows or supersedes earlier ones.
   3. Default stance "simple now, scale later when a named trigger is hit"; boring tech.
   4. `vesper --project RUN spike --question "..."`: a time-boxed throwaway prototype in the
      sandbox, started only after the owner approves its plan-limit estimate; never promoted.

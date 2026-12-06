@@ -50,8 +50,10 @@ layer (paperclipai wireframe, MIT); render to an image and inspect before showin
 | [Vercel Hobby](https://vercel.com/docs/plans/hobby) | **Personal, non-commercial use only**; functions max 300 s; 1M invocations; 100 GB fast data transfer; no persistent local disk; exceeding a limit can disable a feature for 30 days | Static React site; commercial products need another plan |
 
 The database provider is the project owner's decision, which Vesper facilitates (owner, 5 Dec 2026). P4-T7
-researches the free hosted options (Neon, Supabase, Turso and others) and dates their limits. Render's free
-Postgres expires 30 days after creation with no backups, so it is never a default.
+researched the free hosted options (Neon, Supabase, Turso, Nile, Prisma Postgres, Aiven) and dated their limits
+in `team/knowledge/technical-lead/hosting.md` (checked 6 Dec 2026), which supersedes this table for the hosts
+too: Vercel's Hobby page no longer states the non-commercial rule; its Terms of Service, section 4, still do.
+Render's free Postgres expires 30 days after creation with no backups, so it is never a default.
 
 ## 4. Claude plan limits (checked 11 Nov 2026)
 

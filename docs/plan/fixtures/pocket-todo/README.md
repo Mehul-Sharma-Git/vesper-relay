@@ -12,7 +12,11 @@ The real artifacts from the 9 Nov 2026 test run.
   holds every full-depth section, taken from `architecture.md` (reachability A1–A13,
   concurrency C1–C10, the proposed risks A9, A11–A13, C5, C6, C8), `acceptance.md` (the
   failure-path rows) and `decisions.md` (threat model); its `estimate` is what `vesper
-  estimate` printed with no brain configured. It predates P4-T2 (`plan/design/*`); add that
+  estimate` printed with no brain configured. P4-T7 added the tech lead's templates:
+  `architecture.md` holds `## Options memo` and `## Components`, and `plan/adr/` the decision
+  records for the stack exception (0001) and the database (0002, the options the owner was
+  shown: SQLite on the laptop, Neon, Supabase, Turso); `review` shows the hosting pack's
+  local-disk warning for it, which ADR-0002 expects (never hosted). It predates P4-T2 (`plan/design/*`); add that
   when a task needs it.
 - `checks/`: the three approved gates (`api.py`, `ui.py`, `browser.py`). `browser.py`
   needs Python Playwright and contains a hardcoded browser-path fallback that P1-T4

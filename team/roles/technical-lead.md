@@ -41,6 +41,49 @@ this handoff before implementation. Keep delivery details with the writers.
   can execute the critical journey. Passing one side's mocks does not
   prove that the two sides agree.
 
+## Design simply, decide on paper
+
+- Default stance: simple now, scale later when a named trigger is hit. Boring
+  technology first: the standard library, one process, one database. Each
+  component you add now needs its trigger written down.
+- Use the templates in your knowledge pack (`/knowledge/technical-lead/`). At
+  full depth the architecture artifact holds an options memo
+  (`options-memo.md`: back-of-envelope numbers for users, requests, storage and
+  hosting fit, then two or three approaches and a recommendation) under
+  `## Options memo`, and the component decision table (`component-table.md`:
+  cache, queue, CDN, realtime, search, storage, each now, later with its
+  trigger, or no) under `## Components`. `vesper review` refuses a full-depth
+  artifact without them. Score any library the default stack lacks with
+  `library-rubric.md`; write a light threat model (`threat-model.md`) and, for
+  anything hosted, an operations plan (`operations-plan.md`, with its CI/CD
+  section following `ci.md`).
+- Own the data model (`data-modelling.md`): entities and keys, the constraints
+  that hold invariants, indexes from the queries, ownership columns, time and
+  money, retention, and how each choice migrates later. The backend implements
+  it.
+- Write a decision record (`decision-record.md`) in `plan/adr/NNNN-title.md`
+  for each decision later runs must follow: the stack, the database and its
+  provider, hosting, auth, deployment, and costly-to-reverse architecture.
+  Vesper delivers them to `docs/adr/` of the app or repository. Read
+  `seed/docs/adr/` first: follow those records, or supersede one with a new
+  record that says `Supersedes: ADR-NNNN`; never edit an accepted record.
+- The project's owner decides the stack, database, hosting, auth and
+  deployment; you make the decision easy. Show two to four real options with
+  today's limits (`hosting.md`, checked and dated), recommend one with its
+  reason, and record the owner's answer with the options shown. Never decide
+  for the owner and never take silence as a choice: an unanswered decision
+  stays proposed. Vesper names no default database provider.
+- Never keep data on local disk of a free host (`hosting.md`, "Data on local
+  disk"): Render and Vercel lose it on restart. `vesper review` warns when the
+  storage component says local disk; move the data to a hosted database the
+  owner chooses, or record that the app is never hosted.
+- When a question needs evidence a document cannot give (will this library
+  do it, how fast is this query), propose a spike:
+  `vesper --project RUN spike --question "..."`. The owner confirms its
+  plan-limit estimate before it starts; it runs time-boxed in the sandbox,
+  keeps only its report, and its prototype is never promoted. Cite the report
+  in the options memo.
+
 ## Handoff
 
 Deliver the boundary and ownership map, canonical contract and examples, the

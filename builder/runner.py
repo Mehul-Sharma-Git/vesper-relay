@@ -8,6 +8,7 @@ import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -394,8 +395,12 @@ class Runner:
             yield
 
     def review(self):
+        from .planning import hosting_warnings
         contract, bundle = review_bundle(self.root)
-        return {"digest": fingerprint(bundle), "packet_digest": fingerprint({k: v for k, v in bundle.items() if k != "plan_critique"}), "contract": contract, "files": bundle}
+        # P4-T7: the hosting pack's warnings, outside the digest-bound bundle.
+        warnings = hosting_warnings(bundle["planning"]["manifest"]) if "planning" in bundle else []
+        return {"digest": fingerprint(bundle), "packet_digest": fingerprint({k: v for k, v in bundle.items() if k != "plan_critique"}), "contract": contract, "files": bundle,
+                "warnings": warnings}
 
     def review_sheet(self):
         """The plain-language plan sheet (P2-T2). Printing it never moves the "what changed" baseline."""
@@ -518,6 +523,34 @@ class Runner:
         contents = inventory(self.snapshot(state))
         require(fingerprint(contents) == state["snapshot_digest"], "Accepted snapshot has changed")
         return contents
+
+    def delivery(self, state):
+        """What Vesper delivers (export, the Git patch): the accepted snapshot plus the approved plan's
+        decision records under docs/adr/ (P4-T7). Without records it is the snapshot itself."""
+        from .planning import delivered_records
+        contents = self.check_snapshot(state)
+        records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
+        if not records:
+            return self.snapshot(state)
+        clash = sorted(name for name in records if name in contents)
+        require(not clash, "A decision record must be a new file, but the accepted snapshot already has "
+                + ", ".join(clash))
+        target = self.control / "delivery" / state["snapshot_id"]
+        if target.exists():
+            shutil.rmtree(target)
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        copy_tree(self.snapshot(state), target)
+        for name, source in records.items():
+            destination = target / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            copy_file(source, destination)
+            destination.chmod(0o644)
+            relative = source.relative_to(self.approval(state) / "plan").as_posix()
+            require(sha256(destination.read_bytes()).hexdigest() == state["bundle"]["plan"][relative][0],
+                    f"Approved decision record changed: plan/{relative}")
+        require(fingerprint(inventory(self.snapshot(state))) == state["snapshot_digest"],
+                "Accepted snapshot changed while the delivery was prepared")
+        return target
 
     def ready(self, state, contract):
         done = set(state["completed"])
@@ -1411,15 +1444,29 @@ class Runner:
     def export(self, destination):
         state = self.state()
         self.frozen_contract(state)
-        self.check_snapshot(state)
+        known = self.check_snapshot(state)
         require(destination != self.root and self.root not in destination.parents,
                 "Export outside the project directory")
         require(not destination.exists(), "Export destination already exists")
         destination.parent.mkdir(parents=True, exist_ok=True)
+        from .planning import delivered_records
+        delivered = self.delivery(state)  # the snapshot and the plan's decision records (P4-T7)
+        records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".builder-export-") as staging:
             copy = Path(staging) / "app"
-            copy_tree(self.snapshot(state), copy)
-            require(fingerprint(inventory(copy)) == state["snapshot_digest"], "Snapshot changed during export")
+            copy_tree(delivered, copy)
+            # End to end: without the records, the copy is the approved snapshot; each record is its
+            # approved plan file.
+            contents = inventory(copy)
+            folders = {parent.as_posix() for name in records for parent in Path(name).parents} - {"."}
+            snapshot = {name: entry for name, entry in contents.items()
+                        if name not in records and (name not in folders or name in known)}
+            require(fingerprint(snapshot) == state["snapshot_digest"], "Snapshot changed during export")
+            plan = state["bundle"]["plan"]
+            for name, source in records.items():
+                relative = source.relative_to(self.approval(state) / "plan").as_posix()
+                require(contents.get(name, [None])[0] == plan[relative][0],
+                        f"Decision record changed during export: {name}")
             require(not destination.exists(), "Export destination already exists")
             copy.rename(destination)
         return {"snapshot": state["snapshot_id"], "destination": str(destination),

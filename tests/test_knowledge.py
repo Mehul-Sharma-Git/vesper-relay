@@ -209,12 +209,12 @@ class FingerprintTests(unittest.TestCase):
         self.assertEqual(after["knowledge"][name], path.read_text())
 
     def test_a_role_without_a_pack_keeps_its_revision(self):
-        # The approved Pocket Todo plan names the technical-lead revision (verify-facts.sh).
-        before = team.profile("technical-lead")
+        # The frontend has no pack (the technical lead got one in P4-T7).
+        before = team.profile("frontend")
         self.assertNotIn("knowledge", before)
         (self.team / "knowledge" / "designer").mkdir(parents=True, exist_ok=True)
         (self.team / "knowledge" / "designer" / "a.md").write_text(CORPUS["logs.md"])
-        self.assertEqual(team.profile("technical-lead")["revision"], before["revision"])
+        self.assertEqual(team.profile("frontend")["revision"], before["revision"])
         self.assertIn("a.md", team.profile("designer")["knowledge"])
 
     def test_the_frozen_team_binds_every_pack(self):

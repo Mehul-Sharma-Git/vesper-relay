@@ -51,6 +51,38 @@ def full_sections():
             "phases": [{"name": "Fix", "goal": "Restore the version check"}]}
 
 
+# P4-T7: a full-depth architecture artifact follows the options-memo and component-table templates.
+FULL_ARCHITECTURE = """# Architecture
+
+## Options memo
+
+### Numbers
+- Users: one owner, two devices.
+- Requests: about 20 a minute at peak.
+- Storage: 5,000 rows, under 2 MB a year.
+- Hosting fit: not hosted; a laptop.
+
+### Approaches
+| Approach | Tradeoffs |
+| --- | --- |
+| Version column | One integer per row |
+| Row lock | Blocks the second device |
+
+### Recommendation
+Version column, because nothing waits.
+
+## Components
+| Component | Decision | Why |
+| --- | --- | --- |
+| Cache | no | Reads are cheap |
+| Queue | no | Nothing outlives a request |
+| CDN | no | Local only |
+| Realtime | no | Reload is enough |
+| Search | no | Short lists |
+| Storage | now | Neon Postgres (ADR-0001) |
+"""
+
+
 def narrow(root, version=2):
     data = {"version": version, "impact": dict.fromkeys(
         ("new_system", "data", "security", "integrations", "deployment", "cross_layer"), False),
@@ -93,6 +125,7 @@ class PlanningTests(unittest.TestCase):
         data["handoff"] = {"canonical_contract": "architecture.md", "acknowledged_by": ["backend", "qa"]}
         if version == 2:
             data.update(focused_sections(), **full_sections())
+            (self.root / "plan" / "architecture.md").write_text(FULL_ARCHITECTURE)
         self.write(data)
         return data
 
