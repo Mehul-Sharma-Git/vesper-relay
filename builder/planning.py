@@ -80,12 +80,12 @@ def architecture_templates(name, text):
                 f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
         missing = [word for word in words if not mentions(body, word)]
         require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
-    rows = found["components"].splitlines()
+    rows = [[cell.strip().lower() for cell in line.strip().strip("|").split("|")]
+            for line in found["components"].splitlines() if line.strip().startswith("|")]
     undecided = [item for item in COMPONENTS if not any(
-        mentions(line, item) and any(mentions(line, decision) for decision in ("now", "later", "no"))
-        for line in rows)]
-    require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: now, later with its "
-            "trigger, or no, on the component's row")
+        mentions(row[0], item) and any(cell in ("now", "later", "no") for cell in row[1:]) for row in rows)]
+    require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: a table row for each, "
+            "with a cell that is now, later (and its trigger) or no")
 
 
 def record_numbers(names):

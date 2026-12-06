@@ -166,7 +166,9 @@ class ArchitectureTemplateTests(unittest.TestCase):
                  "no table": (MEMO.split("## Components")[0], "## Components"),
                  "a component left out": (MEMO.replace("| Search | no | Short lists |\n", ""), "search"),
                  "a component undecided": (MEMO.replace("| Cache | no | Reads are cheap |", "| Cache | | |"),
-                                           "must decide cache")}
+                                           "must decide cache"),
+                 "a decision only in the reason": (MEMO.replace("| Cache | no | Reads are cheap |",
+                                                                "| Cache | | not needed now |"), "must decide cache")}
         for label, (text, words) in cases.items():
             with self.subTest(label):
                 self.write_architecture(text)
@@ -300,6 +302,36 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(sorted(str(path.relative_to(export)) for path in export.rglob("*") if path.is_file()),
                          ["docs/adr/0001-file-layout.md", "first.txt", "second.txt"])
         self.assertEqual((export / "docs/adr/0001-file-layout.md").read_text(), record(1, "File layout"))
+        self.assertFalse((self.project / ".builder" / "delivery").exists() and
+                         any((self.project / ".builder" / "delivery").iterdir()))
+
+    def finished(self, records, **written):
+        """A run whose J1 may also write docs/, with ``records`` in plan/adr/, both jobs done."""
+        self.plan["jobs"][0]["paths"] = ["first.txt", "docs"]
+        self.write_plan()
+        (self.project / "plan" / "adr").mkdir()
+        for name, text in records.items():
+            (self.project / "plan" / "adr" / name).write_text(text)
+        self.approve()
+        for job, files in (("J1", {"first.txt": "one", **written}), ("J2", {"second.txt": "two"})):
+            attempt, workspace = self.candidate(job)
+            for name, value in files.items():
+                (workspace / name).parent.mkdir(parents=True, exist_ok=True)
+                (workspace / name).write_text(value)
+            self.command("submit", attempt["id"])
+
+    def test_an_unmanaged_run_checks_its_records_before_delivering_them(self):
+        self.finished({"notes.txt": "not a record"})
+        self.assertIn("NNNN-short-title", self.command("export", str(self.project.parent / "export"), code=2))
+
+    def test_a_file_where_the_records_go_is_refused(self):
+        self.finished({"0001-file-layout.md": record(1, "File layout")}, docs="a file, not a folder")
+        self.assertIn("file at docs", self.command("export", str(self.project.parent / "export"), code=2))
+
+    def test_a_worker_record_with_the_same_number_is_refused(self):
+        self.finished({"0001-file-layout.md": record(1, "File layout")},
+                      **{"docs/adr/0001-other.md": record(1, "Other")})
+        self.assertIn("renumber", self.command("export", str(self.project.parent / "export"), code=2))
 
 
 class GitDeliveryTests(unittest.TestCase):
@@ -405,6 +437,15 @@ class SpikeTests(unittest.TestCase):
         with self.assertRaisesRegex(BuilderError, "report/spike.md"):
             self.spike()
 
+    def test_a_spike_that_fails_keeps_the_report_it_wrote(self):
+        self.stand_in()
+        (Path(self.temp.name) / "bin" / "fail").write_text("")
+        with self.assertRaisesRegex(BuilderError, r"exited 1 \(its report so far is kept in \.builder/spikes/"):
+            self.spike()
+        kept = list((self.root / ".builder" / "spikes").glob("*/spike.md"))
+        self.assertEqual(len(kept), 1)
+        self.assertIn("Yes: 20 writes", kept[0].read_text())
+
     def test_the_cli_names_spike(self):
         usage = (ROOT / "docs" / "USAGE.md").read_text()
         self.assertIn("spike --question", usage)
@@ -423,6 +464,8 @@ Path('spike/bench.py').write_text('print(1)')
 if not (HERE / 'no-report').exists():
     Path('report/spike.md').write_text('# Spike\\n\\nYes: 20 writes in 0.4 s with a busy timeout.\\n')
 print(json.dumps({'type': 'result', 'result': 'Spike done [verified: ran bench.py].'}))
+if (HERE / 'fail').exists():
+    raise SystemExit(1)
 """
 
 
