@@ -151,8 +151,10 @@ def hand_over(job):
     """When the runner is root, the container runs as SANDBOX_UID (hardening), which cannot write the
     root-owned folders Vesper made: the worker's /work, a reply's /out, a worker's /handoff (P4-T9),
     the dependency caches. Each writable mount, and everything in it, is given to that user first;
-    links are changed themselves, never followed. Read-only mounts are left as they are. The runner,
-    as root, still reads and replaces all of it (housekeeping from #103)."""
+    links are changed themselves, never followed. What is inside is changed relative to its open
+    folder (os.fwalk), so a folder swapped for a link during the walk cannot redirect it. Read-only
+    mounts are left as they are. The runner, as root, still reads and replaces all of it
+    (housekeeping from #103)."""
     if os.getuid() != 0:
         return
     for source, _, readonly in ((job.work, "/work", job.work_readonly), *job.mounts):
@@ -160,9 +162,9 @@ def hand_over(job):
             continue
         os.lchown(source, SANDBOX_UID, SANDBOX_UID)
         if Path(source).is_dir() and not Path(source).is_symlink():
-            for folder, names, files in os.walk(source):
+            for _, names, files, folder in os.fwalk(source, follow_symlinks=False):
                 for name in (*names, *files):
-                    os.lchown(os.path.join(folder, name), SANDBOX_UID, SANDBOX_UID)
+                    os.chown(name, SANDBOX_UID, SANDBOX_UID, dir_fd=folder, follow_symlinks=False)
 
 
 class Sandbox:

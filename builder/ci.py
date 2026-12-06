@@ -539,7 +539,7 @@ def file_gaps(path, workflow, jobs):
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout@"):
                 settings = step.get("with") if isinstance(step.get("with"), dict) else {}
-                if settings.get("persist-credentials") != "false":
+                if flag(settings.get("persist-credentials")) != "false":
                     credentials.append(name)
     if unpinned:
         gaps.append(gap(path, 12, "actions not pinned to a commit SHA: " + ", ".join(sorted(set(unpinned))),

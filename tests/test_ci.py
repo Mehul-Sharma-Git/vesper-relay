@@ -400,6 +400,9 @@ class RuleGapTests(unittest.TestCase):
         self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: everywhere})], [8])
         self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: everywhere.replace(
             "cancel-in-progress: true", "cancel-in-progress: True")})], [8])
+        loud = base.replace("persist-credentials: false", "persist-credentials: False")
+        self.assertNotEqual(loud, base)
+        self.assertEqual(ci.rule_gaps({ci.CI_FILE: loud}), [])  # review note on #105
 
     def test_the_seeds_follow_the_rule_set_and_an_unreadable_file_is_one_gap(self):
         for name in NAMES:

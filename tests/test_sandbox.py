@@ -298,9 +298,26 @@ class RootRunnerTests(unittest.TestCase):
                              knowledge=self.root / "knowledge", handoff=self.root / "handoff")
 
     def owned(self, uid):
-        calls = []
+        """(path, ids) of every ownership change hand_over makes as `uid`: the mount itself by path, what
+        is inside it relative to the folder's descriptor, links never followed (review note on #105)."""
+        calls, folders, walk = [], {}, os.fwalk
+        self.roots = []
+
+        def walked(top, **options):
+            self.assertEqual(options, {"follow_symlinks": False})
+            for folder, names, files, descriptor in walk(top, **options):
+                folders[descriptor] = Path(folder)
+                yield folder, names, files, descriptor
+
+        def chown(name, *ids, dir_fd=None, follow_symlinks=True):
+            self.assertFalse(follow_symlinks)
+            calls.append((folders[dir_fd] / name, ids))
+
         with mock.patch("builder.sandbox.os.getuid", return_value=uid), \
-                mock.patch("builder.sandbox.os.lchown", side_effect=lambda path, *ids: calls.append((Path(path), ids))):
+                mock.patch("builder.sandbox.os.lchown",
+                           side_effect=lambda path, *ids: (calls.append((Path(path), ids)), self.roots.append(Path(path)))), \
+                mock.patch("builder.sandbox.os.fwalk", side_effect=walked), \
+                mock.patch("builder.sandbox.os.chown", side_effect=chown):
             hand_over(self.job)
         return calls
 
@@ -309,6 +326,8 @@ class RootRunnerTests(unittest.TestCase):
         self.assertEqual({ids for _, ids in calls}, {(SANDBOX_UID, SANDBOX_UID)})
         given = {path.relative_to(self.root).as_posix() for path, _ in calls}
         self.assertEqual(given, {"work", "work/src", "work/src/app.js", "work/link", "out", "handoff"})
+        # Only each mount itself is changed by path; what is inside goes through its folder's descriptor.
+        self.assertEqual(sorted(path.name for path in self.roots), ["handoff", "out", "work"])
 
     def test_a_runner_that_is_not_root_changes_nothing(self):
         self.assertEqual(self.owned(1000), [])
