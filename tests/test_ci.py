@@ -520,11 +520,17 @@ class RunnerGateTests(unittest.TestCase):
         self.assertIn(warnings[0], sheet)
 
 
-class GitModeTests(test_rc1.TeamTests):
-    """The acceptance: a Git-mode fixture with weak CI produces advisories and no edit."""
+class GitModeTests(unittest.TestCase):
+    """The acceptance: a Git-mode fixture with weak CI produces advisories and no edit. It borrows
+    TeamTests' helpers rather than subclassing it, so TeamTests' own tests do not run twice."""
+    cli = test_rc1.TeamTests.cli
+    git = test_rc1.TeamTests.git
+    plan = test_rc1.TeamTests.plan
+    approve = test_rc1.TeamTests.approve
+    submit = test_rc1.TeamTests.submit
 
     def setUp(self):
-        super().setUp()
+        test_rc1.TeamTests.setUp(self)
         (self.repo / ".github" / "workflows").mkdir(parents=True)
         (self.repo / ".github" / "workflows" / "tests.yml").write_text(WEAK)
         self.git("add", ".")
