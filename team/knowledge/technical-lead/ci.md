@@ -49,7 +49,8 @@ task is about CI.
     Dockerfile (owner, 4 Dec 2026).
 15. **Lint the workflows:** `actionlint` passes on every workflow file. Vesper runs it as its own
     gate, `vesper.actionlint` (pinned in the sandbox image), on any candidate with a workflow file
-    (P4-T11).
+    (P4-T11). With `--sandbox none` the gates run on the host, which then needs `actionlint` on
+    PATH.
 
 ## Shape for a built project
 
@@ -79,9 +80,12 @@ commands exactly as QA's command gates name them.
   a step whose `name:` is the gate's ID and whose `run:` is its command word for word, as the
   shell would quote it (`go vet ./...`; `sh -c '...'` for a gate that is a shell script). A
   gate step has no `if:` (on the step or its job) and no `continue-on-error`, except a gate that
-  only records (`blocking: false`), whose step needs `continue-on-error: true`. Every other step
-  only sets up (installs a tool, downloads dependencies, fetches data) and is named for that,
-  never with a gate-style ID such as `EXTRA_TESTS`.
+  only records (`blocking: false`), whose step needs `continue-on-error: true`. It runs with the
+  default shell (`bash` or `sh`) from the project's root (no `working-directory`), and the
+  workflow runs on `pull_request` and on `push`. Every other step only sets up (installs a tool,
+  downloads dependencies, fetches data) and is named in words, never with a gate-style ID in
+  capitals such as `LINT` or `EXTRA_TESTS`. Vesper matches steps by name, so it cannot tell that
+  a step named in words runs tests: the reviewer's security lens reads workflow edits.
 - **Gates on Vesper's own files stay in Vesper.** A script gate in `checks/` and an overlay gate
   (the design gates) run on files the project does not ship, so they stay out of CI.
 - **The runner's `vesper.ci` gate** reads `.github/workflows/ci.yml` in a build run's candidate,

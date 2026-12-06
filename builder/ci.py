@@ -33,8 +33,10 @@ CI_GATE = "vesper.ci"
 # none, actionlint looks for a Git repository, and a gate's copy of the candidate has no .git.
 ACTIONLINT_GATE = "vesper.actionlint"
 ACTIONLINT = ["actionlint", "-shellcheck=", "-pyflakes="]
-# A step named like this claims to be a gate (the seeds name each gate step by its ID).
-GATE_NAME = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
+# A step named like this claims to be a gate (the seeds name each gate step by its ID): a contract
+# ID in capitals, such as G2, LINT or EXTRA_TESTS. Setup steps are named in words ("Install").
+GATE_NAME = re.compile(r"[A-Z][A-Z0-9_-]{0,63}")
+SHELLS = (None, "bash", "sh")  # a gate's command runs as the shell would quote it, from the root
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SIZE_LIMIT = 256_000
 KEY = re.compile(r"""(?:"(?P<dq>(?:[^"\\]|\\.)*)"|'(?P<sq>(?:[^']|'')*)'"""
@@ -272,11 +274,17 @@ def ci_gates(contract):
 def gate_problems(contract, text):
     """What keeps ci.yml from running exactly the contract's command gates; empty when it does."""
     try:
-        jobs = jobs_steps(read_workflow(text))
+        workflow = read_workflow(text)
+        jobs = jobs_steps(workflow)
     except BuilderError as exc:
         return [f"{CI_FILE} is unreadable: {exc}"]
     gates, vesper_only = ci_gates(contract)
     problems, seen = [], set()
+    events = triggers(workflow)
+    missing = [event for event in ("pull_request", "push") if event not in events]
+    if missing:
+        problems.append(f"CI never runs the gates on {' or '.join(missing)}: trigger on pull_request and on "
+                        "push to the main branch")
     for job_name, job, steps in jobs:
         for step in steps:
             name = step.get("name")
@@ -290,10 +298,14 @@ def gate_problems(contract, text):
                 run = step.get("run")
                 run = run[:-1] if isinstance(run, str) and run.endswith("\n") else run
                 skip = [f"the {place}" for place, item in (("job", job), ("step", step)) if "if" in item]
+                moved = run_settings(workflow, job, step)
                 tolerated = [item.get("continue-on-error") for item in (job, step)
                              if item.get("continue-on-error") not in (None, "false")]
                 if run != expected:
                     problems.append(f"{where} runs {run!r}; the gate's command, word for word, is: {expected}")
+                elif moved:
+                    problems.append(f"{where}: {moved}, so CI does not run the gate's command as the gate does; "
+                                    "run it with the default shell from the project's root")
                 elif skip:
                     problems.append(f"{where}: an `if:` on {' and '.join(skip)} lets CI skip the gate; "
                                     "run it on every event")
@@ -315,6 +327,21 @@ def gate_problems(contract, text):
             problems.append(f"CI does not run gate {ident}: add a step named {ident} that runs: "
                             + shlex.join(check["command"]))
     return problems
+
+
+def run_settings(workflow, job, step):
+    """What changes how a gate step's command runs: a shell other than bash or sh, or a working
+    directory (on the step, or in the job's or the workflow's `defaults: run:`)."""
+    found = []
+    for place, settings in (("the workflow's defaults", (workflow.get("defaults") or {}).get("run")),
+                            ("the job's defaults", (job.get("defaults") or {}).get("run")), ("the step", step)):
+        if not isinstance(settings, dict):
+            continue
+        if settings.get("shell") not in SHELLS:
+            found.append(f"shell {settings['shell']} on {place}")
+        if "working-directory" in settings:
+            found.append(f"working-directory {settings['working-directory']} on {place}")
+    return "; ".join(found)
 
 
 def gate_report(contract, text):

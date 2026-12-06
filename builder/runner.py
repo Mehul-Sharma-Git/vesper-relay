@@ -431,6 +431,8 @@ class Runner:
         advisory in the backlog (listed once however often the plan is reviewed); its CI is never edited."""
         from .ci import CI_FILE, RULES, is_workflow, plan_warnings, rule_gaps
         seed = self.root / "seed"
+        if bundle.get("intake", {}).get("mode") == "maintenance":
+            return []  # Vesper's own checkout: its CI is P4-T10's, not the run's
         if bundle.get("intake", {}).get("repository"):
             files = {path: (seed / path).read_bytes().decode("utf-8", errors="replace")
                      for path, entry in bundle["seed"].items() if is_workflow(path) and entry[0] is not None}

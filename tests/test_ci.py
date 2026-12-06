@@ -161,6 +161,44 @@ class GateMatchTests(unittest.TestCase):
         self.assertIn("is unreadable", ci.gate_problems(contract, "jobs: &x\n")[0])
         self.assertIn("was removed", ci.gate_report(contract, None)[0])
 
+    def test_any_gate_style_name_the_contract_lacks_is_refused(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        for name in ("G2", "LINT", "E2E", "EXTRA_TESTS", "API-CHECK"):
+            with self.subTest(name=name):
+                problems = ci.gate_problems(contract, workflow(("G1", shlex.join(GATE)), (name, "pytest")))
+                self.assertEqual(len(problems), 1)
+                self.assertIn(f"the contract has no gate {name}", problems[0])
+        for name in ("Install", "Lint setup", "Trivy (go.sum)"):
+            with self.subTest(name=name):
+                self.assertEqual(ci.gate_problems(contract, workflow(("G1", shlex.join(GATE)), (name, "true"))), [])
+
+    def test_ci_runs_on_pull_requests_and_pushes(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        manual = GOOD.replace("on:\n  pull_request:\n  push:\n    branches: [main]\n", "on: workflow_dispatch\n")
+        self.assertEqual(ci.gate_problems(contract, manual),
+                         [("CI never runs the gates on pull_request or push: trigger on pull_request and on push "
+                          "to the main branch")])
+        pushes = GOOD.replace("  pull_request:\n", "")
+        self.assertIn("never runs the gates on pull_request:", ci.gate_problems(contract, pushes)[0])
+
+    def test_a_gate_step_runs_with_the_default_shell_from_the_root(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        self.assertEqual(ci.gate_problems(contract, GOOD.replace("        run: python3", "        shell: bash\n"
+                                                                    "        run: python3")), [])
+        for text, words in (
+                (GOOD.replace("        run: python3", "        shell: python {0}\n        run: python3"),
+                 "shell python {0} on the step"),
+                (GOOD.replace("        run: python3", "        working-directory: web\n        run: python3"),
+                 "working-directory web on the step"),
+                (workflow(("G1", shlex.join(GATE)), job_extra="    defaults:\n      run:\n        working-directory: api\n"),
+                 "working-directory api on the job's defaults"),
+                (GOOD.replace("jobs:\n", "defaults:\n  run:\n    shell: pwsh\njobs:\n"),
+                 "shell pwsh on the workflow's defaults")):
+            with self.subTest(words=words):
+                problems = ci.gate_problems(contract, text)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(words, problems[0])
+
     def test_a_record_only_gate_runs_with_continue_on_error(self):
         contract = {"checks": [{"id": "G1", "command": GATE, "blocking": False}]}
         self.assertIn("needs continue-on-error: true", ci.gate_problems(contract, GOOD)[0])
@@ -353,6 +391,16 @@ class GitModeTests(test_rc1.TeamTests):
         self.assertEqual((self.repo / ".github" / "workflows" / "tests.yml").read_text(), WEAK)
         self.assertEqual((project / "seed" / ".github" / "workflows" / "tests.yml").read_text(), WEAK)
         self.assertEqual(self.git("status", "--porcelain"), b"")
+
+    def test_a_repair_of_vesper_lists_no_ci_advisories(self):
+        from builder.runner import Runner
+        project = self.root / "maintenance"
+        (project / "seed" / ".github" / "workflows").mkdir(parents=True)
+        (project / "seed" / ".github" / "workflows" / "tests.yml").write_text(WEAK)
+        bundle = {"intake": {"mode": "maintenance", "repository": {"path": str(ROOT), "commit": "0" * 40}},
+                  "seed": {".github/workflows/tests.yml": ["x", 0o644]}}
+        self.assertEqual(Runner(project).ci_review({"checks": [], "jobs": []}, bundle), [])
+        self.assertFalse((project / ".builder").exists())
 
     def test_a_ci_task_in_git_mode_gets_actionlint_but_not_the_gate_match(self):
         project, command = self.plan()
