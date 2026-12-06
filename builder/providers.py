@@ -55,6 +55,16 @@ LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.
 HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [inferred] or [assumed], as the "
                   "critical-thinking skill describes. Write one claim per bullet, with its label on the same "
                   "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
+# P4-T9: a worker given the typed hand-off tool hands off through it; the final message is the
+# fallback when the call fails.
+TOOL_HANDOFF_PROMPT = ("When your work is done, call the submit_handoff tool once: a short summary, then each factual "
+                       "claim about your work labelled verified, inferred or assumed, as the critical-thinking skill "
+                       "describes, with its evidence (the command and its result, or the file you read). The "
+                       "independent reviewer checks those claims against the evidence. If the tool refuses your "
+                       "input, fix what its error names and call it again. After the call, finish with your "
+                       "final summary as usual, with any section your role asks for (such as ## Design deviations). "
+                       "If the tool is unavailable, label each claim in that final summary instead: one claim per "
+                       "bullet, with [verified], [inferred] or [assumed] on the same line.")
 # What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
 # is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
 CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.IGNORECASE)
@@ -280,12 +290,13 @@ def gate_lines(gates):
 
 
 def worker_prompt(contract, job, plans, manifest, failure, intake=None, specialist=None, planning=None,
-                  shell=False, gates=(), origin=None, knowledge_path=None):
+                  shell=False, gates=(), origin=None, knowledge_path=None, typed_handoff=False):
     """The job brief. ``shell`` (granted only inside a real sandbox) adds the run-your-code
     instruction. ``gates`` are the checks this job must pass, copied into the workspace under
     GATES_DIR; ``failure`` is every earlier failure of the job and ``origin`` says which files
     the workspace starts from. The brief carries the top passages of the role's frozen pack for the
-    goal; ``knowledge_path`` is where the run's frozen packs are readable (/knowledge in the sandbox)."""
+    goal; ``knowledge_path`` is where the run's frozen packs are readable (/knowledge in the sandbox).
+    ``typed_handoff`` (P4-T9) asks for the hand-off through the submit_handoff tool."""
     ids = set(job["checks"])
     requirements = [item for item in contract["requirements"] if ids.intersection(item["checks"])]
     sections = [
@@ -294,7 +305,7 @@ def worker_prompt(contract, job, plans, manifest, failure, intake=None, speciali
         "Use workspace files as context. Keep secrets and external actions out of this job. "
         "The coordinator independently checks and publishes your changes. "
         "Finish with a short summary or explain the blocker."),
-        HANDOFF_PROMPT,
+        TOOL_HANDOFF_PROMPT if typed_handoff else HANDOFF_PROMPT,
         *([SHELL_PROMPT] if shell else []),
         "Approved contract (task subset)\n" + json.dumps({
             "title": contract["title"], "delivery": contract["delivery"], "requirements": requirements,
