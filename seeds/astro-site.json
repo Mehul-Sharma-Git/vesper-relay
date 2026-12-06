@@ -1,0 +1,57 @@
+{
+  "description": "Astro site with React islands, Tailwind CSS v4 and shadcn/ui themed from tokens.json, and Motion, on pnpm",
+  "build": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      ".astro",
+      ".pnpm-store"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ]
+    ],
+    "timeout": 900
+  },
+  "checks": [
+    {
+      "id": "SITE_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SITE_CHECK",
+      "command": [
+        "pnpm",
+        "run",
+        "check"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SITE_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SITE_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    }
+  ]
+}

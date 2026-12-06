@@ -1,0 +1,4 @@
+# pnpm settings. esbuild ships its binary as a platform package, so its install script (a
+# check) is not needed; every other dependency build script stays refused.
+allowBuilds:
+  esbuild: false

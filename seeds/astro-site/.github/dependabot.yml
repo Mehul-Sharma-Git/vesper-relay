@@ -1,0 +1,12 @@
+# Dependabot proposes updates to the pinned versions: the workflow's actions (pinned to commit
+# SHAs) and the project's dependencies (CI rule set, rule 12).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly

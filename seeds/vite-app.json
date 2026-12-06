@@ -1,0 +1,96 @@
+{
+  "description": "Vite + React + TypeScript (strict) app: Tailwind CSS v4 and shadcn/ui themed from tokens.json, Redux Toolkit and RTK Query, React Router, React Hook Form and Zod, Vitest, Testing Library, Playwright and Storybook, ESLint and Prettier, on pnpm",
+  "build": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      "storybook-static",
+      "test-results",
+      "playwright-report",
+      "coverage",
+      ".pnpm-store"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ]
+    ],
+    "timeout": 900
+  },
+  "checks": [
+    {
+      "id": "APP_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "APP_TYPES",
+      "command": [
+        "pnpm",
+        "run",
+        "typecheck"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_LINT",
+      "command": [
+        "pnpm",
+        "run",
+        "lint"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "APP_TEST",
+      "command": [
+        "pnpm",
+        "run",
+        "test"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_STORYBOOK",
+      "command": [
+        "pnpm",
+        "run",
+        "build-storybook"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_E2E",
+      "command": [
+        "pnpm",
+        "run",
+        "e2e"
+      ],
+      "timeout": 900
+    }
+  ]
+}

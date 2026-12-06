@@ -418,6 +418,15 @@ change: the owner reviews it, and the plan critique and prove-checks run again.
 # its gate fails when the list is not empty.
 GOFMT_SCRIPT = ('unformatted=$(gofmt -l .) || exit 1; [ -z "$unformatted" ] && exit 0; '
                 'printf "gofmt would change:\\n%s\\n" "$unformatted"; exit 1')
+# P4-T8: gates have no network, so govulncheck reads the Go vulnerability database that build setup
+# (the one gate-side step with network) fetched into .vulndb/, an ignored directory. -db needs an
+# absolute file URL. GO_BUILD is the build step a contract with GO_VULN needs.
+VULNDB = ".vulndb"
+GOVULN_SCRIPT = f'govulncheck -db "file://$PWD/{VULNDB}" ./...'
+VULNDB_SCRIPT = (f"rm -rf {VULNDB} && mkdir {VULNDB} && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip "
+                 f"-o {VULNDB}/vulndb.zip && python3 -m zipfile -e {VULNDB}/vulndb.zip {VULNDB} "
+                 f"&& rm {VULNDB}/vulndb.zip")
+GO_BUILD = {"ignore": [VULNDB], "setup": [["go", "mod", "download"], ["sh", "-c", VULNDB_SCRIPT]]}
 GO_GATES = (
     {"id": "GO_FMT", "command": ["sh", "-c", GOFMT_SCRIPT], "timeout": 120,
      "description": "gofmt -l . prints nothing"},
@@ -425,24 +434,21 @@ GO_GATES = (
     {"id": "GO_STATICCHECK", "command": ["staticcheck", "./..."], "timeout": 600,
      "description": "staticcheck is clean"},
     {"id": "GO_LINT", "command": ["golangci-lint", "run"], "timeout": 600, "description": "golangci-lint is clean"},
-    {"id": "GO_VULN", "command": ["govulncheck", "./..."], "timeout": 600,
-     "description": "No known vulnerability reaches the code"},
+    {"id": "GO_VULN", "command": ["sh", "-c", GOVULN_SCRIPT], "timeout": 600,
+     "description": "No known vulnerability reaches the code (the database build setup fetched)"},
     {"id": "GO_TEST", "command": ["go", "test", "-race", "./..."], "timeout": 900,
      "description": "Every Go test passes with the race detector"},
 )
-GO_GATES_TASK = """
+GO_GATES_TASK = f"""
 This plan has a backend job, built in Go by default. Vesper offers you its six Go quality gates as
 command gates: add each one a Go job must pass to plan/contract.json, assign it to those jobs, and
 give it a broken variant like any check (an unformatted file, a vet or lint finding, a module with a
 known vulnerability, a test that fails under -race). The builders run the same commands
 (team/skills/go-delivery/SKILL.md). Leave them out for a job that is not Go, and say why in
 checks/test-strategy.md.
-The sandbox image cannot run four of them yet (P4-T8, appendix-b finding 77): GO_TEST (-race needs a
-C compiler the image lacks), GO_STATICCHECK, GO_LINT and GO_VULN (the tools are not in it, and
-govulncheck needs its database while gates have no network). On the sandbox backend (the default:
-assume it unless the owner said the run uses none), until P4-T8, add only GO_FMT and GO_VET, plus a
-plain `go test ./...` gate (GO_TEST's timeout) in its place, and name the three left out in
-checks/test-strategy.md.
+GO_VULN has no network in a gate: it reads the vulnerability database that build setup fetches. Put
+this build step in the contract (merge it with any build step already there):
+{json.dumps(GO_BUILD)}
 """ + "".join(f"- {gate['id']} ({gate['description']}): "
               + json.dumps({"id": gate["id"], "command": gate["command"], "timeout": gate["timeout"]}) + "\n"
               for gate in GO_GATES)
