@@ -224,7 +224,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T6 | Planner role, templates and estimates | P2-T3, P3-G, P4-T7 | M | done |
 | P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | done |
 | P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | done |
-| P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | doing |
+| P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | done |
 | P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | todo |
 | P4-T14 | Every framework and library choice put to the owner (a recommended set; owner, 6 Dec 2026) | P4-T6, P4-T7, P4-T8 | L | todo |
 | P4-G | Phase 4 gate | P4-T0..T14 | M | todo |

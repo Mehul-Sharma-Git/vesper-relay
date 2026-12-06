@@ -1,0 +1,452 @@
+"""A project's CI runs its gates, not a second list (P4-T11).
+
+The seeds' .github/workflows/ci.yml (P4-T8) runs the contract's command gates word for word, and
+team/knowledge/technical-lead/ci.md is the rule set for every workflow. Here:
+
+    gate_problems  ci.yml runs exactly the contract's command gates: a step named by each gate's ID
+                   runs its command (shlex.join of the argv) word for word and is never skipped (no
+                   `if:`), and a step named like a gate ID the contract lacks is refused. Gates that
+                   run on Vesper's own files (a script gate in checks/, an overlay gate such as the
+                   design gates) stay in Vesper's sandbox: checks/ never ships with the project.
+    rule_gaps      a repository's existing CI read against ci.md (Git mode): each gap becomes an
+                   advisory in the backlog (P2-T7); Vesper never edits that CI unless the task is
+                   about CI.
+    runner_gates   which of the runner's own gates a job's candidate gets: vesper.ci (gate_problems,
+                   build runs) and vesper.actionlint (actionlint, pinned in the sandbox image).
+
+Workflows are read with a small reader for the YAML that GitHub Actions files use: block mappings
+and sequences, plain and quoted scalars, literal and folded blocks, flow lists. Anything else
+(anchors, aliases, tags, flow mappings, tab indentation) is refused as unreadable.
+"""
+import json
+import re
+import shlex
+
+from .contracts import BuilderError, owned, require
+
+WORKFLOWS = ".github/workflows"
+CI_FILE = WORKFLOWS + "/ci.yml"
+RULES = "team/knowledge/technical-lead/ci.md"
+CI_GATE = "vesper.ci"
+# The runner's actionlint gate. shellcheck and pyflakes are off, so the result is the same in the
+# sandbox and on any runner, whatever else is installed there. The workflow files are named: with
+# none, actionlint looks for a Git repository, and a gate's copy of the candidate has no .git.
+ACTIONLINT_GATE = "vesper.actionlint"
+ACTIONLINT = ["actionlint", "-shellcheck=", "-pyflakes="]
+# A step named like this claims to be a gate (the seeds name each gate step by its ID).
+GATE_NAME = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+SIZE_LIMIT = 256_000
+KEY = re.compile(r"""(?:"(?P<dq>(?:[^"\\]|\\.)*)"|'(?P<sq>(?:[^']|'')*)'"""
+                 r"""|(?P<plain>[^\s"'#&*!|>%@`{}\[\],-][^#]*?|-[^\s#][^#]*?))[ \t]*:(?=\s|$)""")
+
+
+def is_workflow(path):
+    """True for a workflow file: .github/workflows/<name>.yml or .yaml."""
+    name = path[len(WORKFLOWS) + 1:] if path.startswith(WORKFLOWS + "/") else ""
+    return bool(name) and "/" not in name and name.endswith((".yml", ".yaml"))
+
+
+# --- reading a workflow ---------------------------------------------------------------------------
+
+class Reader:
+    def __init__(self, text):
+        require(len(text) <= SIZE_LIMIT, f"the workflow is over {SIZE_LIMIT} characters")
+        self.lines = text.splitlines()
+        self.at = 0
+        if self.peek() is not None and self.lines[self.at].rstrip() == "---":
+            self.at += 1
+
+    def fail(self, why):
+        raise BuilderError(f"line {self.at + 1}: {why}")
+
+    def peek(self):
+        """The next line with content (blank and comment lines skipped), or None at the end."""
+        while self.at < len(self.lines):
+            stripped = self.lines[self.at].strip()
+            if stripped and not stripped.startswith("#"):
+                return self.lines[self.at]
+            self.at += 1
+        return None
+
+    def indent(self, line):
+        body = line.lstrip(" ")
+        if body.startswith("\t"):
+            self.fail("tab indentation is outside the YAML Vesper reads")
+        return len(line) - len(body)
+
+    @staticmethod
+    def is_item(body):
+        return body == "-" or body.startswith("- ")
+
+    def document(self):
+        line = self.peek()
+        value = self.node(self.indent(line)) if line is not None else {}
+        if self.peek() is not None:
+            self.fail("unexpected content (a second document, or a line indented wrongly)")
+        return value
+
+    def node(self, indent):
+        return self.sequence(indent) if self.is_item(self.peek().strip()) else self.mapping(indent)
+
+    def mapping(self, indent):
+        result = {}
+        while (line := self.peek()) is not None:
+            here = self.indent(line)
+            if here < indent or (here == indent and self.is_item(line.strip())):
+                break
+            if here > indent:
+                self.fail("unexpected indentation")
+            key, rest = self.split_key(line.strip())
+            if key in result:
+                self.fail(f"the key {key} repeats")
+            self.at += 1
+            result[key] = self.value(rest, indent)
+        return result
+
+    def split_key(self, body):
+        found = KEY.match(body)
+        if not found:
+            self.fail(f"expected `key: value`, found {body[:60]!r}")
+        if found.group("dq") is not None:
+            key = self.unescape(found.group("dq"))
+        elif found.group("sq") is not None:
+            key = found.group("sq").replace("''", "'")
+        else:
+            key = found.group("plain").rstrip()
+        return key, body[found.end() + 1:]
+
+    def sequence(self, indent):
+        items = []
+        while (line := self.peek()) is not None:
+            here = self.indent(line)
+            if here != indent or not self.is_item(line.strip()):
+                if here > indent:
+                    self.fail("unexpected indentation")
+                break
+            body = line.strip()[1:]
+            inner = body.lstrip(" ")
+            if not inner or inner.startswith("#"):
+                self.at += 1
+                items.append(self.value("", indent))
+            elif self.is_item(inner) or KEY.match(inner):
+                # A mapping or sequence that starts on the item's line: read it at the column it starts.
+                column = here + 1 + len(body) - len(inner)
+                self.lines[self.at] = " " * column + inner
+                items.append(self.node(column))
+            else:
+                self.at += 1
+                items.append(self.scalar(inner, indent))
+        return items
+
+    def value(self, rest, indent):
+        rest = rest.strip()
+        if rest.startswith("#"):
+            rest = ""
+        if rest:
+            return self.block(rest, indent) if rest[0] in "|>" else self.scalar(rest, indent)
+        line = self.peek()
+        if line is None:
+            return None
+        here = self.indent(line)
+        if here > indent:
+            return self.node(here)
+        if here == indent and self.is_item(line.strip()):
+            return self.sequence(indent)
+        return None
+
+    def unescape(self, text):
+        try:
+            return json.loads('"' + text + '"')
+        except ValueError:
+            self.fail("an escape in a double-quoted string is outside the YAML Vesper reads")
+
+    def scalar(self, text, indent):
+        head = text[0]
+        if head in "&*!":
+            self.fail("anchors, aliases and tags are outside the YAML Vesper reads")
+        if head == "'":
+            found = re.fullmatch(r"'((?:[^']|'')*)'\s*(?:#.*)?", text)
+            if not found:
+                self.fail("a single-quoted string must end on its line")
+            return found.group(1).replace("''", "'")
+        if head == '"':
+            found = re.fullmatch(r'"((?:[^"\\]|\\.)*)"\s*(?:#.*)?', text)
+            if not found:
+                self.fail("a double-quoted string must end on its line")
+            return self.unescape(found.group(1))
+        if head == "[":
+            return self.flow_list(text, indent)
+        if head == "{":
+            if re.fullmatch(r"\{\s*\}\s*(?:#.*)?", text):
+                return {}
+            self.fail("flow mappings are outside the YAML Vesper reads")
+        parts = [re.split(r"\s#", text, maxsplit=1)[0].strip()]
+        # A plain scalar continues on more-indented lines, folded with spaces.
+        while (line := self.peek()) is not None and self.indent(line) > indent:
+            if KEY.match(line.strip()):
+                self.fail("a mapping cannot follow a plain value")
+            parts.append(re.split(r"\s#", line.strip(), maxsplit=1)[0].strip())
+            self.at += 1
+        return " ".join(part for part in parts if part)
+
+    def flow_list(self, text, indent):
+        found = re.fullmatch(r"\[([^\[\]{}]*)\]\s*(?:#.*)?", text)
+        if not found:
+            self.fail("a flow list must end on its line and hold only plain or quoted values")
+        items = [item.strip() for item in found.group(1).split(",")]
+        if items and not items[-1]:
+            items.pop()
+        if any(not item for item in items):
+            self.fail("an empty item in a flow list")
+        return [self.scalar(item, indent) for item in items]
+
+    def block(self, rest, indent):
+        found = re.fullmatch(r"([|>])([+-]?)\s*(?:#.*)?", rest)
+        if not found:
+            self.fail("a block scalar with an indentation indicator is outside the YAML Vesper reads")
+        style, chomp = found.groups()
+        lines = []
+        while self.at < len(self.lines):
+            line = self.lines[self.at]
+            if line.strip() and len(line) - len(line.lstrip(" ")) <= indent:
+                break
+            lines.append(line)
+            self.at += 1
+        content = [line for line in lines if line.strip()]
+        if not content:
+            return ""
+        width = len(content[0]) - len(content[0].lstrip(" "))
+        if any(len(line) - len(line.lstrip(" ")) < width for line in content):
+            self.fail("a block scalar line is less indented than its first line")
+        body = [line[width:] if line.strip() else "" for line in lines]
+        trailing = 0
+        while body and body[-1] == "":
+            body.pop()
+            trailing += 1
+        if style == "|":
+            text = "\n".join(body)
+        else:
+            text = ""
+            for index, line in enumerate(body):
+                text += line if index == 0 or line == "" or body[index - 1] == "" else " " + line
+                if line == "":
+                    text += "\n"
+        return text if chomp == "-" else text + "\n" * (1 + (trailing if chomp == "+" else 0))
+
+
+def read_workflow(text):
+    """The workflow as nested dicts, lists and strings (every scalar stays a string; `on` is a key)."""
+    workflow = Reader(text).document()
+    require(isinstance(workflow, dict), "a workflow is a mapping")
+    return workflow
+
+
+def jobs_steps(workflow):
+    """(job name, job, its steps) for every job. A job that calls a reusable workflow has no steps."""
+    jobs = workflow.get("jobs")
+    require(isinstance(jobs, dict) and jobs, "the workflow has no jobs")
+    found = []
+    for name, job in jobs.items():
+        require(isinstance(job, dict), f"job {name} is not a mapping")
+        steps = job.get("steps") or []
+        require(isinstance(steps, list) and all(isinstance(step, dict) for step in steps),
+                f"job {name}: steps must be a list of mappings")
+        found.append((name, job, steps))
+    return found
+
+
+# --- CI runs the contract's gates -----------------------------------------------------------------
+
+def ci_gates(contract):
+    """(the command gates a project's CI runs, by ID; the IDs that stay in Vesper's sandbox)."""
+    runs, vesper_only = {}, set()
+    for check in contract["checks"]:
+        if "command" in check and "overlay" not in check:
+            runs[check["id"]] = check
+        else:
+            vesper_only.add(check["id"])
+    return runs, vesper_only
+
+
+def gate_problems(contract, text):
+    """What keeps ci.yml from running exactly the contract's command gates; empty when it does."""
+    try:
+        jobs = jobs_steps(read_workflow(text))
+    except BuilderError as exc:
+        return [f"{CI_FILE} is unreadable: {exc}"]
+    gates, vesper_only = ci_gates(contract)
+    problems, seen = [], set()
+    for job_name, job, steps in jobs:
+        for step in steps:
+            name = step.get("name")
+            if not isinstance(name, str):
+                continue
+            where = f"job {job_name}, step {name}"
+            if name in gates:
+                seen.add(name)
+                check = gates[name]
+                expected = shlex.join(check["command"])
+                run = step.get("run")
+                run = run[:-1] if isinstance(run, str) and run.endswith("\n") else run
+                skip = [f"the {place}" for place, item in (("job", job), ("step", step)) if "if" in item]
+                tolerated = [item.get("continue-on-error") for item in (job, step)
+                             if item.get("continue-on-error") not in (None, "false")]
+                if run != expected:
+                    problems.append(f"{where} runs {run!r}; the gate's command, word for word, is: {expected}")
+                elif skip:
+                    problems.append(f"{where}: an `if:` on {' and '.join(skip)} lets CI skip the gate; "
+                                    "run it on every event")
+                elif check.get("blocking", True) and tolerated:
+                    problems.append(f"{where}: continue-on-error lets CI pass when the gate fails; "
+                                    "the gate blocks, so remove it")
+                elif not check.get("blocking", True) and "true" not in tolerated:
+                    problems.append(f"{where}: the gate only records (blocking false), so its step needs "
+                                    "continue-on-error: true")
+            elif name in vesper_only:
+                problems.append(f"{where}: {name} runs on Vesper's own files in checks/ (a script or overlay "
+                                "gate), which the project does not ship; it stays in Vesper's sandbox, so "
+                                "leave it out of CI")
+            elif GATE_NAME.fullmatch(name):
+                problems.append(f"{where}: the contract has no gate {name}. CI runs only the contract's gates: "
+                                "add it to the contract through QA, or name the step for what it sets up")
+    for ident, check in gates.items():
+        if ident not in seen:
+            problems.append(f"CI does not run gate {ident}: add a step named {ident} that runs: "
+                            + shlex.join(check["command"]))
+    return problems
+
+
+def gate_report(contract, text):
+    """The vesper.ci gate's log and whether it passed. text is None when ci.yml is gone."""
+    problems = ([f"{CI_FILE} was removed. A project Vesper builds keeps the CI it started with"]
+                if text is None else gate_problems(contract, text))
+    head = f"{CI_GATE}: {CI_FILE} must run exactly the contract's command gates ({RULES})\n"
+    if not problems:
+        gates = ", ".join(ci_gates(contract)[0]) or "none"
+        return head + f"OK: it runs every command gate word for word ({gates})\n", True
+    return head + "".join(f"- {problem}\n" for problem in problems), False
+
+
+def plan_warnings(contract, text):
+    """The plan sheet's warning when the seed's ci.yml does not run the contract's gates yet."""
+    problems = gate_problems(contract, text)
+    if not problems:
+        return []
+    owners = [job["id"] for job in contract["jobs"] if owned(CI_FILE, job["paths"])]
+    who = (f"jobs that may change it: {', '.join(owners)}" if owners else
+           f"no job may change it: give one {CI_FILE} in its paths")
+    shown = "; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else "")
+    return [(f"CI: seed/{CI_FILE} does not run exactly the contract's command gates yet ({shown}). The final "
+            f"job's {CI_GATE} gate fails until it does ({who}).")]
+
+
+def runner_gates(*, git_mode, final, changed, candidate):
+    """The runner's own gates for a job's candidate (P4-T11). In a build run, vesper.ci checks ci.yml on
+    the final job and on a job that changes it, and actionlint checks every workflow file on the final
+    job and on a job that changes one. In Git mode the repository's CI is the user's: only a job that
+    changes a workflow (a CI task) gets actionlint, and ci.yml need not mirror the contract."""
+    gates = []
+    touched = any(is_workflow(path) for path in changed)
+    if not git_mode and (CI_FILE in candidate or CI_FILE in changed) and (final or CI_FILE in changed):
+        gates.append(CI_GATE)
+    workflows = any(is_workflow(path) and entry[0] is not None for path, entry in candidate.items())
+    if workflows and (touched or (final and not git_mode)):
+        gates.append(ACTIONLINT_GATE)
+    return gates
+
+
+def actionlint_check(candidate):
+    """The vesper.actionlint gate for a candidate's inventory: actionlint on each workflow file."""
+    files = sorted(path for path, entry in candidate.items() if is_workflow(path) and entry[0] is not None)
+    return {"id": ACTIONLINT_GATE, "command": [*ACTIONLINT, *files], "timeout": 120}
+
+
+# --- a repository's existing CI against the rule set (Git mode) -----------------------------------
+
+def gap(path, rule, evidence, recommendation, consequence):
+    return {"severity": "advisory", "category": "ci", "path": path, "rule": rule,
+            "evidence": f"{RULES} rule {rule}: {evidence}", "consequence": consequence,
+            "recommendation": recommendation}
+
+
+def triggers(workflow):
+    """The workflow's events as {event: its settings or None}."""
+    events = workflow.get("on")
+    if isinstance(events, str):
+        return {events: None}
+    if isinstance(events, list):
+        return {event: None for event in events if isinstance(event, str)}
+    return events if isinstance(events, dict) else {}
+
+
+def file_gaps(path, workflow, jobs):
+    gaps = []
+    if "permissions" not in workflow or workflow["permissions"] in ("write-all", "read-all"):
+        gaps.append(gap(path, 11, "no `permissions:` at the top, so every job gets the token's default rights",
+                        "Add `permissions: contents: read` at the top; a job that needs more asks in its own block",
+                        "A compromised step can write to the repository"))
+    if "concurrency" not in workflow:
+        gaps.append(gap(path, 8, "no `concurrency:` group, so a new push does not cancel the old run",
+                        "Add a group per workflow and PR or ref, cancel-in-progress on pull requests only",
+                        "Runner time is spent on superseded commits"))
+    events = triggers(workflow)
+    push = events.get("push")
+    if "pull_request" in events and "push" in events and not (
+            isinstance(push, dict) and {"branches", "branches-ignore", "tags"} & push.keys()):
+        gaps.append(gap(path, 9, "`push` on every branch and `pull_request` both run, so a PR commit runs twice",
+                        "Limit `push` to the long-lived branches (`branches: [main]`)",
+                        "Every check runs twice on each PR commit"))
+    untimed = [name for name, job, _ in jobs if "uses" not in job and "timeout-minutes" not in job]
+    if untimed:
+        gaps.append(gap(path, 10, "no `timeout-minutes` on job " + ", ".join(untimed),
+                        "Give every job a timeout of about twice its normal time",
+                        "A hung job holds a runner for six hours"))
+    unpinned, credentials = [], []
+    for name, job, steps in jobs:
+        for action in [job.get("uses")] + [step.get("uses") for step in steps]:
+            if isinstance(action, str) and not action.startswith(("./", "docker://")) \
+                    and not COMMIT.fullmatch(action.rpartition("@")[2]):
+                unpinned.append(action)
+        for step in steps:
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                settings = step.get("with") if isinstance(step.get("with"), dict) else {}
+                if settings.get("persist-credentials") != "false":
+                    credentials.append(name)
+    if unpinned:
+        gaps.append(gap(path, 12, "actions not pinned to a commit SHA: " + ", ".join(sorted(set(unpinned))),
+                        "Pin each to its commit SHA with the version in a comment, and let Dependabot propose updates",
+                        "A moved tag runs code nobody reviewed, with the job's token"))
+    if credentials:
+        gaps.append(gap(path, 6, "actions/checkout keeps the token in .git/config in job "
+                        + ", ".join(sorted(set(credentials))),
+                        "Set `persist-credentials: false` on every checkout",
+                        "Later steps can read and use the token"))
+    return gaps
+
+
+def scans(jobs):
+    return any(str(step.get("uses", "")).startswith("aquasecurity/trivy-action@")
+               or re.search(r"\btrivy\b", str(step.get("run", ""))) for _, _, steps in jobs for step in steps)
+
+
+def rule_gaps(files):
+    """Every gap of a repository's workflows ({path: text}) against the CI rule set, one per rule and file.
+    An unreadable workflow is one gap of its own."""
+    gaps, scanned = [], False
+    for path, text in sorted(files.items()):
+        try:
+            workflow = read_workflow(text)
+            jobs = jobs_steps(workflow)
+        except BuilderError as exc:
+            gaps.append(gap(path, 15, f"Vesper could not read this workflow ({exc}), so it was not checked",
+                            "Check it by hand against the rule set, and run actionlint on it",
+                            "Its gaps are unknown"))
+            continue
+        gaps += file_gaps(path, workflow, jobs)
+        scanned = scanned or scans(jobs)
+    if files and not scanned:
+        gaps.append(gap(WORKFLOWS, 14, "no workflow runs Trivy",
+                        "Add a Trivy job that scans the lockfiles, and the image when the project has a Dockerfile",
+                        "A dependency with a known vulnerability ships unnoticed"))
+    return gaps

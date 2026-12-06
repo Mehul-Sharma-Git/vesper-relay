@@ -47,7 +47,9 @@ task is about CI.
     macOS on pushes to `dev` and `main` only).
 14. **Scans:** Trivy scans the lockfiles, and the image too when the project has a
     Dockerfile (owner, 4 Dec 2026).
-15. **Lint the workflows:** `actionlint` passes on every workflow file (P4-T11).
+15. **Lint the workflows:** `actionlint` passes on every workflow file. Vesper runs it as its own
+    gate, `vesper.actionlint` (pinned in the sandbox image), on any candidate with a workflow file
+    (P4-T11).
 
 ## Shape for a built project
 
@@ -70,3 +72,22 @@ jobs:
 Each job sets `runs-on`, `timeout-minutes`, a pinned checkout with
 `persist-credentials: false`, the toolchain's setup action with its cache, then the gate
 commands exactly as QA's command gates name them.
+
+## How Vesper checks it (P4-T11)
+
+- **One step per gate, named by its ID.** `ci.yml` runs each of the contract's command gates in
+  a step whose `name:` is the gate's ID and whose `run:` is its command word for word, as the
+  shell would quote it (`go vet ./...`; `sh -c '...'` for a gate that is a shell script). A
+  gate step has no `if:` (on the step or its job) and no `continue-on-error`, except a gate that
+  only records (`blocking: false`), whose step needs `continue-on-error: true`. Every other step
+  only sets up (installs a tool, downloads dependencies, fetches data) and is named for that,
+  never with a gate-style ID such as `EXTRA_TESTS`.
+- **Gates on Vesper's own files stay in Vesper.** A script gate in `checks/` and an overlay gate
+  (the design gates) run on files the project does not ship, so they stay out of CI.
+- **The runner's `vesper.ci` gate** reads `.github/workflows/ci.yml` in a build run's candidate,
+  on the final job and on any job that changes it, and fails when a gate is missing, added,
+  changed or skippable. The plan sheet warns when the seed's `ci.yml` does not match yet, and
+  names the jobs that may change it.
+- **Git mode:** the repository's CI is the user's. Vesper reads each workflow against these rules
+  and lists every gap as an advisory in the backlog (`status`), and never edits it unless the task
+  is about CI (a job with the workflow in its paths). Only then does `vesper.actionlint` run.
