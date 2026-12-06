@@ -80,13 +80,33 @@ def architecture_templates(name, text):
                 f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
         missing = [word for word in words if not mentions(body, word)]
         require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
-    # A table row, with or without its outer pipes (GitHub-flavoured Markdown; review note on #98).
     rows = [[cell.strip().lower() for cell in line.strip().strip("|").split("|")]
-            for line in found["components"].splitlines() if "|" in line]
+            for line in table_rows(found["components"])]
     undecided = [item for item in COMPONENTS if not any(
         mentions(row[0], item) and decided(row[1]) for row in rows if len(row) > 1)]
     require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: a table row for each, "
             "whose Decision cell (the second) is now, later (and its trigger) or no")
+
+
+DELIMITER = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
+
+
+def table_rows(text):
+    """The rows of each table in ``text``: a header line, its delimiter row, then every following line
+    with a |. Outer pipes are optional (GitHub-flavoured Markdown; review note on #98); a line with a
+    | outside a table is prose, not a row (round-1 note on #100)."""
+    rows, lines, index = [], text.splitlines(), 0
+    while index < len(lines):
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        if "|" in lines[index] and "|" in following and DELIMITER.fullmatch(following):
+            rows.append(lines[index])  # the header; its delimiter row is skipped
+            index += 2
+            while index < len(lines) and "|" in lines[index]:
+                rows.append(lines[index])
+                index += 1
+        else:
+            index += 1
+    return rows
 
 
 def decided(cell):
@@ -179,14 +199,15 @@ def record_status(text):
 def find_record(records, number):
     """(status, path) of decision record ADR-``number`` among ``records`` (all_records), else None.
     The status is None when the record has no Status: line. An accepted record is never edited, so
-    one that another accepted record supersedes is "superseded by ADR-NNNN" here; a proposed record
-    that would supersede it is not the owner's answer yet (round-2 note on #99)."""
+    one that another record supersedes is "superseded by ADR-NNNN" here. A superseding record counts
+    once it was accepted, even if it was superseded in turn; a proposed one (or one without a
+    Status: line) is not the owner's answer yet (round-2 note on #99, round-1 blocker on #100)."""
     for cited, path, text in records:
         if cited != number:
             continue
         status = record_status(text)
         later = [other for other, _, body in records if other != number and number in superseded_numbers(body)
-                 and record_status(body) == "accepted"]
+                 and record_status(body) not in (None, "proposed")]
         if later:
             return f"superseded by ADR-{later[0]}", path
         return status, path

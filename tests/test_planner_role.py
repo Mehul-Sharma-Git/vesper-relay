@@ -207,6 +207,22 @@ class DecisionTests(unittest.TestCase):
         self.plan([{"id": "database", "record": "ADR-0001", "jobs": ["J"]}])
         self.runner.review()
 
+    def test_a_record_superseded_in_turn_still_replaces_the_one_it_names(self):
+        # Round-1 blocker on #100: ADR-0002 was itself replaced, but it still replaced ADR-0001.
+        self.adr(1, "Database: SQLite", where="seed/docs/adr")
+        folder = self.root / "plan" / "adr"
+        folder.mkdir(parents=True)
+        (folder / "0002-database-neon.md").write_text(test_tech_lead.record(
+            2, "Database: Neon", status="superseded by ADR-0003", supersedes="ADR-0001"))
+        (folder / "0003-database-turso.md").write_text(
+            test_tech_lead.record(3, "Database: Turso", supersedes="ADR-0002"))
+        for number, later in (("ADR-0001", "ADR-0002"), ("ADR-0002", "ADR-0003")):
+            with self.subTest(number), self.assertRaisesRegex(BuilderError, f"{number} is superseded by {later}"):
+                self.plan([{"id": "database", "record": number, "jobs": ["J"]}])
+                self.runner.review()
+        self.plan([{"id": "database", "record": "ADR-0003", "jobs": ["J"]}])
+        self.runner.review()
+
     def test_the_records_are_read_once_per_review(self):
         # Round-2 note on #99: find_record read every record once per decision.
         from builder import planning

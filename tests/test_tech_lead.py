@@ -196,6 +196,11 @@ class ArchitectureTemplateTests(unittest.TestCase):
         self.write_architecture(head + "## Components\n" + bare.replace("Cache | no |", "Cache | |") + "\n")
         with self.assertRaisesRegex(BuilderError, "must decide cache"):
             self.runner.review()
+        # Prose with a | is not a table row (round-1 note on #100).
+        prose = MEMO.replace("| Cache | no | Reads are cheap |\n", "") + "\nCache | no, we said so above.\n"
+        self.write_architecture(prose)
+        with self.assertRaisesRegex(BuilderError, "must decide cache"):
+            self.runner.review()
 
     def test_focused_depth_needs_no_memo(self):
         self.focused()
@@ -344,6 +349,18 @@ class DeliveryTests(unittest.TestCase):
             for folder in read_only if job == "J1" else ():
                 (workspace / folder).chmod(0o555)
             self.command("submit", attempt["id"])
+
+    def test_a_cleanup_that_fails_never_hides_the_export_error(self):
+        # Round-1 note on #100: removing the delivery copy is best effort.
+        self.finished({"0001-file-layout.md": record(1, "File layout")})
+
+        def busy(path):  # fails only on the cleanup, once the delivery copy exists
+            if path.exists():
+                raise OSError("busy")
+        with mock.patch("pathlib.Path.rename", side_effect=OSError("disk full")), \
+                mock.patch("builder.runner.remove_tree", side_effect=busy), \
+                self.assertRaisesRegex(OSError, "disk full"):
+            Runner(self.project).export(self.project.parent / "export")
 
     def test_a_failed_export_leaves_no_delivery_copy(self):
         # Review note on #98: the copy in .builder/delivery/ was removed only when export succeeded.
@@ -513,6 +530,7 @@ class SpikeTests(unittest.TestCase):
                 self.assertRaisesRegex(BuilderError, r"exited 1\n") as failed:
             self.spike()
         self.assertNotIn("kept in", str(failed.exception))
+        self.assertEqual(list((self.root / ".builder" / "spikes").glob("*/spike.md")), [])  # no partial copy
 
     def test_a_finished_spike_whose_report_cannot_be_kept_says_why(self):
         self.stand_in()

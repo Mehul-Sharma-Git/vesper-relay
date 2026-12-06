@@ -247,6 +247,15 @@ def remove_tree(path):
         shutil.rmtree(path, **({"onexc": opened} if sys.version_info >= (3, 12) else {"onerror": opened}))
 
 
+def discard_tree(path):
+    """remove_tree as cleanup after a failure or a finished export: best effort, so it never hides the
+    error that is already on its way out (round-1 note on #100)."""
+    try:
+        remove_tree(path)
+    except OSError:
+        pass
+
+
 def gate_environment(temp, gate_env, path=os.defpath, dependencies=None):
     """The same fixed environment for every gate: home and tool caches live in the gate's temp dir.
 
@@ -598,7 +607,7 @@ class Runner:
             require(fingerprint(inventory(self.snapshot(state))) == state["snapshot_digest"],
                     "Accepted snapshot changed while the delivery was prepared")
         except BaseException:
-            remove_tree(target)
+            discard_tree(target)
             raise
         return target
 
@@ -1504,7 +1513,7 @@ class Runner:
             return self.export_delivery(state, known, delivered, destination)
         finally:
             if delivered != self.snapshot(state):
-                remove_tree(delivered)  # rebuilt by every delivery; nothing reads it after (note on #98)
+                discard_tree(delivered)  # rebuilt by every delivery; nothing reads it after (note on #98)
 
     def export_delivery(self, state, known, delivered, destination):
         from .planning import delivered_records

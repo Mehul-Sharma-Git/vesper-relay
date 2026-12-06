@@ -134,6 +134,7 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
             copy_file(report, folder / REPORT)
         except (BuilderError, OSError) as error:  # never hides the exit code (review note on #98)
             text, problem = None, error
+            (folder / REPORT).unlink(missing_ok=True)  # no partial copy (round-1 note on #100)
         kept = f" (its report so far is kept in {folder.relative_to(runner.root) / REPORT})" if text is not None else ""
         require(code == 0, f"Technical lead brain {brain.name} exited {code}{kept}\n{said[-3500:]}")
         if problem is not None:
