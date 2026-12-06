@@ -599,7 +599,14 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   (`decisions_section`, `waiting_decisions`, `decision_lines`, which `builder/sheets.py` calls),
   `builder/team.py` (what counts toward a role's revision),
   `builder/runner.py` (`verify`, which both `submit` and `run` call), `builder/seeds.py`, `seeds/*.json`.
-- **Change:**
+- **Change** `team/skills/owner-decisions/SKILL.md`, `team/skills/discovery/SKILL.md`,
+  `team/roles/planner.md`, `team/roles/technical-lead.md`, the frontend skills
+  (`team/skills/vite-app/`, `astro-site/`, `storybook-components/`, `frontend-delivery/`),
+  `team/knowledge/technical-lead/capabilities.md` (new), `team/knowledge/backend/dependencies.md`,
+  `docs/PLANNER.md`, `docs/USAGE.md`, `builder/planning.py`, `builder/sheets.py`,
+  `builder/runner.py` (`verify`), `builder/contracts.py`, a new `builder/dependencies.py` for
+  item 4's check, `builder/seeds.py`, `vesper.py` (`start`), `seeds/*.json`, the fixture's
+  `plan/planning.json` (`architecture.revision` and `decisions`), `verify-facts.sh` and tests:
   1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
      database, hosting, auth and deployment: the **stack** (language per part, Go first as
      above); the **framework**, always (the needs table gives the recommendation, not the
@@ -624,7 +631,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   4. **Approved packages.** A library decision lists the packages it approves
      (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry), including
      its companion packages (`@types/*`, plugins, codegen), so those are not asked about
-     separately. **For every candidate Vesper checks** (in `Runner.verify`, which both
+     separately; the components decision's `packages` covers the registry dependencies of
+     every entry in the designer's `components.json` (shadcn's `@radix-ui/react-*`,
+     `lucide-react`, Kokonut's and Bklit's), so `J_COMPONENTS` is not sent back for a routine
+     component. **For every candidate Vesper checks** (in `Runner.verify`, which both
      `submit` and automatic `run` call), whether or not the contract has a `build` step, and
      before build setup and the gates (so an unapproved package is never installed), Vesper
      reads every file in the candidate that a package manager reads to decide which packages
@@ -632,8 +642,11 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      `pnpm-workspace.yaml` (`overrides`, `catalog` and `catalogs`), `.pnpmfile.cjs` (a
      candidate that adds or changes one is sent back, since its hooks can rewrite any
      dependency, and so is an `.npmrc` that names another hook file with `pnpmfile` or
-     `global-pnpmfile`), `.npmrc` and `.yarnrc.yml` (a `yarnPath` is sent back too), each
-     `go.mod` and `go.work`. A direct dependency no accepted decision approves (a seed's
+     `global-pnpmfile`), `.npmrc` and `.yarnrc.yml` (a `yarnPath` or `plugins` entry is sent
+     back too), each `go.mod` and `go.work`. A `packageManager` field must name a plain
+     `name@version` (no URL), like the seeds'. Files inside the contract's ignored build
+     directories (such as `node_modules/`) are never read; outside them, every such file
+     counts wherever it sits. A direct dependency no accepted decision approves (a seed's
      packages count as approved only while the seed decision that brings them is accepted)
      sends the candidate back, naming each package and telling the worker to ask the planner;
      the refusal is recorded as its own kind (`dependencies`), not as an integrity failure.
@@ -656,12 +669,16 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
        `@scope:registry`, yarn's `npmRegistryServer`) other than the public npm registry is
        sent back unless an accepted decision names it. Go's proxy and checksum settings are
        environment variables the runner controls (it builds the gate and setup environment
-       from scratch), so a candidate cannot set them through these files. Setup and gates run
-       with `GOTOOLCHAIN=local`, so a `toolchain` or newer `go` line in `go.mod` fails against
-       the image's Go instead of downloading another toolchain.
+       from scratch), so a candidate cannot set them through these files; `gate_env` may pass
+       a host value of `GOPROXY` only because the project owner approved the contract that
+       names it. Setup and gates run with `GOTOOLCHAIN=local`, which joins `GATE_FIXED_ENV` in
+       `builder/contracts.py` so `gate_env` cannot replace it: a `toolchain` or newer `go` line
+       in `go.mod` fails against the image's Go instead of downloading another toolchain.
 
      The backend pack's "no web framework ..." becomes "the standard library is the
-     recommended API style; another is the owner's choice". The frontend role already allows
+     recommended API style; another is the owner's choice", and its "no `replace` directives
+     pointing at local paths" allows a path inside the project (a multi-module layout), so
+     the pack and the check agree. The frontend role already allows
      only the approved spec's dependencies (`team/roles/frontend.md`); its skills say the same
      and tie it to the decisions' `packages`.
   5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
@@ -673,11 +690,15 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
      P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
      refuses a plan whose seed decision lists no job while the plan has one. A different
-     answer means the plan's first job adapts the seed and removes the declined choice's
-     packages (or the plan starts without one): `J_COMPONENTS` for a frontend seed, since
-     P4-T4's components-first rule makes it the first frontend job, otherwise the job every
-     other job depends on: a seed's packages pass item 4's check only while the
-     seed decision that brings them is accepted.
+     answer is recorded as usual, and the decision's `packages` become the owner's choice's
+     (item 4 reads `packages`, never the seed's original list). The plan's first job then
+     adapts the seed and removes the declined choice's packages: `J_COMPONENTS` for a
+     frontend seed, otherwise the first job. Every other job, frontend or not, depends on
+     that job, and `review` refuses a plan where one does not, since a job that ran first
+     would be sent back over the declined packages still in the tree. To drop the seed
+     altogether the owner starts a new run without `--seed`. a seed's packages pass item 4's check only while the
+     seed decision that brings them is accepted, and only the packages that decision now
+     lists.
   6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
      lead's revision (its knowledge pack and core skills count toward it): update the
      fixture's `planning.json` `architecture.revision` in the same PR, as P4-T6 and P4-T7
@@ -698,6 +719,6 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   `workspace:` spec or a Go `replace` to a directory inside the candidate)
   even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
   dependencies of its own); each seed manifest lists its decisions and covers every direct dependency of its seed, `start --seed` drafts them
-  as open, `review` refuses a seed decision with no job once the plan has jobs, and `approve`
+  as open, `review` refuses a seed decision with no job once the plan has jobs, and a declined seed choice whose adapting job some other job does not depend on, and `approve`
   refuses until they are recorded; a
   full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.
