@@ -598,14 +598,15 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   `team/knowledge/backend/dependencies.md`, `docs/PLANNER.md`, `builder/planning.py`
   (`decisions_section`, `waiting_decisions`, `decision_lines`, which `builder/sheets.py` calls),
   `builder/team.py` (what counts toward a role's revision),
-  `builder/runner.py` (`submit` checks), `builder/seeds.py`, `seeds/*.json`.
+  `builder/runner.py` (`verify`, which both `submit` and `run` call), `builder/seeds.py`, `seeds/*.json`.
 - **Change:**
   1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
      database, hosting, auth and deployment: the **stack** (language per part, Go first as
      above); the **framework**, always (the needs table gives the recommendation, not the
      choice), and the Go **API style** (standard library, chi, Gin, Echo); and the
      **libraries, per capability the project needs** (state and server data, forms and
-     validation, components, animation, charts, tables, dates, i18n, data access such as
+     validation, routing, styling, components, animation, charts, tables, dates, i18n, tests
+     and tooling (test runners, linters, formatters, Storybook), data access such as
      `database/sql`, sqlc or an ORM, migrations, payments, email, file uploads, maps,
      realtime). Discovery finds which capabilities apply from the kind of project and its
      features; only those are asked. Routine, reversible choices (names, file layout,
@@ -623,10 +624,14 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   4. **Approved packages.** A library decision lists the packages it approves
      (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry), including
      its companion packages (`@types/*`, plugins, codegen), so those are not asked about
-     separately. **At every `submit`**, whether or not the contract has a `build` step, Vesper
+     separately. **For every candidate Vesper checks** (in `Runner.verify`, which both
+     `submit` and automatic `run` call), whether or not the contract has a `build` step, and
+     before build setup and the gates (so an unapproved package is never installed), Vesper
      reads every file in the candidate that a package manager reads to decide which packages
-     to fetch: each `package.json`, `pnpm-workspace.yaml` (`overrides`, `catalog` and
-     `catalogs`), `.npmrc` and `.yarnrc.yml`, each `go.mod` and `go.work`. A direct dependency
+     to fetch: each `package.json` (including `pnpm.overrides` and `pnpm.packageExtensions`),
+     `pnpm-workspace.yaml` (`overrides`, `catalog` and `catalogs`), `.pnpmfile.cjs` (a
+     candidate that adds or changes one is sent back, since its hooks can rewrite any
+     dependency), `.npmrc` and `.yarnrc.yml`, each `go.mod` and `go.work`. A direct dependency
      the candidate adds that neither the seed brings under an accepted decision nor an
      accepted decision approves sends the candidate back, naming the package and telling the
      worker to ask the planner. In Git mode it counts only what the candidate adds over the
@@ -644,9 +649,11 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
        they point at, and are sent back unless that package is approved. Pointers inside the
        candidate itself are fine: a `workspace:` spec, a `file:` or `link:` path, or a Go
        `replace` or `use` to a directory within the candidate (a multi-module layout).
-     - **Registries.** A registry setting (`registry`, a scoped `@scope:registry`, yarn's
-       `npmRegistryServer`) other than the public npm registry, and a `GOPROXY`, `GOFLAGS` or
-       `GONOSUMDB` setting a candidate adds, is sent back unless an accepted decision names it.
+     - **Registries.** A registry setting in those files (`registry`, a scoped
+       `@scope:registry`, yarn's `npmRegistryServer`) other than the public npm registry is
+       sent back unless an accepted decision names it. (Go's proxy and checksum settings are
+       environment variables the runner sets for setup and gates; a candidate cannot set them
+       through these files.)
 
      The backend pack's "no web framework ..." becomes "the standard library is the
      recommended API style; another is the owner's choice". The frontend role already allows
@@ -655,12 +662,14 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
      decisions it presumes (`"decisions"`: ID, choice, packages). `vesper start --seed` drafts
      them as open decisions marked `"seed": true` in `plan/planning.json`, which the planner
-     puts on the recommended set. When the planner adds the
+     puts on the recommended set. Every direct dependency a seed has belongs to one of its
+     decisions (a test checks each seed's `package.json` and `go.mod` against its manifest),
+     so a fresh seeded candidate passes item 4's check once those decisions are accepted. When the planner adds the
      jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
      P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
      refuses a plan whose seed decision lists no job while the plan has one. A different
-     answer means the first job adapts the seed and removes the declined choice's packages
-     (or the plan starts without one): a seed's packages pass item 4's check only while the
+     answer means a job that runs before every other job (ahead of `J_COMPONENTS`) adapts
+     the seed and removes the declined choice's packages (or the plan starts without one): a seed's packages pass item 4's check only while the
      seed decision that brings them is accepted.
   6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
      lead's revision (its knowledge pack and core skills count toward it): update the
@@ -676,11 +685,12 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   candidate that adds an unapproved npm package (in any of the four dependency fields) or a
   direct Go module (naming it), and one that smuggles a package in under an approved name (an
   `npm:` alias, an override or catalog in `pnpm-workspace.yaml`, a `replace` in `go.mod` or
-  `go.work` to another module, a changed registry), in a run with and in one without a
-  contract `build` step, and accepts one whose packages an accepted decision approves (and a
+  `go.work` to another module, a changed registry, an added `.pnpmfile.cjs`), through
+  `submit` and through `run` (a stand-in worker), in a run with and in one without a contract
+  `build` step, before build setup runs, and accepts one whose packages an accepted decision approves (and a
   `workspace:` spec or a Go `replace` to a directory inside the candidate)
   even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
-  dependencies of its own); each seed manifest lists its decisions, `start --seed` drafts them
+  dependencies of its own); each seed manifest lists its decisions and covers every direct dependency of its seed, `start --seed` drafts them
   as open, `review` refuses a seed decision with no job once the plan has jobs, and `approve`
   refuses until they are recorded; a
   full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.
