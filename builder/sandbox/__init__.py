@@ -39,6 +39,7 @@ SANDBOX_DIR = Path(__file__).resolve().parents[2] / "sandbox"
 IMAGE = "vesper-sandbox"
 HOME = "/home/vesper"
 MEMORY = "4g"
+SANDBOX_UID = 10001  # the container's user when the runner is root: the image's `USER 10001`
 PIDS = "1024"
 PROXY_PORT = 8888
 PROXY_LOG_LIMIT = 64_000  # the last characters of the proxy's log kept beside the job's log
@@ -146,6 +147,24 @@ def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=
                network=NETWORKS[operation])
 
 
+def hand_over(job):
+    """When the runner is root, the container runs as SANDBOX_UID (hardening), which cannot write the
+    root-owned folders Vesper made: the worker's /work, a reply's /out, a worker's /handoff (P4-T9),
+    the dependency caches. Each writable mount, and everything in it, is given to that user first;
+    links are changed themselves, never followed. Read-only mounts are left as they are. The runner,
+    as root, still reads and replaces all of it (housekeeping from #103)."""
+    if os.getuid() != 0:
+        return
+    for source, _, readonly in ((job.work, "/work", job.work_readonly), *job.mounts):
+        if readonly:
+            continue
+        os.lchown(source, SANDBOX_UID, SANDBOX_UID)
+        if Path(source).is_dir() and not Path(source).is_symlink():
+            for folder, names, files in os.walk(source):
+                for name in (*names, *files):
+                    os.lchown(os.path.join(folder, name), SANDBOX_UID, SANDBOX_UID)
+
+
 class Sandbox:
     """A backend. ``run`` returns the job's exit status like ``process.run_process``."""
     name = ""
@@ -177,7 +196,7 @@ class Container(Sandbox):
         return self.image_id or self.tag()
 
     def hardening(self):
-        uid, gid = (os.getuid(), os.getgid()) if os.getuid() != 0 else (10001, 10001)
+        uid, gid = (os.getuid(), os.getgid()) if os.getuid() != 0 else (SANDBOX_UID, SANDBOX_UID)
         return ["--init", "--user", f"{uid}:{gid}", "--read-only", "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--memory", MEMORY, "--pids-limit", PIDS,
                 "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=2g,mode=1777",
@@ -319,6 +338,7 @@ class Container(Sandbox):
                 network, proxy = self.start_proxy(job, name, env, cleanup)
             else:
                 network = {"none": "none", "open": self.open_network}[job.network]
+            hand_over(job)
             return run_process(self.run_argv(job, name, network, proxy), cwd=job.work, input_text=input_text,
                                env=env, log=log, timeout=timeout, on_start=on_start or (lambda _: None))
         finally:
