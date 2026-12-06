@@ -631,11 +631,14 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      to fetch: each `package.json` (including `pnpm.overrides` and `pnpm.packageExtensions`),
      `pnpm-workspace.yaml` (`overrides`, `catalog` and `catalogs`), `.pnpmfile.cjs` (a
      candidate that adds or changes one is sent back, since its hooks can rewrite any
-     dependency), `.npmrc` and `.yarnrc.yml`, each `go.mod` and `go.work`. A direct dependency
-     the candidate adds that neither the seed brings under an accepted decision nor an
-     accepted decision approves sends the candidate back, naming the package and telling the
-     worker to ask the planner. In Git mode it counts only what the candidate adds over the
-     repository's baseline.
+     dependency, and so is an `.npmrc` that names another hook file with `pnpmfile` or
+     `global-pnpmfile`), `.npmrc` and `.yarnrc.yml` (a `yarnPath` is sent back too), each
+     `go.mod` and `go.work`. A direct dependency no accepted decision approves (a seed's
+     packages count as approved only while the seed decision that brings them is accepted)
+     sends the candidate back, naming each package and telling the worker to ask the planner;
+     the refusal is recorded as its own kind (`dependencies`), not as an integrity failure.
+     In a build run every direct dependency the candidate has is checked, the seed's
+     included; in Git mode only those the candidate adds over the repository's baseline.
      - **Direct** means: in `package.json`, any of `dependencies`, `devDependencies`,
        `peerDependencies` and `optionalDependencies`; in `go.mod`, a `require` without the
        `// indirect` comment, and a `tool` directive (its package path matches an approved
@@ -651,9 +654,11 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
        `replace` or `use` to a directory within the candidate (a multi-module layout).
      - **Registries.** A registry setting in those files (`registry`, a scoped
        `@scope:registry`, yarn's `npmRegistryServer`) other than the public npm registry is
-       sent back unless an accepted decision names it. (Go's proxy and checksum settings are
-       environment variables the runner sets for setup and gates; a candidate cannot set them
-       through these files.)
+       sent back unless an accepted decision names it. Go's proxy and checksum settings are
+       environment variables the runner controls (it builds the gate and setup environment
+       from scratch), so a candidate cannot set them through these files. Setup and gates run
+       with `GOTOOLCHAIN=local`, so a `toolchain` or newer `go` line in `go.mod` fails against
+       the image's Go instead of downloading another toolchain.
 
      The backend pack's "no web framework ..." becomes "the standard library is the
      recommended API style; another is the owner's choice". The frontend role already allows
@@ -668,8 +673,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
      P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
      refuses a plan whose seed decision lists no job while the plan has one. A different
-     answer means a job that runs before every other job (ahead of `J_COMPONENTS`) adapts
-     the seed and removes the declined choice's packages (or the plan starts without one): a seed's packages pass item 4's check only while the
+     answer means the plan's first job adapts the seed and removes the declined choice's
+     packages (or the plan starts without one): `J_COMPONENTS` for a frontend seed, since
+     P4-T4's components-first rule makes it the first frontend job, otherwise the job every
+     other job depends on: a seed's packages pass item 4's check only while the
      seed decision that brings them is accepted.
   6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
      lead's revision (its knowledge pack and core skills count toward it): update the
