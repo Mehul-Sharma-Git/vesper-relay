@@ -629,7 +629,17 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      `optionalDependencies`; in `go.mod`, a `require` without the `// indirect` comment, and a
      `tool` directive. Transitive dependencies (lockfile entries, `// indirect` requires that
      `go get` and `go mod tidy` write) are never checked, so choosing Gin or pgx brings their
-     own dependencies with it. The backend pack's "no web framework ..." becomes "the standard
+     own dependencies with it. **What a name points at counts, not the name:** an npm version
+     spec that names another package or source (an `npm:` alias, a git or URL spec, `file:`,
+     `link:`), an `overrides`, `pnpm.overrides` or `resolutions` entry pointing at another
+     package, and a go.mod `replace` whose target is another module (or a local path) each add
+     the package they point at, and are sent back unless that package is approved. A `tool`
+     directive names a package path; it matches an approved module when the path is that
+     module or inside it. A library decision's `packages` lists its companion packages too
+     (`@types/*`, plugins, codegen), so those are not asked about separately. The check runs
+     for every run with a contract `build` step (the starter seeds' runs, and any build run);
+     in Git mode it covers only the dependencies the candidate adds over the repository's
+     baseline. The backend pack's "no web framework ..." becomes "the standard
      library is the recommended API style; another is the owner's choice". The frontend role
      already allows only the approved spec's dependencies (`team/roles/frontend.md`); its
      skills say the same and tie it to the decisions' `packages`.
@@ -652,7 +662,9 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   capability in `capabilities.md` has two to four options and a recommendation, and the pack
   has valid front matter; a `decisions` entry's `packages` is validated; `submit` sends back a
   candidate that adds an unapproved npm package (in any of the four dependency fields) or a
-  direct Go module (naming it), and accepts one whose packages an accepted decision approves
+  direct Go module (naming it), and one that smuggles a package in under an approved name (an
+  `npm:` alias, an override, a go.mod `replace` to another module), and accepts one whose
+  packages an accepted decision approves
   even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
   dependencies of its own); each seed manifest lists its decisions, `start --seed` drafts them
   as open, `review` refuses a seed decision with no job once the plan has jobs, and `approve`
