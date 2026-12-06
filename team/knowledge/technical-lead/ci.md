@@ -105,5 +105,4 @@ commands exactly as QA's command gates name them.
   rule 8 for a workflow with no `concurrency:` or one that cancels on every event (not the group's
   shape or a job's own `concurrency:`); and rule 14's lockfile half (any Trivy step counts, the
   image half is not checked). It lists a workflow it cannot read. It does not check rules 1 to 5,
-  7 and 13, which are judgements, or run actionlint on the existing workflows (rule 15, which needs
-  the sandbox).
+  7 and 13, or run actionlint on the existing workflows (rule 15, which needs the sandbox).
