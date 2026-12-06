@@ -33,6 +33,10 @@ Consultants (never granted shell) and every reviewer on the host stay ``read-onl
 ``vesper doctor`` (P1-T11) checks these flags against ``codex exec --help`` (all listed in
 codex-cli 0.170.0, the image's pinned version).
 
+Typed hand-off (P4-T9): a sandboxed worker gets Vesper's hand-off server as
+``-c mcp_servers.vesper_handoff.*`` overrides. With ``approval_policy="never"`` codex-cli 0.170.0
+called it without asking (live in the Docker sandbox, 6 Dec 2026).
+
 Inside a sandbox it logs in through ``~/.codex/auth.json`` mounted read-only (or
 ``OPENAI_API_KEY``).
 """
@@ -76,7 +80,8 @@ class Codex(Adapter):
     binary = "codex"
     capabilities = Capabilities(edit_files=True, run_shell=True, strict_output=False, model_select=True,
                                 effort_select=True, usage_report=True,
-                                sandbox_login=("file", "~/.codex/auth.json"), mcp_servers=True)
+                                sandbox_login=("file", "~/.codex/auth.json"), mcp_servers=True,
+                                typed_handoff=True)
     credentials = ("OPENAI_API_KEY", "CODEX_HOME")
     # The API, plus ChatGPT sign-in (chatgpt.com) and its token refresh (auth.openai.com).
     sandbox_hosts = ("api.openai.com", "chatgpt.com", "auth.openai.com")

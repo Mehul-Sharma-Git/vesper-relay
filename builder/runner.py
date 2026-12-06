@@ -12,10 +12,11 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
+from . import handoff_mcp
 from .amendments import (
     package as checks_package,  # the approved checks plus any added after (P2-T6)
 )
-from .brains import REPLY_LIMIT, launch, parse_result, reply_path, usage
+from .brains import REPLY_LIMIT, launch, parse_result, reply_path, typed_handoff, usage
 from .brains import command as brain_command
 from .brains import tools as brain_tools
 from .brains.mcp import servers_for
@@ -72,6 +73,7 @@ REVIEW_ARTIFACTS_LIMIT = 20_000_000
 EARLIER_BLOCKERS_LIMIT = 20
 DESIGN_SCREENS_LIMIT = 400  # side-by-side screenshots listed for the designer's review (P4-T3)
 EARLIER_EVIDENCE_LIMIT = 600
+HANDOFF_FOLDER = "handoff"  # an attempt's typed hand-off folder, mounted at /handoff (P4-T9)
 # A retry's brief carries every earlier failure of its job, each cut to an equal share of this.
 HISTORY_LIMIT = 12_000
 FAILURE_LABELS = {"check": "failed a gate", "review": "rejected by the independent reviewer",
@@ -685,7 +687,8 @@ class Runner:
     def attempt_dir(self, attempt):
         return self.control / "attempts" / attempt["id"]
 
-    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False, model=None):
+    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False, model=None,
+              handoff=False):
         from .decisions import open_decisions
         job = self.ready(state, contract)
         previous = self.attempts_for(state, job) if job else []
@@ -705,6 +708,9 @@ class Runner:
                    "started_at": stamp(), "base": state["snapshot_id"], "checks": []}
         directory = self.attempt_dir(attempt)
         directory.mkdir(parents=True)
+        if handoff:
+            # P4-T9: the worker's hand-off server writes handoff.json here (mounted at /handoff).
+            (directory / HANDOFF_FOLDER).mkdir()
         workspace = directory / "workspace"
         carried = self.carried_candidate(state, job, previous, base)
         if carried:
@@ -741,7 +747,7 @@ class Runner:
         prompt = worker_prompt(contract, job, self.approval(state) / "plan", state["bundle"]["plan"],
                                attempt_history(previous), state["bundle"].get("intake"), specialist,
                                state["bundle"].get("planning"), shell=shell, gates=gates, origin=origin,
-                               knowledge_path=knowledge_path)
+                               knowledge_path=knowledge_path, typed_handoff=handoff)
         if "repair" in state["bundle"]:
             proof = state["repair_reproduction"]
             incident = state["bundle"]["repair"].get("source_incident")
@@ -1250,13 +1256,41 @@ class Runner:
             row.pop("at", None)
         calibration.append(self.root, rows)
 
+    def typed_claims(self, attempt):
+        """The claims of a typed hand-off (P4-T9) as the reviewer gets them, or None when the attempt
+        had no hand-off tool or its hand-off is missing or invalid; then the attempt records why in a
+        warning and the final message's labelled claims stand in."""
+        folder = self.attempt_dir(attempt) / HANDOFF_FOLDER
+        if not folder.is_dir():
+            return None  # no hand-off tool: the final message is the hand-off, as before P4-T9
+        data, problem = handoff_mcp.read(folder / "handoff.json")
+        if data is None:
+            attempt["handoff"] = {"via": "final message"}
+            reason = (f"The worker's submit_handoff hand-off was invalid ({problem[:500]})" if problem
+                      else "The worker gave no hand-off through submit_handoff")
+            self.warn(attempt, reason + "; its claims were read from its final message instead")
+            return None
+        attempt["handoff"] = {"via": "submit_handoff", "summary": data["summary"],
+                              **{key: data[key] for key in ("changed", "blocked") if key in data}}
+        if "blocked" in data:
+            self.warn(attempt, f"The worker reported it was blocked: {data['blocked']}")
+        return handoff_mcp.claim_lines(data)
+
+    @staticmethod
+    def warn(attempt, warning):
+        attempt.setdefault("warnings", []).append(warning)
+        print(f"{attempt['job']} | warning: {warning}", file=sys.stderr, flush=True)
+
     def keep_claims(self, state, job, brain, log):
-        """Keep the labelled claims of a launched worker's hand-off for the reviewer (P3-T1). Workers
-        write no reasoning note (P3-T1b, finding 65), so nothing else is kept and nothing is
-        rejected here: a hand-off with no labelled claim gives the attempt a warning at any depth."""
+        """Keep the labelled claims of a launched worker's hand-off for the reviewer (P3-T1): the
+        typed hand-off's (P4-T9) when the worker had the tool and used it, else the final message's.
+        Workers write no reasoning note (P3-T1b, finding 65), so nothing else reaches the reviewer and
+        nothing is rejected here: a hand-off with no labelled claim gives the attempt a warning at any
+        depth."""
         attempt = state["active"]
         said = brain.adapter.summary(read_tail(log, limit=200_000) if log.is_file() else "")  # may keep no log
-        attempt["claims"], left_out = labelled_claims(said)
+        typed = self.typed_claims(attempt)
+        attempt["claims"], left_out = (typed, 0) if typed is not None else labelled_claims(said)
         deviations = design_deviations(said)
         if deviations:
             # P4-T4: each declared design deviation is a design backlog item the designer's review decides.
@@ -1274,11 +1308,12 @@ class Runner:
                             f"{'were' if shortened > 1 else 'was'} cut to {CLAIM_LENGTH} characters; the reviewer "
                             "sees each marked (cut)")
         if not attempt["claims"]:
-            warnings.append("The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
+            warnings.append("The worker's hand-off (submit_handoff) carried no claims; the reviewer treats "
+                            "everything it says as unverified" if typed is not None else
+                            "The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
                             "the reviewer treats everything it says as unverified")
         for warning in warnings:
-            attempt.setdefault("warnings", []).append(warning)
-            print(f"{job['id']} | warning: {warning}", file=sys.stderr, flush=True)
+            self.warn(attempt, warning)
         self.save(state)
 
     def run_gates(self, state, contract, job, candidate, proposed, directory, launcher):
@@ -1454,8 +1489,10 @@ class Runner:
                     brain_command(explorer, "worker", launcher, trust_host)
             # Shell only inside a real sandbox backend (P1-T10); the prompt says so only then.
             shell = "shell" in brain_tools(brain, "worker", ready["role"], isinstance(launcher, Sandbox))
+            typed = typed_handoff(brain, launcher)  # P4-T9: the hand-off tool, inside a sandbox only
             job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
-                                                         sandboxed=isinstance(launcher, Sandbox), model=brain.model)
+                                                         sandboxed=isinstance(launcher, Sandbox), model=brain.model,
+                                                         handoff=typed)
             pack_copy = self.attempt_dir(attempt) / "knowledge"
             log = self.attempt_dir(attempt) / "worker.log"
             print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}", file=sys.stderr, flush=True)
@@ -1469,7 +1506,8 @@ class Runner:
             code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                           timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
                           ledger={"run": self.root, "job": job["id"], "role": job["role"]},
-                          knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers)
+                          knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
+                          handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))

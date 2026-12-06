@@ -40,6 +40,8 @@ class Capabilities(NamedTuple):
     usage_report: bool    # reports tokens or usage per call
     sandbox_login: tuple  # ("env", NAME) or ("file", PATH mounted read-only) inside the sandbox
     mcp_servers: bool = False  # can be given MCP servers per call (P4-T2; used only inside a sandbox)
+    # starts Vesper's hand-off server for a worker and calls submit_handoff (P4-T9; sandbox only)
+    typed_handoff: bool = False
 
 
 class Adapter:
