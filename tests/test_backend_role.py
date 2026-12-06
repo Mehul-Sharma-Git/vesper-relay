@@ -139,14 +139,17 @@ class GateTests(unittest.TestCase):
         self.assertEqual(commands["GO_VET"], "go vet ./...")
         self.assertEqual(commands["GO_STATICCHECK"], "staticcheck ./...")
         self.assertEqual(commands["GO_LINT"], "golangci-lint run")
-        self.assertEqual(commands["GO_VULN"], "govulncheck ./...")
+        self.assertEqual(commands["GO_VULN"], 'sh -c govulncheck -db "file://$PWD/.vulndb" ./...')
+        # P4-T8: gates have no network, so build setup fetches the database GO_VULN reads.
+        self.assertEqual(qa.GO_BUILD["ignore"], [".vulndb"])
+        self.assertIn("https://vuln.go.dev/vulndb.zip", " ".join(qa.GO_BUILD["setup"][-1]))
         self.assertEqual(commands["GO_TEST"], "go test -race ./...")
         contract = {"team": 1, "title": "Go", "delivery": "local patch",
                     "requirements": [{"id": "R", "description": "Go quality", "checks": [g["id"] for g in qa.GO_GATES]}],
                     "checks": [{key: gate[key] for key in ("id", "command", "timeout")} for gate in qa.GO_GATES],
                     "jobs": [{"id": "J", "role": "backend", "goal": "Serve notes", "paths": ["server.go"],
                               "depends_on": [], "checks": [gate["id"] for gate in qa.GO_GATES]}]}
-        validate(contract, {})
+        validate({**contract, "build": qa.GO_BUILD}, {})
 
     def run_gate(self, gate, work, path):
         program = shutil.which(gate["command"][0] if gate["id"] != "GO_FMT" else "gofmt", path=path)
@@ -162,6 +165,9 @@ class GateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp) / "service"
             shutil.copytree(SERVICE, work)
+            for command in qa.GO_BUILD["setup"]:  # what build setup does first (network)
+                subprocess.run(command, cwd=work, env={**os.environ, "PATH": path, "GOTOOLCHAIN": "local"},
+                               check=True, capture_output=True, timeout=600)
             for gate in qa.GO_GATES:
                 with self.subTest(gate=gate["id"]):
                     result = self.run_gate(gate, work, path)
@@ -198,11 +204,10 @@ class QaOfferTests(unittest.TestCase):
         for gate in qa.GO_GATES:
             with self.subTest(gate=gate["id"]):
                 self.assertIn(json.dumps(gate["command"]), brief)
-        # Until P4-T8 the sandbox cannot run four of them, and QA is told which (finding 77).
-        start = brief.index("finding 77")
-        note = brief[start:brief.index("- GO_", start)]  # the note alone, not the gate list after it
-        for name in ("GO_TEST", "GO_STATICCHECK", "GO_LINT", "GO_VULN"):
-            self.assertIn(name, note)
+        # P4-T8: the image runs all six (finding 77), so QA is offered every one, with no note
+        # leaving any out, and the build step GO_VULN's database needs.
+        self.assertNotIn("finding 77", brief)
+        self.assertIn(json.dumps(qa.GO_BUILD), brief)
 
     def test_a_plan_without_a_backend_job_is_not_offered_them(self):
         contract = json.loads((self.root / "plan/contract.json").read_text())

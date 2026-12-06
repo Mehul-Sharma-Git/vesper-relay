@@ -1,0 +1,12 @@
+# golangci-lint v2 (GO_LINT). The standard linters plus a few that catch real defects in a
+# service: unclosed bodies, requests without a context, wrapped-error comparisons and the
+# gosec security checks. Silence a finding only with a //nolint comment that says why.
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - noctx

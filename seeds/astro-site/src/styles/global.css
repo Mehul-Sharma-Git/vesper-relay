@@ -1,0 +1,26 @@
+/* The Tailwind CSS v4 entry, for .astro markup and React islands alike. Colours, sizes and
+   motion come from theme.css, generated from tokens.json (`pnpm run theme`); write classes
+   such as bg-background or rounded-md, never raw values. */
+@import "tailwindcss";
+@import "./theme.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
