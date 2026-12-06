@@ -131,7 +131,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Backend | Go (standard library first, OpenAPI contract, versioned migrations) |
 | Frontend | React + TypeScript strict |
 | Framework | Recommended from the project's needs (table below), and always the owner's choice (P4-T14); Next.js is recommended only where the table names it |
-| State and server data | Redux Toolkit + RTK Query everywhere; endpoints generated from the OpenAPI spec |
+| State and server data | Redux Toolkit + RTK Query (recommended for every frontend); endpoints generated from the OpenAPI spec |
 | Routing | React Router (data router) |
 | Styling | Tailwind CSS v4, generated from designer tokens |
 | Components | shadcn/ui always re-themed; Kokonut UI and Bklit UI via the shadcn registry; React Aria for complex widgets |

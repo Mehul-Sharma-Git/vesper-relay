@@ -621,35 +621,47 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      is recorded (a decision record per decision, or one record for the accepted set that lists
      every line) with the owner's words, and `plan/planning.json` `decisions` points at it.
   4. **Approved packages.** A library decision lists the packages it approves
-     (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry). At `submit`,
-     Vesper reads every `package.json` and `go.mod` in the candidate. A **direct** dependency it
-     adds that neither the seed has nor an accepted decision approves sends the candidate back,
-     naming the package and telling the worker to ask the planner. Direct means: in
-     `package.json`, any of `dependencies`, `devDependencies`, `peerDependencies` and
-     `optionalDependencies`; in `go.mod`, a `require` without the `// indirect` comment, and a
-     `tool` directive. Transitive dependencies (lockfile entries, `// indirect` requires that
-     `go get` and `go mod tidy` write) are never checked, so choosing Gin or pgx brings their
-     own dependencies with it. **What a name points at counts, not the name:** an npm version
-     spec that names another package or source (an `npm:` alias, a git or URL spec, `file:`,
-     `link:`), an `overrides`, `pnpm.overrides` or `resolutions` entry pointing at another
-     package, and a go.mod `replace` whose target is another module (or a local path) each add
-     the package they point at, and are sent back unless that package is approved. A `tool`
-     directive names a package path; it matches an approved module when the path is that
-     module or inside it. A library decision's `packages` lists its companion packages too
-     (`@types/*`, plugins, codegen), so those are not asked about separately. The check runs
-     for every run with a contract `build` step (the starter seeds' runs, and any build run);
-     in Git mode it covers only the dependencies the candidate adds over the repository's
-     baseline. The backend pack's "no web framework ..." becomes "the standard
-     library is the recommended API style; another is the owner's choice". The frontend role
-     already allows only the approved spec's dependencies (`team/roles/frontend.md`); its
-     skills say the same and tie it to the decisions' `packages`.
+     (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry), including
+     its companion packages (`@types/*`, plugins, codegen), so those are not asked about
+     separately. **At every `submit`**, whether or not the contract has a `build` step, Vesper
+     reads every file in the candidate that a package manager reads to decide which packages
+     to fetch: each `package.json`, `pnpm-workspace.yaml` (`overrides`, `catalog` and
+     `catalogs`), `.npmrc` and `.yarnrc.yml`, each `go.mod` and `go.work`. A direct dependency
+     the candidate adds that neither the seed brings under an accepted decision nor an
+     accepted decision approves sends the candidate back, naming the package and telling the
+     worker to ask the planner. In Git mode it counts only what the candidate adds over the
+     repository's baseline.
+     - **Direct** means: in `package.json`, any of `dependencies`, `devDependencies`,
+       `peerDependencies` and `optionalDependencies`; in `go.mod`, a `require` without the
+       `// indirect` comment, and a `tool` directive (its package path matches an approved
+       module when the path is that module or inside it). Transitive dependencies (lockfile
+       entries, `// indirect` requires that `go get` and `go mod tidy` write) are never
+       checked, so choosing Gin or pgx brings their own dependencies with it.
+     - **What a name points at counts, not the name.** An npm version spec that names another
+       package or source (an `npm:` alias, a git or URL spec, `file:`, `link:`), a `catalog:`
+       spec (resolved through the catalog it names), an `overrides`, `pnpm.overrides` or
+       `resolutions` entry, and a `replace` in `go.mod` or `go.work` each add the package
+       they point at, and are sent back unless that package is approved. Pointers inside the
+       candidate itself are fine: a `workspace:` spec, a `file:` or `link:` path, or a Go
+       `replace` or `use` to a directory within the candidate (a multi-module layout).
+     - **Registries.** A registry setting (`registry`, a scoped `@scope:registry`, yarn's
+       `npmRegistryServer`) other than the public npm registry, and a `GOPROXY`, `GOFLAGS` or
+       `GONOSUMDB` setting a candidate adds, is sent back unless an accepted decision names it.
+
+     The backend pack's "no web framework ..." becomes "the standard library is the
+     recommended API style; another is the owner's choice". The frontend role already allows
+     only the approved spec's dependencies (`team/roles/frontend.md`); its skills say the same
+     and tie it to the decisions' `packages`.
   5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
      decisions it presumes (`"decisions"`: ID, choice, packages). `vesper start --seed` drafts
-     them as open decisions the planner puts on the recommended set. When the planner adds the
+     them as open decisions marked `"seed": true` in `plan/planning.json`, which the planner
+     puts on the recommended set. When the planner adds the
      jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
      P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
      refuses a plan whose seed decision lists no job while the plan has one. A different
-     answer means the first job adapts the seed (or the plan starts without one).
+     answer means the first job adapts the seed and removes the declined choice's packages
+     (or the plan starts without one): a seed's packages pass item 4's check only while the
+     seed decision that brings them is accepted.
   6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
      lead's revision (its knowledge pack and core skills count toward it): update the
      fixture's `planning.json` `architecture.revision` in the same PR, as P4-T6 and P4-T7
@@ -663,8 +675,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   has valid front matter; a `decisions` entry's `packages` is validated; `submit` sends back a
   candidate that adds an unapproved npm package (in any of the four dependency fields) or a
   direct Go module (naming it), and one that smuggles a package in under an approved name (an
-  `npm:` alias, an override, a go.mod `replace` to another module), and accepts one whose
-  packages an accepted decision approves
+  `npm:` alias, an override or catalog in `pnpm-workspace.yaml`, a `replace` in `go.mod` or
+  `go.work` to another module, a changed registry), in a run with and in one without a
+  contract `build` step, and accepts one whose packages an accepted decision approves (and a
+  `workspace:` spec or a Go `replace` to a directory inside the candidate)
   even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
   dependencies of its own); each seed manifest lists its decisions, `start --seed` drafts them
   as open, `review` refuses a seed decision with no job once the plan has jobs, and `approve`
