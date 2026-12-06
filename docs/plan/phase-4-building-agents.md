@@ -14,7 +14,8 @@ default), which comes third (owner, 5 Dec 2026).
 through the new flow. All design gates pass, the components-first step happens, and the
 owner rates both designs above the same brief done by the same AI without Vesper. The
 exported Pocket Todo includes a CI file that passes `actionlint` and runs the same commands
-as its gates (P4-T11).
+as its gates (P4-T11). Before approval the owner sees the recommended set, with the
+framework and each needed library as a line they can change, and answers it (P4-T14).
 
 Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
@@ -595,7 +596,8 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   `team/roles/planner.md`, `team/roles/technical-lead.md`, `team/roles/frontend.md`,
   `team/roles/backend.md`, `team/knowledge/technical-lead/library-rubric.md`,
   `team/knowledge/backend/dependencies.md`, `docs/PLANNER.md`, `builder/planning.py`
-  (`decisions_section`, `waiting_decisions`), `builder/sheets.py` (`decision_lines`),
+  (`decisions_section`, `waiting_decisions`, `decision_lines`, which `builder/sheets.py` calls),
+  `builder/team.py` (what counts toward a role's revision),
   `builder/runner.py` (`submit` checks), `builder/seeds.py`, `seeds/*.json`.
 - **Change:**
   1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
@@ -620,16 +622,28 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      every line) with the owner's words, and `plan/planning.json` `decisions` points at it.
   4. **Approved packages.** A library decision lists the packages it approves
      (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry). At `submit`,
-     a candidate that adds a dependency to `package.json` (`dependencies` or
-     `devDependencies`) or a `require` to `go.mod` that neither the seed has nor an accepted
-     decision approves is sent back, naming the package and telling the worker to ask the
-     planner. The backend pack's "no web framework ..." becomes "the standard library is the
-     recommended API style; another is the owner's choice", and the frontend role and skills
-     get the same "only approved packages" rule the backend has.
+     Vesper reads every `package.json` and `go.mod` in the candidate. A **direct** dependency it
+     adds that neither the seed has nor an accepted decision approves sends the candidate back,
+     naming the package and telling the worker to ask the planner. Direct means: in
+     `package.json`, any of `dependencies`, `devDependencies`, `peerDependencies` and
+     `optionalDependencies`; in `go.mod`, a `require` without the `// indirect` comment, and a
+     `tool` directive. Transitive dependencies (lockfile entries, `// indirect` requires that
+     `go get` and `go mod tidy` write) are never checked, so choosing Gin or pgx brings their
+     own dependencies with it. The backend pack's "no web framework ..." becomes "the standard
+     library is the recommended API style; another is the owner's choice". The frontend role
+     already allows only the approved spec's dependencies (`team/roles/frontend.md`); its
+     skills say the same and tie it to the decisions' `packages`.
   5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
      decisions it presumes (`"decisions"`: ID, choice, packages). `vesper start --seed` drafts
-     them as open decisions the planner puts on the recommended set; a different answer means
-     the first job adapts the seed (or the plan starts without one).
+     them as open decisions the planner puts on the recommended set. When the planner adds the
+     jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
+     P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
+     refuses a plan whose seed decision lists no job while the plan has one. A different
+     answer means the first job adapts the seed (or the plan starts without one).
+  6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
+     lead's revision (its knowledge pack and core skills count toward it): update the
+     fixture's `planning.json` `architecture.revision` in the same PR, as P4-T6 and P4-T7
+     did.
 - **Do not:** decide for the owner, take silence or a delegated default as an answer, or show
   options without their limits and the date they were checked; ask about routine choices;
   weaken `approve`'s refusal while a decision a job depends on is open; present another
@@ -637,7 +651,10 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
 - **Acceptance:** tests: the skill names the three levels and the recommended set; every
   capability in `capabilities.md` has two to four options and a recommendation, and the pack
   has valid front matter; a `decisions` entry's `packages` is validated; `submit` sends back a
-  candidate that adds an unapproved npm package or Go module (naming it) and accepts one whose
-  packages an accepted decision approves; each seed manifest lists its decisions and
-  `start --seed` drafts them as open, so `approve` refuses until they are recorded; a
+  candidate that adds an unapproved npm package (in any of the four dependency fields) or a
+  direct Go module (naming it), and accepts one whose packages an accepted decision approves
+  even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
+  dependencies of its own); each seed manifest lists its decisions, `start --seed` drafts them
+  as open, `review` refuses a seed decision with no job once the plan has jobs, and `approve`
+  refuses until they are recorded; a
   full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.

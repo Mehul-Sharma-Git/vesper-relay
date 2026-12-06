@@ -130,7 +130,7 @@ Dates are 2026. "Owner" is the repository owner.
 | --- | --- |
 | Backend | Go (standard library first, OpenAPI contract, versioned migrations) |
 | Frontend | React + TypeScript strict |
-| Framework | Chosen by project needs (table below); Next.js only as an exception with owner OK |
+| Framework | Recommended from the project's needs (table below), and always the owner's choice (P4-T14); Next.js is recommended only where the table names it |
 | State and server data | Redux Toolkit + RTK Query everywhere; endpoints generated from the OpenAPI spec |
 | Routing | React Router (data router) |
 | Styling | Tailwind CSS v4, generated from designer tokens |
