@@ -143,6 +143,17 @@ class HostileInputTests(unittest.TestCase):
                 gaps = ci.rule_gaps({".github/workflows/a.yml": text})  # never reads defaults
                 self.assertEqual(gaps[0]["rule"] == 15, "nested" in words)
 
+    def test_chained_bare_items_are_siblings_not_recursion(self):
+        self.assertEqual(ci.read_workflow("a:\n-\n-\n"), {"a": [None, None]})
+        self.assertEqual(ci.read_workflow("a:\n  -\n    b: 1\n  -\n"), {"a": [{"b": "1"}, None]})
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        problems = ci.gate_problems(contract, "on: push\njobs:\n  j:\n    steps:\n" + "    -\n" * 500)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("is unreadable", problems[0])
+        self.assertEqual(ci.rule_gaps({".github/workflows/x.yml": "-\n" * 3000})[0]["rule"], 15)
+        nested = "a:\n" + "".join("  " * level + "-\n" for level in range(1, 60))
+        self.assertIn("nested more than 32 deep", ci.rule_gaps({".github/workflows/x.yml": nested})[0]["evidence"])
+
     def test_a_long_line_reads_in_linear_time(self):
         import time
         started = time.monotonic()
@@ -170,6 +181,19 @@ class HostileInputTests(unittest.TestCase):
                     cut = chooser.randint(0, len(lines[at]))
                     lines[at] = lines[at][:cut] + chooser.choice(pieces) + lines[at][cut:]
             text = "".join(lines)
+            self.assertIsInstance(ci.gate_problems(seeds.manifest("go-api"), text), list)
+            self.assertIsInstance(ci.rule_gaps({".github/workflows/x.yml": text}), list)
+
+
+    def test_random_documents_never_raise(self):
+        import random
+        chooser = random.Random(7)
+        tokens = ["-", "- ", "- a", "- a: b", "a:", "a: b", "b: |", "c: >-", "- - x", '"q": 1', "'k': v", "x: [a, b]",
+                  "y: {}", "#c", "", "on: push", "jobs:", "steps:", "name: G1", "run: true", "defaults:", "run:",
+                  "needs: [a]", "if: x", "types: [opened]", "runs-on: ${{ matrix.os }}"]
+        for _ in range(1500):
+            text = "".join(" " * chooser.choice([0, 0, 1, 2, 2, 4, 4, 6, 8]) + chooser.choice(tokens) + "\n"
+                           for _ in range(chooser.randint(1, 300)))
             self.assertIsInstance(ci.gate_problems(seeds.manifest("go-api"), text), list)
             self.assertIsInstance(ci.rule_gaps({".github/workflows/x.yml": text}), list)
 
@@ -265,6 +289,18 @@ class GateMatchTests(unittest.TestCase):
         self.assertIn("opened or synchronize", ci.gate_problems(contract, GOOD.replace(
             "  pull_request:\n", "  pull_request:\n    types:\n      - [opened]\n"))[0])
 
+    def test_if_always_is_no_skip_and_a_matrix_windows_runner_is(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        always = GOOD.replace("jobs:\n", "jobs:\n  setup:\n    if: always()\n    runs-on: ubuntu-latest\n    steps:\n"
+                              "      - run: true\n").replace("    timeout-minutes: 5\n",
+                                                           "    timeout-minutes: 5\n    needs: setup\n    if: ${{ always() }}\n")
+        self.assertEqual(ci.gate_problems(contract, always), [])
+        matrix = GOOD.replace("runs-on: ubuntu-latest", "runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n"
+                              "        os: [ubuntu-latest, windows-latest]")
+        self.assertIn("the default shell is pwsh", ci.gate_problems(contract, matrix)[0])
+        linux = matrix.replace(", windows-latest", "")
+        self.assertEqual(ci.gate_problems(contract, linux), [])
+
     def test_a_gate_added_after_approval_may_be_in_ci_but_need_not(self):
         contract = {"checks": [{"id": "G1", "command": GATE}, {"id": "G_EXTRA", "command": ["true"]}]}
         self.assertEqual(ci.gate_problems(contract, GOOD, frozenset({"G_EXTRA"})), [])
@@ -346,6 +382,14 @@ class RuleGapTests(unittest.TestCase):
         timeouts = next(item for item in gaps if item["rule"] == 10)["evidence"]
         self.assertIn("job test", timeouts)
         self.assertNotIn("call", timeouts)
+
+    def test_a_wildcard_push_and_cancelling_every_event_are_gaps(self):
+        base = seed_ci("go-api")
+        wildcard = base.replace("branches: [main]", "branches: ['**']")
+        self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: wildcard})], [9])
+        everywhere = base.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                                  "cancel-in-progress: true")
+        self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: everywhere})], [8])
 
     def test_the_seeds_follow_the_rule_set_and_an_unreadable_file_is_one_gap(self):
         for name in NAMES:

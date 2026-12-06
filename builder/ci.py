@@ -94,6 +94,8 @@ class Reader:
         return value
 
     def node(self, indent):
+        """The block at this indent. Every mapping and sequence is read through here, so the depth
+        limit covers all of them."""
         self.depth += 1
         if self.depth > MAX_DEPTH:
             self.fail(f"blocks nested more than {MAX_DEPTH} deep")
@@ -149,8 +151,12 @@ class Reader:
             body = line.strip()[1:]
             inner = body.lstrip(" ")
             if not inner or inner.startswith("#"):
+                # A bare `-`: its value is the more-indented block below it; a `-` at the same indent
+                # is the next item, not a nested sequence.
                 self.at += 1
-                items.append(self.value("", indent))
+                below = self.peek()
+                items.append(self.node(self.indent(below)) if below is not None and self.indent(below) > indent
+                             else None)
             elif self.is_item(inner) or self.key_of(inner):
                 # A mapping or sequence that starts on the item's line: read it at the column it starts.
                 column = here + 1 + len(body) - len(inner)
@@ -174,7 +180,7 @@ class Reader:
         if here > indent:
             return self.node(here)
         if here == indent and self.is_item(line.strip()):
-            return self.sequence(indent)
+            return self.node(indent)  # `key:` with its list at the key's own indent
         return None
 
     def unescape(self, text):
@@ -300,8 +306,11 @@ def gate_problems(contract, text, later=frozenset()):
     try:
         workflow = read_workflow(text)
         return compare(contract, workflow, jobs_steps(workflow), later)
-    except BuilderError as exc:
+    except (BuilderError, RecursionError) as exc:  # the depth limit stops recursion; this is a backstop
         return [f"{CI_FILE} is unreadable: {exc}"]
+
+
+ALWAYS = ("always()", "${{ always() }}")  # the only `if:` that never skips a job
 
 
 def strings(value):
@@ -313,7 +322,7 @@ def strings(value):
 def skippable(jobs):
     """Jobs CI can skip: those with an `if:`, and those that need one (a skipped job skips its dependents)."""
     needs = {name: strings(job.get("needs")) for name, job, _ in jobs}
-    found = {name for name, job, _ in jobs if "if" in job}
+    found = {name for name, job, _ in jobs if "if" in job and str(job["if"]).strip() not in ALWAYS}
     grew = True
     while grew:
         grew = False
@@ -354,10 +363,13 @@ def compare(contract, workflow, jobs, later=frozenset()):
                 expected = shlex.join(check["command"])
                 run = step.get("run")
                 run = run[:-1] if isinstance(run, str) and run.endswith("\n") else run
-                skip = [f"the {place}" for place, item in (("job", job), ("step", step)) if "if" in item]
-                if job_name in skipped and "if" not in job:
+                skip = [f"the {place}" for place, item in (("job", job), ("step", step))
+                        if "if" in item and str(item["if"]).strip() not in ALWAYS]
+                if job_name in skipped and "the job" not in skip:
                     skip.append("a job it needs")
-                windows = "windows" in str(job.get("runs-on", "")).lower()
+                runner = str(job.get("runs-on", ""))
+                # runs-on: ${{ matrix.os }} takes its value from the matrix.
+                windows = "windows" in (runner + (str(job.get("strategy", "")) if "${{" in runner else "")).lower()
                 moved = run_settings(workflow, job, step)
                 tolerated = [item.get("continue-on-error") for item in (job, step)
                              if item.get("continue-on-error") not in (None, "false")]
@@ -487,14 +499,22 @@ def file_gaps(path, workflow, jobs):
         gaps.append(gap(path, 11, "no `permissions:` at the top, so every job gets the token's default rights",
                         "Add `permissions: contents: read` at the top; a job that needs more asks in its own block",
                         "A compromised step can write to the repository"))
+    concurrency = workflow.get("concurrency")
+    if isinstance(concurrency, dict) and concurrency.get("cancel-in-progress") == "true":
+        gaps.append(gap(path, 8, "`cancel-in-progress: true` on every event, so a push to the main branch can be "
+                        "cancelled before it finishes",
+                        "Cancel on pull requests only: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`",
+                        "The main branch can be left without a finished run"))
     if "concurrency" not in workflow:
         gaps.append(gap(path, 8, "no `concurrency:` group, so a new push does not cancel the old run",
                         "Add a group per workflow and PR or ref, cancel-in-progress on pull requests only",
                         "Runner time is spent on superseded commits"))
     events = triggers(workflow)
     push = events.get("push")
-    if "pull_request" in events and "push" in events and not (
-            isinstance(push, dict) and {"branches", "branches-ignore", "tags"} & push.keys()):
+    limited = isinstance(push, dict) and (
+        {"branches-ignore", "tags"} & push.keys()
+        or ("branches" in push and not {"*", "**"} & set(strings(push["branches"]))))
+    if "pull_request" in events and "push" in events and not limited:
         gaps.append(gap(path, 9, "`push` on every branch and `pull_request` both run, so a PR commit runs twice",
                         "Limit `push` to the long-lived branches (`branches: [main]`)",
                         "Every check runs twice on each PR commit"))
@@ -540,7 +560,7 @@ def rule_gaps(files):
             workflow = read_workflow(text)
             jobs = jobs_steps(workflow)
             found, scanned = file_gaps(path, workflow, jobs), scanned or scans(jobs)
-        except BuilderError as exc:
+        except (BuilderError, RecursionError) as exc:
             gaps.append(gap(path, 15, f"Vesper could not read this workflow ({exc}), so it was not checked",
                             "Check it by hand against the rule set, and run actionlint on it",
                             "Its gaps are unknown"))

@@ -440,6 +440,8 @@ class Runner:
             if not gaps:
                 return []
             from .decisions import record_ci_gaps
+            # review runs unlocked, like plan_sheet's critique sync: a write lost to a racing command is
+            # written again by the next review, since each gap's item is keyed by file and rule.
             ids = record_ci_gaps(self.root, gaps)
             return [(f"CI: the repository's workflows have {len(ids)} gaps against the CI rule set ({RULES}), "
                     f"listed as advisories {', '.join(ids)}. Vesper leaves its CI as it is unless the task is "
