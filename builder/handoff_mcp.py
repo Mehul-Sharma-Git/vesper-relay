@@ -260,8 +260,10 @@ def main(argv):
     if len(argv) != 1 or not argv[0]:
         sys.stderr.write("usage: handoff_mcp.py OUTPUT\n")
         return 2
-    for stream in (sys.stdin, sys.stdout):
-        stream.reconfigure(encoding="utf-8")  # JSON-RPC over stdio is UTF-8 whatever the locale
+    # JSON-RPC over stdio is UTF-8 whatever the locale. A line that is not UTF-8 decodes to
+    # replacement characters, so it is a parse error and the server goes on (review round 2 on PR #103).
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8")
     serve(argv[0], sys.stdin, sys.stdout)
     return 0
 

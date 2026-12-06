@@ -166,6 +166,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["handoff.json"])
         self.assertEqual(json.loads(self.output.read_text())["claims"], CLAIMS)
 
+    def test_bad_utf8_is_a_parse_error_and_the_server_keeps_going(self):
+        # Review round 2 on PR #103: invalid UTF-8 on stdin ended the server with a traceback.
+        text = b'\xff\xfe\n{"jsonrpc":"2.0","id":1,"method":"ping"}\n'
+        done = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(self.output)], input=text,
+                              capture_output=True, cwd=self.folder, timeout=30, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        replies = [json.loads(line) for line in done.stdout.decode().splitlines()]
+        self.assertEqual(replies[0]["error"]["code"], -32700)
+        self.assertEqual(replies[1], {"jsonrpc": "2.0", "id": 1, "result": {}})
+
     def test_the_server_needs_exactly_one_output_path(self):
         done = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT)], input="", capture_output=True, text=True,
                               timeout=30, check=False)
