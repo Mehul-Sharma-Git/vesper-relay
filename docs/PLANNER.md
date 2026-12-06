@@ -131,8 +131,9 @@ version-2 manifest that is missing a section its depth requires, and names the s
   `seed/docs/adr/`; or `"open"` while the owner has not answered. `jobs` lists the jobs that
   depend on it (an empty list when none does). An empty list says the plan has no owner
   decision. Allowed at any depth, required at `full`. At `focused` depth `decisions` is optional.
-  At any depth, only the plan critique notices an owner decision the plan leaves out of the list;
-  list every one, so `approve` can wait for it.
+  At `focused` and `full` depth only the plan critique notices an owner decision the plan leaves
+  out of the list, and at `skip` depth no critique runs, so nothing does: list every one, so
+  `approve` can wait for it.
 
 ### The owner's decisions
 

@@ -280,6 +280,24 @@ class StartTests(unittest.TestCase):
         self.assertFalse((self.temp / "b").exists())
 
 
+class BrokenSeedTests(unittest.TestCase):
+    def test_a_broken_seed_is_refused_before_any_folder_is_made(self):
+        import argparse
+
+        import vesper
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "seeds"
+            (folder / "demo").mkdir(parents=True)
+            (folder / "demo" / "README.md").write_text("# Demo\n")
+            (folder / "demo.json").write_text(json.dumps({"description": "d", "build": {}, "checks": []}))
+            project = Path(temp) / "run"
+            args = argparse.Namespace(command="start", mode="build", idea="x", project=project, repo=Path(temp),
+                                      seed="demo")
+            with mock.patch.object(seeds, "SEEDS", folder), self.assertRaises(BuilderError):
+                vesper.start(args)
+            self.assertFalse(project.exists())
+
+
 def engine_ready():
     from test_sandbox import engine_ready as ready
     return ready()
