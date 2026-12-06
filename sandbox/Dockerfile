@@ -7,9 +7,9 @@
 # gates' tools staticcheck, golangci-lint and govulncheck: P4-T5, P4-T8), Node LTS + pnpm,
 # Playwright for Node and Python (each with the Chromium build it expects, sharing one set
 # of OS libraries), axe-core for the design gates (gates/design, P4-T3; gates run with no
-# network), the v1.0 agent CLIs (Claude Code, Codex, Gemini CLI) and tinyproxy, which guards
-# brain traffic. Every version is pinned below; Go and Node downloads are checked against
-# their published SHA-256 sums.
+# network), actionlint for workflow files (P4-T11), the v1.0 agent CLIs (Claude Code, Codex,
+# Gemini CLI) and tinyproxy, which guards brain traffic. Every version is pinned below; Go and
+# Node downloads are checked against their published SHA-256 sums.
 # Vesper runs the container as your own uid with a read-only root filesystem, so nothing
 # here needs to be writable at run time.
 ARG BASE_IMAGE=debian:trixie-slim
@@ -29,6 +29,8 @@ ARG GEMINI_CLI_VERSION=0.68.0
 ARG STATICCHECK_VERSION=v0.8.2
 ARG GOLANGCI_LINT_VERSION=v2.15.0
 ARG GOVULNCHECK_VERSION=v1.10.0
+# actionlint, the runner's gate for any candidate with a workflow file (P4-T11).
+ARG ACTIONLINT_VERSION=v1.7.12
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -95,6 +97,14 @@ RUN python3 -m pip install --no-cache-dir --break-system-packages --only-binary=
  && python3 -m playwright install chromium \
  && chmod -R a+rX "${PLAYWRIGHT_BROWSERS_PATH}" \
  && rm -rf /tmp/*
+
+# actionlint checks GitHub Actions workflows: Vesper runs it as a gate on any candidate with a workflow
+# file (P4-T11, builder/ci.py). Its own layer, built like the Go gates' tools above.
+RUN set -eu; \
+    export GOBIN=/usr/local/bin GOPATH=/tmp/gopath GOCACHE=/tmp/gocache GOFLAGS=-modcacherw; \
+    go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"; \
+    rm -rf /tmp/gopath /tmp/gocache; \
+    actionlint -version
 
 # Vesper passes --user (your uid); 10001 is the fallback when nothing else is given.
 RUN mkdir -p /home/vesper /work && chmod 1777 /home/vesper /work

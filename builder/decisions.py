@@ -266,6 +266,19 @@ def record_exploratory(root, attempt, session, findings):
     return ids, waiting
 
 
+# A repository's CI against the rule set ------------------------------------------------------------
+
+def record_ci_gaps(root, gaps):
+    """List each gap of a Git-mode repository's existing CI against the CI rule set (P4-T11,
+    builder/ci.py) as a noted advisory, one per workflow file and rule; nothing waits on them and the
+    CI is never edited. Listing again keeps each item and its status. Returns their IDs."""
+    data = load(root)
+    ids = [sync(data, f"ci:{gap['path']}:{gap['rule']}", gap, "noted", source="ci-rules", rule=gap["rule"])["id"]
+           for gap in gaps]
+    save(root, data)
+    return ids
+
+
 # Design deviations ---------------------------------------------------------------------------------
 
 def record_deviations(root, attempt, deviations):
@@ -467,4 +480,6 @@ def describe(item):
         return f"the exploratory QA session on job {item['job']}"
     if item["source"] == "design-deviation":
         return f"a design deviation the worker on job {item['job']} declared"
+    if item["source"] == "ci-rules":
+        return "Vesper's reading of the repository's CI against the CI rule set"
     return f"the independent review of job {item['job']}"

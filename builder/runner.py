@@ -419,10 +419,32 @@ class Runner:
     def review(self):
         from .planning import hosting_warnings
         contract, bundle = review_bundle(self.root)
-        # P4-T7: the hosting pack's warnings, outside the digest-bound bundle.
+        # P4-T7: the hosting pack's warnings, outside the digest-bound bundle; P4-T11: the CI's.
         warnings = hosting_warnings(bundle["planning"]["manifest"]) if "planning" in bundle else []
+        warnings += self.ci_review(contract, bundle)
         return {"digest": fingerprint(bundle), "packet_digest": fingerprint({k: v for k, v in bundle.items() if k != "plan_critique"}), "contract": contract, "files": bundle,
                 "warnings": warnings}
+
+    def ci_review(self, contract, bundle):
+        """The plan's CI (P4-T11). A build: a warning when the seed's ci.yml does not run the contract's
+        command gates yet. Git mode: the repository's workflows read against the CI rule set, each gap an
+        advisory in the backlog (listed once however often the plan is reviewed); its CI is never edited."""
+        from .ci import CI_FILE, RULES, is_workflow, plan_warnings, rule_gaps
+        seed = self.root / "seed"
+        if bundle.get("intake", {}).get("repository"):
+            files = {path: (seed / path).read_bytes().decode("utf-8", errors="replace")
+                     for path, entry in bundle["seed"].items() if is_workflow(path) and entry[0] is not None}
+            gaps = rule_gaps(files)
+            if not gaps:
+                return []
+            from .decisions import record_ci_gaps
+            ids = record_ci_gaps(self.root, gaps)
+            return [(f"CI: the repository's workflows have {len(ids)} gaps against the CI rule set ({RULES}), "
+                    f"listed as advisories {', '.join(ids)}. Vesper leaves its CI as it is unless the task is "
+                    "about CI.")]
+        if bundle["seed"].get(CI_FILE, [None])[0] is None:
+            return []
+        return plan_warnings(contract, (seed / CI_FILE).read_bytes().decode("utf-8", errors="replace"))
 
     def review_sheet(self):
         """The plain-language plan sheet (P2-T2). Printing it never moves the "what changed" baseline."""
@@ -431,6 +453,7 @@ class Runner:
         from .usage import for_project, render
         contract, bundle = review_bundle(self.root)
         sheet = plan_sheet(self.root, contract, bundle, fingerprint(bundle), run_store(self.root)).full
+        sheet += "".join(line + "\n" for line in self.ci_review(contract, bundle))
         estimate = for_project(contract, bundle)
         return sheet + "\n" + (render(estimate) if "error" not in estimate
                                 else "Estimate: unavailable (" + estimate["error"] + ")") + "\n"
@@ -859,7 +882,7 @@ class Runner:
             require(inventory(candidate) == proposed, "Attempt changed while copying")
             # A retry of this job starts from this candidate (finding 48).
             attempt["candidate"] = {"path": str(candidate.relative_to(self.root)), "digest": fingerprint(proposed)}
-            self.run_gates(state, contract, job, candidate, proposed, directory, launcher)
+            self.run_gates(state, contract, job, candidate, proposed, directory, launcher, changed)
             self.frozen_contract(state)
             attempt["changed"] = changed
             if "team" in state["bundle"]:
@@ -1316,14 +1339,24 @@ class Runner:
             self.warn(attempt, warning)
         self.save(state)
 
-    def run_gates(self, state, contract, job, candidate, proposed, directory, launcher):
+    def run_gates(self, state, contract, job, candidate, proposed, directory, launcher, changed=()):
         """The job's gates (every gate on the final job). Build setup runs once, before the
-        first command gate, in a prepared copy that is removed afterwards."""
+        first command gate, in a prepared copy that is removed afterwards. The runner's own CI
+        gates run first (P4-T11, builder/ci.py): vesper.ci and vesper.actionlint."""
+        from .ci import CI_GATE, actionlint_check, runner_gates
         build = contract.get("build", {})
         gate_env = contract.get("gate_env", ())
         dependencies = self.control / "cache" if build.get("setup") else None
         mode = stat.S_IMODE(candidate.stat().st_mode)
         final = len(state["completed"]) + 1 == len(contract["jobs"])
+        git_mode = bool(state["bundle"].get("intake", {}).get("repository"))
+        for gate in runner_gates(git_mode=git_mode, final=final, changed=changed, candidate=proposed):
+            if gate == CI_GATE:
+                self.run_ci_gate(state, contract, candidate, directory)
+            else:
+                self.run_check(state, actionlint_check(proposed), candidate, directory, launcher, gate_env=gate_env)
+            require(inventory(candidate) == proposed and stat.S_IMODE(candidate.stat().st_mode) == mode,
+                    f"Check {gate} modified the candidate")
         with ExitStack() as cleanup:
             prepared = None
             for check in contract["checks"]:
@@ -1338,6 +1371,22 @@ class Runner:
                                prepared=prepared, ignore=build.get("ignore", ()), dependencies=dependencies)
                 require(inventory(candidate) == proposed and stat.S_IMODE(candidate.stat().st_mode) == mode,
                         f"Check {check['id']} modified the candidate")
+
+    def run_ci_gate(self, state, contract, candidate, directory):
+        """vesper.ci (P4-T11): the candidate's .github/workflows/ci.yml runs exactly the contract's
+        command gates. Read by the runner, no process; recorded and logged like a gate."""
+        from .ci import CI_FILE, CI_GATE, gate_report
+        logs = directory / "logs"
+        logs.mkdir(exist_ok=True)
+        log = logs / (CI_GATE + ".log")
+        path = candidate / CI_FILE
+        text = path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else None
+        report, passed = gate_report(contract, text)
+        log.write_text(report, encoding="utf-8")
+        state["active"]["checks"].append({"id": CI_GATE, "exit_code": 0 if passed else 1,
+                                          "log": str(log.relative_to(self.root))})
+        self.save(state)
+        require(passed, f"Check {CI_GATE} exited 1\n{read_tail(log)}")
 
     def run_setup(self, state, build, candidate, manifest, prepared, directory, launcher, gate_env, dependencies):
         """Install toolchain dependencies (pnpm install, go mod download) into a copy of the
