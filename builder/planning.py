@@ -83,9 +83,15 @@ def architecture_templates(name, text):
     rows = [[cell.strip().lower() for cell in line.strip().strip("|").split("|")]
             for line in found["components"].splitlines() if line.strip().startswith("|")]
     undecided = [item for item in COMPONENTS if not any(
-        mentions(row[0], item) and any(cell in ("now", "later", "no") for cell in row[1:]) for row in rows)]
+        mentions(row[0], item) and decided(row[1]) for row in rows if len(row) > 1)]
     require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: a table row for each, "
-            "with a cell that is now, later (and its trigger) or no")
+            "whose Decision cell (the second) is now, later (and its trigger) or no")
+
+
+def decided(cell):
+    """A Decision cell: now, later or no, as its first word (bold allowed, \"later: when X\" too)."""
+    words = re.findall(r"[a-z]+", cell.replace("*", "").replace("_", " "))
+    return bool(words) and words[0] in ("now", "later", "no")
 
 
 def record_numbers(names):

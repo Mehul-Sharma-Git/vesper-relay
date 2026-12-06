@@ -175,6 +175,15 @@ class ArchitectureTemplateTests(unittest.TestCase):
                 with self.assertRaisesRegex(BuilderError, f"(?i)architecture.md.*{re.escape(words)}"):
                     self.runner.review()
 
+    def test_a_decision_may_be_bold_or_carry_its_trigger(self):
+        self.full()
+        self.write_architecture(MEMO.replace("| Cache | no |", "| Cache | **no** |")
+                                .replace("| Realtime | no |", "| Realtime | later: when two people edit |"))
+        self.runner.review()
+        self.write_architecture(MEMO.replace("| Cache | no | Reads are cheap |", "| Cache | maybe | no |"))
+        with self.assertRaisesRegex(BuilderError, "must decide cache"):
+            self.runner.review()
+
     def test_focused_depth_needs_no_memo(self):
         self.focused()
         self.write_architecture("Restore the existing version check.")
