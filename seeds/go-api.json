@@ -1,0 +1,75 @@
+{
+  "description": "Go API on the standard library: net/http, slog, health and readiness, api/openapi.yaml, migrations/, and Make targets for the six Go quality gates",
+  "build": {
+    "ignore": [
+      ".vulndb"
+    ],
+    "setup": [
+      [
+        "go",
+        "mod",
+        "download"
+      ],
+      [
+        "sh",
+        "-c",
+        "rm -rf .vulndb && mkdir .vulndb && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip -o .vulndb/vulndb.zip && python3 -m zipfile -e .vulndb/vulndb.zip .vulndb && rm .vulndb/vulndb.zip"
+      ]
+    ]
+  },
+  "checks": [
+    {
+      "id": "GO_FMT",
+      "command": [
+        "sh",
+        "-c",
+        "unformatted=$(gofmt -l .) || exit 1; [ -z \"$unformatted\" ] && exit 0; printf \"gofmt would change:\\n%s\\n\" \"$unformatted\"; exit 1"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "GO_VET",
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_STATICCHECK",
+      "command": [
+        "staticcheck",
+        "./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_LINT",
+      "command": [
+        "golangci-lint",
+        "run"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_VULN",
+      "command": [
+        "sh",
+        "-c",
+        "govulncheck -db \"file://$PWD/.vulndb\" ./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_TEST",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./..."
+      ],
+      "timeout": 900
+    }
+  ]
+}

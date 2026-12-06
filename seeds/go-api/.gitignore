@@ -1,0 +1,4 @@
+.vulndb/
+/bin/
+*.test
+coverage.out

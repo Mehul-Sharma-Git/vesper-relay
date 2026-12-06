@@ -1,0 +1,44 @@
+---
+// Every page's head: title, description, canonical URL, Open Graph and Twitter card tags, favicon
+// and theme colour, from the page's props (astro-site skill).
+import "@/styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary" />
+    <script is:inline>
+      // theme.css's dark tokens apply under the `dark` class; follow the system scheme.
+      const query = window.matchMedia("(prefers-color-scheme: dark)");
+      const apply = () => document.documentElement.classList.toggle("dark", query.matches);
+      apply();
+      query.addEventListener("change", apply);
+    </script>
+  </head>
+  <body>
+    <main class="mx-auto max-w-3xl space-y-lg px-lg py-xl">
+      <slot />
+    </main>
+  </body>
+</html>

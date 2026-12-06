@@ -61,7 +61,7 @@ and report each command with its result:
 | GO_VET | `go vet ./...` | it exits 0 |
 | GO_STATICCHECK | `staticcheck ./...` | it exits 0 |
 | GO_LINT | `golangci-lint run` | it exits 0 (the project's `.golangci.yml`, if any) |
-| GO_VULN | `govulncheck ./...` | no known vulnerability reaches the code |
+| GO_VULN | `govulncheck ./...` (the gate, with no network, reads the database build setup fetched: `govulncheck -db "file://$PWD/.vulndb" ./...`) | no known vulnerability reaches the code |
 | GO_TEST | `go test -race ./...` | every test passes with the race detector |
 
 Fix what a gate reports; do not silence it. A `//nolint` or

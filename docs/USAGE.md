@@ -76,6 +76,16 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   target checkout, or select `build`, `feature`, `design`, `frontend`, or
   `backend` as appropriate. Read the returned guide and keep the returned
   project path. Use `vesper runs --repo .` to find an earlier run.
+- **Starter seeds.** `vesper start --mode build --seed NAME --idea "..."` starts a new project
+  from a working starter in `seeds/`: `vite-app` (Vite, React, TypeScript strict, Tailwind v4,
+  shadcn/ui themed from `tokens.json`, Redux Toolkit and RTK Query, React Router, React Hook
+  Form and Zod, Vitest, Playwright, Storybook), `astro-site` (Astro with React islands,
+  Tailwind v4, shadcn/ui and Motion) or `go-api` (`net/http`, `slog`, health and readiness,
+  `api/openapi.yaml`, `migrations/`, the six Go quality gates as Make targets). The seed's
+  files land in the run's `seed/`, and the draft `plan/contract.json` gets the seed's `build`
+  step and its command gates, which pass on the seed as shipped, in the sandbox; assign them to
+  jobs. Each seed's `.github/workflows/ci.yml` runs the same gate commands, plus Trivy on its
+  lockfiles. `--seed` is for build runs only.
 - **Plan.** Read the committed seed when applicable. Fill in the planning
   packet and independent checks. Run `vesper --project PATH review` to print the
   plain-language approval sheet (`review --json` gives the raw bundle for tools). Run

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+storybook-static/
+test-results/
+playwright-report/
+coverage/
+*.tsbuildinfo
+.env*
+!.env.example
