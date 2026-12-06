@@ -209,6 +209,13 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("aquasecurity/trivy-action@", text)                 # rule 14
                 self.assertIn("scan-type: fs", text)
 
+    def test_dependabot_proposes_updates_to_the_pins(self):
+        for name, ecosystem in (("vite-app", "npm"), ("astro-site", "npm"), ("go-api", "gomod")):
+            with self.subTest(seed=name):
+                text = (seeds.SEEDS / name / ".github" / "dependabot.yml").read_text()
+                self.assertIn("package-ecosystem: github-actions\n", text)            # rule 12
+                self.assertIn(f"package-ecosystem: {ecosystem}\n", text)
+
     def test_ci_uses_the_toolchain_the_sandbox_image_pins(self):
         go = (seeds.SEEDS / "go-api" / ".github" / "workflows" / "ci.yml").read_text()
         for name in ("STATICCHECK_VERSION", "GOLANGCI_LINT_VERSION", "GOVULNCHECK_VERSION"):

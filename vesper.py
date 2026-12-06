@@ -44,6 +44,7 @@ from builder.repair import (
 from builder.repair import draft as draft_repair
 from builder.runner import Runner, atomic_json, copy_tree
 from builder.sandbox import BACKENDS
+from builder.seeds import manifest as seed_manifest
 from builder.seeds import names as seed_names
 from builder.seeds import place as place_seed
 from builder.team import catalog, profile, render
@@ -100,6 +101,8 @@ def start(args):
     mode = "maintenance" if args.command in {"maintain", "repair"} else args.mode
     seed = getattr(args, "seed", None)
     require(not seed or mode == "build", "--seed starts a build run only: vesper start --mode build --seed NAME")
+    if seed:
+        seed_manifest(seed)  # a broken seed is refused before any folder is made
     idea = (args.idea or "Investigate the repeated failure patterns and propose the smallest verified Vesper Relay improvement.").strip()
     require(idea, "Provide a specific request")
     meta = repository(ROOT if mode == "maintenance" else args.repo.resolve()) if mode != "build" else None

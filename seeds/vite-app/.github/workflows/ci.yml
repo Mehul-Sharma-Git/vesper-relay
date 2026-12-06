@@ -67,7 +67,15 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
-      # The Vesper sandbox image has this browser built in; a fresh runner downloads it.
+      # The Vesper sandbox image has this browser built in; a fresh runner downloads it once per
+      # Playwright version (cached), and installs the OS libraries it needs every time.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for Playwright
         run: pnpm exec playwright install --with-deps chromium
       - name: APP_E2E

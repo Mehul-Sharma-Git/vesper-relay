@@ -28,3 +28,10 @@ token classes (`bg-primary`, `rounded-md`, `px-md`), never raw colours or sizes.
 `.github/workflows/ci.yml`: `theme:check`, `typecheck`, `lint`, `format:check`, `test` (Vitest),
 `build`, `build-storybook` and `e2e` (Playwright). `@playwright/test` is pinned to the Vesper
 sandbox image's Playwright, whose browser the gates use.
+
+## Deploying
+
+The app calls the API at `/api` unless `VITE_API_URL` says otherwise. `vercel.json` rewrites
+every path except `/assets/` to `index.html`, so on the host add an `/api` rewrite to the API
+first (the same origin), or set `VITE_API_URL` and add the API's origin to the CSP's
+`connect-src`. Which one is the project owner's hosting decision, wired at deploy time.

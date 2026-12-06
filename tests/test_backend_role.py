@@ -128,6 +128,10 @@ class RoleTextTests(unittest.TestCase):
             knowledge.pack("backend")["security-baseline.md"])], [head.group(1) for head in heads])
 
 
+# The tool each `sh -c` gate runs: the gate is skipped where that tool is missing, as the others are.
+SHELL_TOOLS = {"GO_FMT": "gofmt", "GO_VULN": "govulncheck"}
+
+
 class GateTests(unittest.TestCase):
     """The six Go quality gates QA is offered (P4-T5 step 3)."""
 
@@ -152,9 +156,9 @@ class GateTests(unittest.TestCase):
         validate({**contract, "build": qa.GO_BUILD}, {})
 
     def run_gate(self, gate, work, path):
-        program = shutil.which(gate["command"][0] if gate["id"] != "GO_FMT" else "gofmt", path=path)
-        if not program:
-            self.skipTest(f"{gate['command'][0] if gate['id'] != 'GO_FMT' else 'gofmt'} is not installed here")
+        tool = SHELL_TOOLS.get(gate["id"], gate["command"][0])
+        if not shutil.which(tool, path=path):
+            self.skipTest(f"{tool} is not installed here")
         env = {**os.environ, "PATH": path, "GOTOOLCHAIN": "local", "GOFLAGS": ""}
         return subprocess.run(gate["command"], cwd=work, env=env, capture_output=True, text=True, timeout=600,
                               check=False)
@@ -165,7 +169,8 @@ class GateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp) / "service"
             shutil.copytree(SERVICE, work)
-            for command in qa.GO_BUILD["setup"]:  # what build setup does first (network)
+            # What build setup does first (network); only GO_VULN needs it, so only where it runs.
+            for command in qa.GO_BUILD["setup"] if shutil.which("govulncheck", path=path) else ():
                 subprocess.run(command, cwd=work, env={**os.environ, "PATH": path, "GOTOOLCHAIN": "local"},
                                check=True, capture_output=True, timeout=600)
             for gate in qa.GO_GATES:
