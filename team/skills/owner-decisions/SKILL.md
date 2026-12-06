@@ -81,6 +81,7 @@ Pick the framework from this needs table:
 | Online shop | Next.js, or Astro with headless commerce |
 | Real-time or collaborative | A Vite app and Go WebSockets |
 | Offline-first or installable | Vite PWA |
+| Native mobile | Out of scope for now |
 
 Anything else, and Next.js outside the two rows that name it, is an exception:
 ask what the owner needs that the table's choice does not give, compare the two

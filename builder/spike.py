@@ -128,15 +128,18 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
                       ledger={"run": runner.root, "job": None, "role": "technical-lead"}, knowledge=knowledge)
         said = brain.adapter.summary(read_tail(log, limit=REPORT_LIMIT)) if log.is_file() else ""
         report = work / "report" / REPORT
+        problem = None
         try:  # a spike that ran out of time keeps what it wrote so far
             text = kept_report(report)
             copy_file(report, folder / REPORT)
-        except BuilderError:
-            text = None
+        except (BuilderError, OSError) as error:  # never hides the exit code (review note on #98)
+            text, problem = None, error
+            (folder / REPORT).unlink(missing_ok=True)  # no partial copy (round-1 note on #100)
         kept = f" (its report so far is kept in {folder.relative_to(runner.root) / REPORT})" if text is not None else ""
         require(code == 0, f"Technical lead brain {brain.name} exited {code}{kept}\n{said[-3500:]}")
-        if text is None:
-            kept_report(report)  # raises with the reason
+        if problem is not None:
+            raise BuilderError(str(problem) if isinstance(problem, BuilderError)
+                               else f"report/{REPORT} could not be kept: {problem}") from problem
     require({name: inventory(runner.root / name) for name in ("plan", "seed")} == originals,
             "plan/ or seed/ changed in the run while the spike ran")
     relative = (folder / REPORT).relative_to(runner.root).as_posix()
