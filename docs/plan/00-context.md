@@ -72,6 +72,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Reuse before building | Prefer existing pieces (MCP, containers, schedulers) over hand-written equivalents, except the core: plan locking, independent checks and review, approvals, audit |
 | Long-term assistant direction | Recorded in `appendix-c-future-assistant.md`; not part of this plan |
 | The user decides; Vesper facilitates (owner, 5 Dec 2026) | In a project Vesper builds, the decisions about that project (stack, a framework exception, database, hosting, auth, deployment) belong to the person using Vesper, the project's owner. Vesper never decides for them and never takes silence as a choice, but makes each decision easy: it asks the questions that matter, shows two to four real options with today's limits (free tiers checked and dated), recommends one with its reason, and records the answer as a decision record later runs follow (P4-T6, P4-T7) |
+| Every material choice is facilitated (owner, 6 Dec 2026) | Beyond the six kinds above, Vesper puts to the project's owner every framework choice (always, not only an exception), the Go API style, and the libraries for each capability the project needs, with two to four rubric-scored options and a recommendation. There is always a recommended set when one exists: the owner accepts it in one answer or changes any line, and each line is recorded as the owner's answer. Routine, reversible choices (names, layout, helpers) stay delegated. A build adds only packages an accepted decision approves; a seed's choices are proposals. Go first: another backend language is offered only as an exception Vesper has no tooling for yet (P4-T14) |
 | v1.0 | The first release candidate the owner promotes after phase 5. Until then, Vesper's own code is changed by an AI coding assistant following this plan; after v1.0, Vesper repairs and maintains itself through its own process (P5-T3), and the owner merges |
 
 ### Any AI as the brain
@@ -123,7 +124,7 @@ Dates are 2026. "Owner" is the repository owner.
 | Trivy | Trivy scans lockfiles, and also the image when the project has a Dockerfile (P4-T8, P5-T2) |
 | No DevOps agent | The tech lead decides the CI shape (operations plan), the starter seeds carry it, QA's command gates are its single source, and the reviewer's security lens covers workflow edits (P4-T7, P4-T8, P4-T11) |
 
-### Default stack (per project the planner confirms or records an exception)
+### Default stack (the recommended set; per project the owner accepts or changes each line, P4-T14)
 
 | Layer | Choice |
 | --- | --- |

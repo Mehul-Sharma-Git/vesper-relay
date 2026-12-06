@@ -15,7 +15,8 @@
         "-c",
         "rm -rf .vulndb && mkdir .vulndb && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip -o .vulndb/vulndb.zip && python3 -m zipfile -e .vulndb/vulndb.zip .vulndb && rm .vulndb/vulndb.zip"
       ]
-    ]
+    ],
+    "timeout": 900
   },
   "checks": [
     {

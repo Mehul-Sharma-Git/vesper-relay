@@ -426,7 +426,7 @@ GOVULN_SCRIPT = f'govulncheck -db "file://$PWD/{VULNDB}" ./...'
 VULNDB_SCRIPT = (f"rm -rf {VULNDB} && mkdir {VULNDB} && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip "
                  f"-o {VULNDB}/vulndb.zip && python3 -m zipfile -e {VULNDB}/vulndb.zip {VULNDB} "
                  f"&& rm {VULNDB}/vulndb.zip")
-GO_BUILD = {"ignore": [VULNDB], "setup": [["go", "mod", "download"], ["sh", "-c", VULNDB_SCRIPT]]}
+GO_BUILD = {"ignore": [VULNDB], "setup": [["go", "mod", "download"], ["sh", "-c", VULNDB_SCRIPT]], "timeout": 900}
 GO_GATES = (
     {"id": "GO_FMT", "command": ["sh", "-c", GOFMT_SCRIPT], "timeout": 120,
      "description": "gofmt -l . prints nothing"},

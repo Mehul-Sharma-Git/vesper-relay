@@ -575,3 +575,69 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   - A reviewer stub that times out once and then approves completes the job in one `run`,
     and the ledger holds both calls. One that times out twice leaves the candidate
     `pending`, with a reason that names both timeouts.
+
+## P4-T14 — Every framework and library choice put to the owner
+
+- **Owner decisions (6 Dec 2026, during P4-T8):** Vesper facilitates every material choice in
+  a project it builds, not only the six kinds P4-T6 named (stack, framework exception,
+  database, hosting, auth, deployment). The user may not know a decision exists, so Vesper
+  asks; doing it or not is the user's decision. **There is always a recommended set when one
+  exists:** the owner accepts it in one answer or changes any line, and each line is still
+  recorded as the owner's answer, never silence. **Go first:** Vesper has no pack, skill,
+  seed or gates for another backend language today, so another language is offered only as
+  an honest exception ("possible, but Vesper has no tooling for it yet").
+- **Why:** today the framework is asked about only for an exception, the Go API style is
+  fixed by the backend pack ("no web framework ... unless the plan's architecture names it"),
+  libraries beyond the default stack go through the tech lead's rubric without the owner, and
+  `vesper start --seed` (P4-T8) quietly presumes the whole default stack. A user learns of
+  these choices only by knowing to ask.
+- **Read first:** `team/skills/owner-decisions/SKILL.md`, `team/skills/discovery/SKILL.md`,
+  `team/roles/planner.md`, `team/roles/technical-lead.md`, `team/roles/frontend.md`,
+  `team/roles/backend.md`, `team/knowledge/technical-lead/library-rubric.md`,
+  `team/knowledge/backend/dependencies.md`, `docs/PLANNER.md`, `builder/planning.py`
+  (`decisions_section`, `waiting_decisions`), `builder/sheets.py` (`decision_lines`),
+  `builder/runner.py` (`submit` checks), `builder/seeds.py`, `seeds/*.json`.
+- **Change:**
+  1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
+     database, hosting, auth and deployment: the **stack** (language per part, Go first as
+     above); the **framework**, always (the needs table gives the recommendation, not the
+     choice), and the Go **API style** (standard library, chi, Gin, Echo); and the
+     **libraries, per capability the project needs** (state and server data, forms and
+     validation, components, animation, charts, tables, dates, i18n, data access such as
+     `database/sql`, sqlc or an ORM, migrations, payments, email, file uploads, maps,
+     realtime). Discovery finds which capabilities apply from the kind of project and its
+     features; only those are asked. Routine, reversible choices (names, file layout,
+     internal helpers) stay delegated.
+  2. **A capability catalogue** for the tech lead: `team/knowledge/technical-lead/capabilities.md`
+     (front matter with `last_checked` and sources, like the other packs): for each capability,
+     when it applies, two to four real options with their limits (licence, maintenance, size,
+     lock-in, scored with `library-rubric.md`) and the recommended one with its reason. The
+     default stack's choices are the recommendations where they apply.
+  3. **The recommended set.** The decision sheet opens with one recommended set (every
+     decision of the plan with its recommended option), which the owner accepts in one answer
+     or changes line by line; the sheet lists the alternatives under each line. Each decision
+     is recorded (a decision record per decision, or one record for the accepted set that lists
+     every line) with the owner's words, and `plan/planning.json` `decisions` points at it.
+  4. **Approved packages.** A library decision lists the packages it approves
+     (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry). At `submit`,
+     a candidate that adds a dependency to `package.json` (`dependencies` or
+     `devDependencies`) or a `require` to `go.mod` that neither the seed has nor an accepted
+     decision approves is sent back, naming the package and telling the worker to ask the
+     planner. The backend pack's "no web framework ..." becomes "the standard library is the
+     recommended API style; another is the owner's choice", and the frontend role and skills
+     get the same "only approved packages" rule the backend has.
+  5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
+     decisions it presumes (`"decisions"`: ID, choice, packages). `vesper start --seed` drafts
+     them as open decisions the planner puts on the recommended set; a different answer means
+     the first job adapts the seed (or the plan starts without one).
+- **Do not:** decide for the owner, take silence or a delegated default as an answer, or show
+  options without their limits and the date they were checked; ask about routine choices;
+  weaken `approve`'s refusal while a decision a job depends on is open; present another
+  backend language as supported.
+- **Acceptance:** tests: the skill names the three levels and the recommended set; every
+  capability in `capabilities.md` has two to four options and a recommendation, and the pack
+  has valid front matter; a `decisions` entry's `packages` is validated; `submit` sends back a
+  candidate that adds an unapproved npm package or Go module (naming it) and accepts one whose
+  packages an accepted decision approves; each seed manifest lists its decisions and
+  `start --seed` drafts them as open, so `approve` refuses until they are recorded; a
+  full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.
