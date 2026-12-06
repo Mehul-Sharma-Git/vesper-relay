@@ -72,7 +72,9 @@ this handoff before implementation. Keep delivery details with the writers.
   today's limits (`hosting.md`, checked and dated), recommend one with its
   reason, and record the owner's answer with the options shown. Never decide
   for the owner and never take silence as a choice: an unanswered decision
-  stays proposed. Vesper names no default database provider.
+  stays proposed. Vesper names no default database provider. The
+  owner-decisions skill gives the questions for each kind; with the planner,
+  list each decision in `plan/planning.json` `decisions`.
 - Never keep data on local disk of a free host (`hosting.md`, "Data on local
   disk"): Render and Vercel lose it on restart. `vesper review` warns when the
   storage component says local disk; move the data to a hosted database the

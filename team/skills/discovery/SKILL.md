@@ -5,6 +5,14 @@ description: Use when the product outcome, critical journey, delivery constraint
 
 # Product discovery
 
+Scale the interview to the planning depth. At `skip` depth (a justified
+narrow fix) ask 2–3 questions: expected and observed behaviour, a
+reproduction, and what must not change. At `full` depth for a new app ask
+10–15 over several rounds, a few at a time. At every depth ask about the
+language and stack, even if only to confirm the existing repository's; put
+every decision that is the owner's (stack, a framework exception, database,
+hosting, auth, deployment) through the owner-decisions skill.
+
 Start with an example, not a feature list. Read the request and current
 behavior, then reconstruct a specific person's first useful outcome:
 trigger, available information, decisions, failure, recovery, and result.

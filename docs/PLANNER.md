@@ -103,7 +103,7 @@ version-2 manifest that is missing a section its depth requires, and names the s
 | --- | --- |
 | every depth | `problem`, `assumptions`, `estimate` |
 | `focused` and `full` | also `risks`, `stack`, `threat_model`, `reachability`, `concurrency`, `failure_paths` |
-| `full` | also `options`, `components`, `phases` |
+| `full` | also `options`, `components`, `phases`, `decisions` |
 
 - `problem`: `why`, `success` (the success measure) and `non_goals` (at least one).
 - `assumptions`: a list of `{"assumption", "confirm", "when"}`: how and when each is confirmed.
@@ -125,6 +125,34 @@ version-2 manifest that is missing a section its depth requires, and names the s
 - `components`: `cache`, `queue`, `cdn`, `realtime`, `search` and `storage`, each
   `{"decision": "now" | "later" | "no"}`; `later` needs a `trigger`.
 - `phases`: a list of `{"name", "goal"}`.
+- `decisions`: every decision that is the owner's (stack, a framework exception, database,
+  hosting, auth, deployment; P4-T6), each `{"id", "record", "jobs"}`. `record` is the decision
+  record of the owner's answer, `"ADR-NNNN"`, an accepted record in `plan/adr/` or
+  `seed/docs/adr/`; or `"open"` while the owner has not answered. `jobs` lists the jobs that
+  depend on it (an empty list when none does). An empty list says the plan has no owner
+  decision. Allowed at any depth, required at `full`.
+
+### The owner's decisions
+
+The project's owner decides; Vesper facilitates. Put each such decision to the owner with
+the owner-decisions skill (`team/skills/owner-decisions/SKILL.md`): the questions that matter,
+two to four real options with their current limits from the knowledge packs, a
+recommendation with its reason, and the answer recorded as a decision record. Never take
+silence as a choice.
+
+```json
+"decisions": [
+  {"id": "stack", "record": "ADR-0001", "jobs": ["J_API", "J_UI"]},
+  {"id": "database", "record": "ADR-0002", "jobs": ["J_API"]},
+  {"id": "hosting", "record": "open", "jobs": []}
+]
+```
+
+A record still `Status: proposed` is not an answer: keep the decision `"open"` until the
+owner answers. The plan sheet (`vesper review`) lists each decision and what waits for it.
+`approve` refuses while a decision a job depends on is `"open"`, and names it; record the
+answer, point the decision at its record, and have the changed plan critiqued again with
+`review-plan`. The critique also checks the discovery checklist in `team/roles/planner.md`.
 
 At `full` depth the architecture artifact itself follows the technical lead's templates
 (`team/knowledge/technical-lead/`, P4-T7): a `## Options memo` section with the

@@ -171,7 +171,8 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
 - **Change** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`, `docs/PLANNER.md`,
   `team/skills/owner-decisions/SKILL.md` (new), `team/roles/technical-lead.md` and
   `builder/team.py` for item 8, and `builder/planning.py` and `builder/runner.py` (`approve`)
-  for item 7's refusal:
+  for item 7's refusal, and `builder/sheets.py` for item 7's plan sheet (added while building:
+  the sheet lists each decision and what waits for it):
   1. Problem framing: why, success measure, non-goals; challenge the request once (build,
      buy, don't build) with a reason; the owner decides.
   2. Discovery depth follows the planning depth: `skip` 2–3 questions; `full` new app 10–15

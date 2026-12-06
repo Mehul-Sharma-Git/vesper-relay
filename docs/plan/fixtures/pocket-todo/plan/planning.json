@@ -16,7 +16,7 @@
   "architecture": {
     "owner": "technical-lead",
     "author": "architecture-session",
-    "revision": "7a08a1115d77fad8986abed6785d1329ae3218c0a9a521f3ff07e2b08ac4ef82",
+    "revision": "baa64ccc31b98fe1f3f5ade68ff859fb52acdd44033f7afe1cabc60e777e43c0",
     "artifact": "architecture.md",
     "inputs": [
       "product.md",
@@ -979,6 +979,30 @@
     {
       "name": "UI",
       "goal": "J_UI: the browser UI against the approved API, direction B, phone and laptop"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_API",
+        "J_UI"
+      ]
+    },
+    {
+      "id": "database",
+      "record": "ADR-0002",
+      "jobs": [
+        "J_API"
+      ]
+    },
+    {
+      "id": "hosting",
+      "record": "ADR-0003",
+      "jobs": [
+        "J_API"
+      ]
     }
   ]
 }

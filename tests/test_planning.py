@@ -15,7 +15,7 @@ from builder.team import profile
 
 SKIP_SECTIONS = ("problem", "assumptions", "estimate")
 FOCUSED_SECTIONS = ("risks", "stack", "threat_model", "reachability", "concurrency", "failure_paths")
-FULL_SECTIONS = ("options", "components", "phases")
+FULL_SECTIONS = ("options", "components", "phases", "decisions")
 
 
 def skip_sections(jobs=1):
@@ -48,7 +48,9 @@ def full_sections():
                                        {"name": "Row lock", "tradeoffs": "Blocks the second device"}],
                         "recommendation": "Version column", "reason": "No waiting, detects stale writes"},
             "components": components,
-            "phases": [{"name": "Fix", "goal": "Restore the version check"}]}
+            "phases": [{"name": "Fix", "goal": "Restore the version check"}],
+            # P4-T6: the owner's decisions (none pending for this fix; tests/test_planner_role.py).
+            "decisions": []}
 
 
 # P4-T7: a full-depth architecture artifact follows the options-memo and component-table templates.
