@@ -104,6 +104,12 @@ def record_numbers(names):
     return numbers
 
 
+def superseded_numbers(text):
+    """The record numbers a decision record's Supersedes: line names (none for "Supersedes: none")."""
+    line = re.search(r"^Supersedes: (.+)$", text, re.MULTILINE)
+    return re.findall(r"ADR-(\d{4})", line.group(1)) if line else []
+
+
 def check_record(base, number, text, numbers, earlier):
     require(len(text) <= ADR_LIMIT, f"plan/adr/{base} is over {ADR_LIMIT // 1000} KB")
     lines = [line for line in text.splitlines() if line.strip()]
@@ -114,8 +120,7 @@ def check_record(base, number, text, numbers, earlier):
     found = sections(text)
     missing = [name for name in ADR_SECTIONS if name.lower() not in found]
     require(not missing, f"plan/adr/{base} needs " + ", ".join(f"## {name}" for name in missing))
-    supersedes = re.search(r"^Supersedes: (.+)$", text, re.MULTILINE)
-    for cited in re.findall(r"ADR-(\d{4})", supersedes.group(1) if supersedes else ""):
+    for cited in superseded_numbers(text):
         require(cited in earlier or (cited in numbers and cited != number),
                 f"plan/adr/{base} supersedes ADR-{cited}, which is in neither seed/docs/adr/ nor plan/adr/")
 
@@ -146,23 +151,38 @@ def decision_records(root, plans, seed):
     return numbers
 
 
-def find_record(root, plans, seed, number):
-    """(status, path) of decision record ADR-``number`` in plan/adr/ or seed/docs/adr/, else None.
-    The status is None when the record has no Status: line."""
+def all_records(root, plans, seed):
+    """[(number, path, text)] of every decision record in plan/adr/ and seed/docs/adr/."""
+    found = []
     for area, folder, files in (("plan", ADR_FOLDER, plans), ("seed", ADR_DELIVERED, seed)):
         prefix = folder + "/"
         for name, entry in sorted(files.items()):
             base = name[len(prefix):]
-            if not (name.startswith(prefix) and "/" not in base and entry[0] is not None
-                    and ADR_NAME.fullmatch(base) and base.startswith(number + "-")):
+            match = ADR_NAME.fullmatch(base) if name.startswith(prefix) and "/" not in base else None
+            if not match or entry[0] is None:
                 continue
             require((root / area / name).stat().st_size <= ADR_LIMIT, f"{area}/{name} is over {ADR_LIMIT // 1000} KB")
             try:
                 text = reviewed_text(root / area / folder, base, {base: entry})
             except UnicodeDecodeError as error:
                 raise BuilderError(f"{area}/{name} is not UTF-8 text") from error
-            status = ADR_STATUS.search(text)
-            return (status.group(1) if status else None), f"{area}/{name}"
+            found.append((match.group(1), f"{area}/{name}", text))
+    return found
+
+
+def find_record(root, plans, seed, number):
+    """(status, path) of decision record ADR-``number`` in plan/adr/ or seed/docs/adr/, else None.
+    The status is None when the record has no Status: line. An accepted record is never edited, so
+    one that another record supersedes (its Supersedes: line) is "superseded by ADR-NNNN" here."""
+    records = all_records(root, plans, seed)
+    for cited, path, text in records:
+        if cited != number:
+            continue
+        status = ADR_STATUS.search(text)
+        later = [other for other, _, body in records if other != number and number in superseded_numbers(body)]
+        if later:
+            return f"superseded by ADR-{later[0]}", path
+        return (status.group(1) if status else None), path
     return None
 
 
@@ -340,8 +360,8 @@ OPEN = "open"
 
 def decisions_section(value, plan):
     """The owner's decisions (P4-T6): each {"id", "record": ADR-NNNN or "open", "jobs"}. A record
-    is an accepted one in plan/adr/ or seed/docs/adr/; a proposed one means the owner has not
-    answered, so the decision is still open."""
+    is an accepted one in plan/adr/ or seed/docs/adr/ that no other record supersedes. A proposed
+    record is refused: the owner has not answered, so the decision stays "open"."""
     check("decisions", isinstance(value, list), 'list each owner decision as {"id", "record", "jobs"} '
           "(an empty list when the plan has none; team/skills/owner-decisions/SKILL.md)")
     jobs, seen = {job["id"] for job in plan["contract"]["jobs"]}, set()
@@ -359,6 +379,8 @@ def decisions_section(value, plan):
               f"{label} needs jobs: the ids of the jobs that depend on it (an empty list when none does)")
         unknown = [job for job in item["jobs"] if job not in jobs]
         check("decisions", not unknown, f"{label} names an unknown job: {', '.join(unknown)}")
+        twice = sorted({job for job in item["jobs"] if item["jobs"].count(job) > 1})
+        check("decisions", not twice, f"{label} names {', '.join(twice)} twice")
         if record == OPEN:
             continue
         found = plan["record"](record[len("ADR-"):])
@@ -626,12 +648,13 @@ def discovery_note(bundle):
                "security, privacy, accessibility, hosting and running cost" if full else "")
             + "; a framework from the needs table (" + FRAMEWORKS + "), any other only with the owner's OK in a "
             "decision record; an options memo, a pre-mortem, an assumption log, phases for big work, and jobs of "
-            "about 400 changed lines each. Every decision that is the owner's (stack, framework exception, "
-            "database, hosting, auth, deployment) is listed in plan/planning.json decisions with the accepted "
-            "decision record of the owner's answer, or open; one left out, or decided for the owner, is a "
-            "missing user decision. ")
-    waiting = [item for item in manifest.get("decisions") or [] if item["record"] == OPEN] \
-        if manifest.get("version", 1) >= 2 else []
+            "about 400 changed lines each. ")
+    if manifest.get("version", 1) < 2:
+        return note  # a version-1 manifest has no decisions section
+    note += ("Every decision that is the owner's (stack, framework exception, database, hosting, auth, "
+             "deployment) is listed in plan/planning.json decisions with the accepted decision record of the "
+             "owner's answer, or open; one left out, or decided for the owner, is a missing user decision. ")
+    waiting = [item for item in manifest.get("decisions") or [] if item["record"] == OPEN]
     if waiting:
         note += ("Open decisions in this plan: " + "; ".join(
             f"{item['id']} (" + (f"jobs {', '.join(item['jobs'])} wait for it" if item["jobs"] else "no job waits")

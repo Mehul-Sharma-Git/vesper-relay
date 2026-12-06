@@ -20,8 +20,8 @@ Recommendation: not hosted, because the owner wants no accounts or hosting (D3),
 only at home, and the SQLite file stays on the laptop (ADR-0002).
 
 ## Decision
-The owner chose not to host the app on 9 Nov 2026 (D3) and confirmed it on 2026-12-06 with the
-options above shown: the laptop runs it, the phone reaches it over home Wi-Fi.
+The owner chose not to host the app (D3), with the options above shown: the laptop runs it, the
+phone reaches it over home Wi-Fi.
 
 ## Consequences
 No deployment, accounts or running cost. The app works only while the laptop is on. Hosting it

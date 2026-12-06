@@ -160,6 +160,7 @@ class DecisionTests(unittest.TestCase):
                  ("unknown record", [{**good, "record": "ADR-0009"}], "ADR-0009"),
                  ("not a record", [{**good, "record": "Neon"}], "open.*ADR-NNNN"),
                  ("unknown job", [{**good, "jobs": ["J_X"]}], "J_X"),
+                 ("job twice", [{**good, "jobs": ["J", "J"]}], "names J twice"),
                  ("jobs missing", [{"id": "database", "record": "open"}], "jobs"),
                  ("proposed record", [{**good, "record": "ADR-0002"}], "ADR-0002 is proposed"),
                  ("superseded record", [{**good, "record": "ADR-0003"}], "ADR-0003 is superseded"))
@@ -180,6 +181,19 @@ class DecisionTests(unittest.TestCase):
     def test_a_decision_may_follow_a_record_an_earlier_run_delivered(self):
         self.adr(1, "Stack: Go and React", where="seed/docs/adr")
         self.plan([{"id": "stack", "record": "ADR-0001", "jobs": ["J"]}])
+        self.runner.review()
+
+    def test_a_record_a_later_one_supersedes_is_no_longer_the_answer(self):
+        # Accepted records are never edited: the old one keeps "Status: accepted" (review note on #99).
+        self.adr(1, "Database: SQLite", where="seed/docs/adr")
+        folder = self.root / "plan" / "adr"
+        folder.mkdir(parents=True)
+        (folder / "0002-database-neon.md").write_text(
+            test_tech_lead.record(2, "Database: Neon", supersedes="ADR-0001"))
+        self.plan([{"id": "database", "record": "ADR-0001", "jobs": ["J"]}])
+        with self.assertRaisesRegex(BuilderError, "decisions: database: ADR-0001 is superseded by ADR-0002"):
+            self.runner.review()
+        self.plan([{"id": "database", "record": "ADR-0002", "jobs": ["J"]}])
         self.runner.review()
 
     def test_approve_refuses_an_open_decision_a_job_depends_on_until_it_is_recorded_and_reviewed(self):
@@ -214,6 +228,17 @@ class DecisionTests(unittest.TestCase):
 
 
 class CritiquePromptTests(unittest.TestCase):
+    def test_a_version_1_plan_is_not_asked_for_decisions(self):
+        from builder.contracts import review_bundle
+        from builder.planning import discovery_note
+        case = test_planning.PlanningTests("test_canonical_contract_reaches_worker")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.full(version=1)
+        note = discovery_note(review_bundle(case.root, include_critique=False)[1])
+        self.assertIn("language and stack", note)
+        self.assertNotIn("plan/planning.json decisions", note)
+
     def test_the_critic_checks_the_discovery_checklist(self):
         from builder.planning import review_plan
         case = test_planning.PlanningTests("test_canonical_contract_reaches_worker")
