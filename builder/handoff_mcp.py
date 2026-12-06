@@ -12,7 +12,8 @@ speaks JSON-RPC 2.0 on stdin and stdout, one message per line (the MCP stdio tra
 takes a summary, labelled claims (text, label, evidence), and optionally the changed paths and a
 blocker; it checks them and writes them as JSON to OUTPUT, the one path it was started with. A
 later valid call replaces the file. Invalid input is refused with a JSON-RPC error and writes
-nothing. The server has no other tool, reads no file, and opens no connection. The schema has no
+nothing. The server has no other tool, reads no file, and opens no connection. (``read``, below,
+is the runner's; the server never calls it.) The schema has no
 reasoning, thinking or notes field: workers write no reasoning note (P3-T1b, finding 65).
 
 The sandbox mounts this file read-only at /opt/vesper/handoff_mcp.py and the attempt's hand-off

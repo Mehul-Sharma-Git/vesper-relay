@@ -324,6 +324,10 @@ class PromptTests(unittest.TestCase):
         typed = self.brief(typed_handoff=True)
         self.assertIn("submit_handoff", typed)
         self.assertIn("once", typed)
+        # The final message still follows the call: a frontend worker's design deviations are read
+        # from it (review round 3 on PR #103).
+        self.assertIn("After the call, finish with your final summary", typed)
+        self.assertIn("## Design deviations", typed)
         self.assertNotIn("submit_handoff", self.brief())
         self.assertIn("[verified]", self.brief())  # the text path's instruction is unchanged
 

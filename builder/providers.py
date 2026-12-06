@@ -57,13 +57,14 @@ HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [
                   "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
 # P4-T9: a worker given the typed hand-off tool hands off through it; the final message is the
 # fallback when the call fails.
-TOOL_HANDOFF_PROMPT = ("When you finish, call the submit_handoff tool once, as your last step: a short summary, then "
-                       "each factual claim about your work labelled verified, inferred or assumed, as the "
-                       "critical-thinking skill describes, with its evidence (the command and its result, or the "
-                       "file you read). The independent reviewer checks those claims against the evidence. If the "
-                       "tool refuses your input, fix what its error names and call it again. If it is unavailable, "
-                       "label each claim in your final summary instead: one claim per bullet, with [verified], "
-                       "[inferred] or [assumed] on the same line.")
+TOOL_HANDOFF_PROMPT = ("When your work is done, call the submit_handoff tool once: a short summary, then each factual "
+                       "claim about your work labelled verified, inferred or assumed, as the critical-thinking skill "
+                       "describes, with its evidence (the command and its result, or the file you read). The "
+                       "independent reviewer checks those claims against the evidence. If the tool refuses your "
+                       "input, fix what its error names and call it again. After the call, finish with your "
+                       "final summary as usual, with any section your role asks for (such as ## Design deviations). "
+                       "If the tool is unavailable, label each claim in that final summary instead: one claim per "
+                       "bullet, with [verified], [inferred] or [assumed] on the same line.")
 # What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
 # is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
 CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.IGNORECASE)
