@@ -14,7 +14,8 @@ default), which comes third (owner, 5 Dec 2026).
 through the new flow. All design gates pass, the components-first step happens, and the
 owner rates both designs above the same brief done by the same AI without Vesper. The
 exported Pocket Todo includes a CI file that passes `actionlint` and runs the same commands
-as its gates (P4-T11).
+as its gates (P4-T11). Before approval the owner sees the recommended set, with the
+framework and each needed library as a line they can change, and answers it (P4-T14).
 
 Background for every task here: `appendix-a-research.md` sections 1 and 2.
 
@@ -575,3 +576,149 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   - A reviewer stub that times out once and then approves completes the job in one `run`,
     and the ledger holds both calls. One that times out twice leaves the candidate
     `pending`, with a reason that names both timeouts.
+
+## P4-T14 — Every framework and library choice put to the owner
+
+- **Owner decisions (6 Dec 2026, during P4-T8):** Vesper facilitates every material choice in
+  a project it builds, not only the six kinds P4-T6 named (stack, framework exception,
+  database, hosting, auth, deployment). The user may not know a decision exists, so Vesper
+  asks; doing it or not is the user's decision. **There is always a recommended set when one
+  exists:** the owner accepts it in one answer or changes any line, and each line is still
+  recorded as the owner's answer, never silence. **Go first:** Vesper has no pack, skill,
+  seed or gates for another backend language today, so another language is offered only as
+  an honest exception ("possible, but Vesper has no tooling for it yet").
+- **Why:** today the framework is asked about only for an exception, the Go API style is
+  fixed by the backend pack ("no web framework ... unless the plan's architecture names it"),
+  libraries beyond the default stack go through the tech lead's rubric without the owner, and
+  `vesper start --seed` (P4-T8) quietly presumes the whole default stack. A user learns of
+  these choices only by knowing to ask.
+- **Read first:** `team/skills/owner-decisions/SKILL.md`, `team/skills/discovery/SKILL.md`,
+  `team/roles/planner.md`, `team/roles/technical-lead.md`, `team/roles/frontend.md`,
+  `team/roles/backend.md`, `team/knowledge/technical-lead/library-rubric.md`,
+  `team/knowledge/backend/dependencies.md`, `docs/PLANNER.md`, `builder/planning.py`
+  (`decisions_section`, `waiting_decisions`, `decision_lines`, which `builder/sheets.py` calls),
+  `builder/team.py` (what counts toward a role's revision),
+  `builder/runner.py` (`verify`, which both `submit` and `run` call), `builder/seeds.py`, `seeds/*.json`.
+- **Change** `team/skills/owner-decisions/SKILL.md`, `team/skills/discovery/SKILL.md`,
+  `team/roles/planner.md`, `team/roles/technical-lead.md`, the frontend skills
+  (`team/skills/vite-app/`, `astro-site/`, `storybook-components/`, `frontend-delivery/`),
+  `team/knowledge/technical-lead/capabilities.md` (new), `team/knowledge/backend/dependencies.md`,
+  `docs/PLANNER.md`, `docs/USAGE.md`, `builder/planning.py`, `builder/sheets.py`,
+  `builder/runner.py` (`verify`), `builder/contracts.py`, a new `builder/dependencies.py` for
+  item 4's check, `builder/seeds.py`, `vesper.py` (`start`), `seeds/*.json`, the fixture's
+  `plan/planning.json` (`architecture.revision` and `decisions`), `verify-facts.sh` and tests:
+  1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
+     database, hosting, auth and deployment: the **stack** (language per part, Go first as
+     above); the **framework**, always (the needs table gives the recommendation, not the
+     choice), and the Go **API style** (standard library, chi, Gin, Echo); and the
+     **libraries, per capability the project needs** (state and server data, forms and
+     validation, routing, styling, components, animation, charts, tables, dates, i18n, tests
+     and tooling (test runners, linters, formatters, Storybook), data access such as
+     `database/sql`, sqlc or an ORM, migrations, payments, email, file uploads, maps,
+     realtime). Discovery finds which capabilities apply from the kind of project and its
+     features; only those are asked. Routine, reversible choices (names, file layout,
+     internal helpers) stay delegated.
+  2. **A capability catalogue** for the tech lead: `team/knowledge/technical-lead/capabilities.md`
+     (front matter with `last_checked` and sources, like the other packs): for each capability,
+     when it applies, two to four real options with their limits (licence, maintenance, size,
+     lock-in, scored with `library-rubric.md`) and the recommended one with its reason. The
+     default stack's choices are the recommendations where they apply.
+  3. **The recommended set.** The decision sheet opens with one recommended set (every
+     decision of the plan with its recommended option), which the owner accepts in one answer
+     or changes line by line; the sheet lists the alternatives under each line. Each decision
+     is recorded (a decision record per decision, or one record for the accepted set that lists
+     every line) with the owner's words, and `plan/planning.json` `decisions` points at it.
+  4. **Approved packages.** A library decision lists the packages it approves
+     (`"packages": ["zod", "github.com/go-chi/chi/v5"]` in its `decisions` entry), including
+     its companion packages (`@types/*`, plugins, codegen), so those are not asked about
+     separately; the components decision's `packages` covers the registry dependencies of
+     every entry in the designer's `components.json` (shadcn's `@radix-ui/react-*`,
+     `lucide-react`, Kokonut's and Bklit's), so `J_COMPONENTS` is not sent back for a routine
+     component. **For every candidate Vesper checks** (in `Runner.verify`, which both
+     `submit` and automatic `run` call), whether or not the contract has a `build` step, and
+     before build setup and the gates (so an unapproved package is never installed), Vesper
+     reads every file in the candidate that a package manager reads to decide which packages
+     to fetch: each `package.json` (including `pnpm.overrides` and `pnpm.packageExtensions`),
+     `pnpm-workspace.yaml` (`overrides`, `catalog` and `catalogs`), `.pnpmfile.cjs` (a
+     candidate that adds or changes one is sent back, since its hooks can rewrite any
+     dependency, and so is an `.npmrc` that names another hook file with `pnpmfile` or
+     `global-pnpmfile`), `.npmrc` and `.yarnrc.yml` (a `yarnPath` or `plugins` entry is sent
+     back too), each `go.mod` and `go.work`. A `packageManager` field must name a plain
+     `name@version` (no URL), like the seeds'. Files inside the contract's ignored build
+     directories (such as `node_modules/`) are never read; outside them, every such file
+     counts wherever it sits. A direct dependency no accepted decision approves (a seed's
+     packages count as approved only while the seed decision that brings them is accepted)
+     sends the candidate back, naming each package and telling the worker to ask the planner;
+     the refusal is recorded as its own kind (`dependencies`), not as an integrity failure.
+     In a build run every direct dependency the candidate has is checked, the seed's
+     included; in Git mode only those the candidate adds over the repository's baseline.
+     - **Direct** means: in `package.json`, any of `dependencies`, `devDependencies`,
+       `peerDependencies` and `optionalDependencies`; in `go.mod`, a `require` without the
+       `// indirect` comment, and a `tool` directive (its package path matches an approved
+       module when the path is that module or inside it). Transitive dependencies (lockfile
+       entries, `// indirect` requires that `go get` and `go mod tidy` write) are never
+       checked, so choosing Gin or pgx brings their own dependencies with it.
+     - **What a name points at counts, not the name.** An npm version spec that names another
+       package or source (an `npm:` alias, a git or URL spec, `file:`, `link:`), a `catalog:`
+       spec (resolved through the catalog it names), an `overrides`, `pnpm.overrides` or
+       `resolutions` entry, and a `replace` in `go.mod` or `go.work` each add the package
+       they point at, and are sent back unless that package is approved. Pointers inside the
+       candidate itself are fine: a `workspace:` spec, a `file:` or `link:` path, or a Go
+       `replace` or `use` to a directory within the candidate (a multi-module layout).
+     - **Registries.** A registry setting in those files (`registry`, a scoped
+       `@scope:registry`, yarn's `npmRegistryServer`) other than the public npm registry is
+       sent back unless an accepted decision names it. Go's proxy and checksum settings are
+       environment variables the runner controls (it builds the gate and setup environment
+       from scratch), so a candidate cannot set them through these files; `gate_env` may pass
+       a host value of `GOPROXY` only because the project owner approved the contract that
+       names it. Setup and gates run with `GOTOOLCHAIN=local`, which joins `GATE_FIXED_ENV` in
+       `builder/contracts.py` so `gate_env` cannot replace it: a `toolchain` or newer `go` line
+       in `go.mod` fails against the image's Go instead of downloading another toolchain.
+
+     The backend pack's "no web framework ..." becomes "the standard library is the
+     recommended API style; another is the owner's choice", and its "no `replace` directives
+     pointing at local paths" allows a path inside the project (a multi-module layout), so
+     the pack and the check agree. The frontend role already allows
+     only the approved spec's dependencies (`team/roles/frontend.md`); its skills say the same
+     and tie it to the decisions' `packages`.
+  5. **Seeds propose, the owner decides.** Each seed manifest (`seeds/<name>.json`) lists the
+     decisions it presumes (`"decisions"`: ID, choice, packages). `vesper start --seed` drafts
+     them as open decisions marked `"seed": true` in `plan/planning.json`, which the planner
+     puts on the recommended set. Every direct dependency a seed has belongs to one of its
+     decisions (a test checks each seed's `package.json` and `go.mod` against its manifest),
+     so a fresh seeded candidate passes item 4's check once those decisions are accepted. When the planner adds the
+     jobs, every job that builds on the seed is listed in each seed decision's `jobs` (so
+     P4-T6's `approve` waits for them, as for any decision a job depends on), and `review`
+     refuses a plan whose seed decision lists no job while the plan has one. A different
+     answer is recorded as usual, and the decision's `packages` become the owner's choice's
+     (item 4 reads `packages`, never the seed's original list). The plan's first job then
+     adapts the seed and removes the declined choice's packages: `J_COMPONENTS` for a
+     frontend seed, otherwise the first job. Every other job, frontend or not, depends on
+     that job, and `review` refuses a plan where one does not, since a job that ran first
+     would be sent back over the declined packages still in the tree. To drop the seed
+     altogether the owner starts a new run without `--seed`. a seed's packages pass item 4's check only while the
+     seed decision that brings them is accepted, and only the packages that decision now
+     lists.
+  6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
+     lead's revision (its knowledge pack and core skills count toward it): update the
+     fixture's `planning.json` `architecture.revision` in the same PR, as P4-T6 and P4-T7
+     did.
+- **Do not:** decide for the owner, take silence or a delegated default as an answer, or show
+  options without their limits and the date they were checked; ask about routine choices;
+  weaken `approve`'s refusal while a decision a job depends on is open; present another
+  backend language as supported.
+- **Acceptance:** tests: the skill names the three levels and the recommended set; every
+  capability in `capabilities.md` has two to four options and a recommendation, and the pack
+  has valid front matter; a `decisions` entry's `packages` is validated; `submit` sends back a
+  candidate that adds an unapproved npm package (in any of the four dependency fields) or a
+  direct Go module (naming it), and one that smuggles a package in under an approved name (an
+  `npm:` alias, an override or catalog in `pnpm-workspace.yaml`, a `replace` in `go.mod` or
+  `go.work` to another module, a changed registry, an added `.pnpmfile.cjs`), through
+  `submit` and through `run` (a stand-in worker), in a run with and in one without a contract
+  `build` step, before build setup runs, and accepts one whose packages an accepted decision approves (and a
+  `workspace:` spec or a Go `replace` to a directory inside the candidate)
+  even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
+  dependencies of its own); each seed manifest lists its decisions and covers every direct dependency of its seed, `start --seed` drafts them
+  as open, `review` refuses a seed decision with no job once the plan has jobs, and a declined seed choice whose adapting job some other job does not depend on, and `approve`
+  refuses until they are recorded; a
+  full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.
