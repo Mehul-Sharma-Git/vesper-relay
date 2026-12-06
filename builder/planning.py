@@ -80,12 +80,18 @@ def architecture_templates(name, text):
                 f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
         missing = [word for word in words if not mentions(body, word)]
         require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
-    rows = found["components"].splitlines()
+    rows = [[cell.strip().lower() for cell in line.strip().strip("|").split("|")]
+            for line in found["components"].splitlines() if line.strip().startswith("|")]
     undecided = [item for item in COMPONENTS if not any(
-        mentions(line, item) and any(mentions(line, decision) for decision in ("now", "later", "no"))
-        for line in rows)]
-    require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: now, later with its "
-            "trigger, or no, on the component's row")
+        mentions(row[0], item) and decided(row[1]) for row in rows if len(row) > 1)]
+    require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: a table row for each, "
+            "whose Decision cell (the second) is now, later (and its trigger) or no")
+
+
+def decided(cell):
+    """A Decision cell: now, later or no, as its first word (bold allowed, \"later: when X\" too)."""
+    words = re.findall(r"[a-z]+", cell.replace("*", "").replace("_", " "))
+    return bool(words) and words[0] in ("now", "later", "no")
 
 
 def record_numbers(names):

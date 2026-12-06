@@ -127,9 +127,16 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
         code = launch(brain, "worker", launcher, trust_host, work=work, input_text=prompt, log=log, timeout=timeout,
                       ledger={"run": runner.root, "job": None, "role": "technical-lead"}, knowledge=knowledge)
         said = brain.adapter.summary(read_tail(log, limit=REPORT_LIMIT)) if log.is_file() else ""
-        require(code == 0, f"Technical lead brain {brain.name} exited {code}\n{said[-3500:]}")
-        text = kept_report(work / "report" / REPORT)
-        copy_file(work / "report" / REPORT, folder / REPORT)
+        report = work / "report" / REPORT
+        try:  # a spike that ran out of time keeps what it wrote so far
+            text = kept_report(report)
+            copy_file(report, folder / REPORT)
+        except BuilderError:
+            text = None
+        kept = f" (its report so far is kept in {folder.relative_to(runner.root) / REPORT})" if text is not None else ""
+        require(code == 0, f"Technical lead brain {brain.name} exited {code}{kept}\n{said[-3500:]}")
+        if text is None:
+            kept_report(report)  # raises with the reason
     require({name: inventory(runner.root / name) for name in ("plan", "seed")} == originals,
             "plan/ or seed/ changed in the run while the spike ran")
     relative = (folder / REPORT).relative_to(runner.root).as_posix()

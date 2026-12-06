@@ -527,14 +527,32 @@ class Runner:
     def delivery(self, state):
         """What Vesper delivers (export, the Git patch): the accepted snapshot plus the approved plan's
         decision records under docs/adr/ (P4-T7). Without records it is the snapshot itself."""
-        from .planning import delivered_records
+        from .planning import (
+            ADR_DELIVERED,
+            decision_records,
+            delivered_records,
+            record_numbers,
+        )
         contents = self.check_snapshot(state)
         records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
         if not records:
             return self.snapshot(state)
+        # Checked here too, so a run without a planning manifest never delivers an unchecked record.
+        numbers = decision_records(self.approval(state), state["bundle"]["plan"], state["bundle"]["seed"])
         clash = sorted(name for name in records if name in contents)
         require(not clash, "A decision record must be a new file, but the accepted snapshot already has "
                 + ", ".join(clash))
+        blocked = sorted(folder for folder in ("docs", ADR_DELIVERED)
+                         if folder in contents and contents[folder][0] is not None)
+        require(not blocked, f"The accepted snapshot has a file at {', '.join(blocked)}, where the decision "
+                f"records go ({ADR_DELIVERED}/)")
+        prefix = ADR_DELIVERED + "/"
+        made = record_numbers([name[len(prefix):] for name, entry in contents.items()
+                               if name.startswith(prefix) and "/" not in name[len(prefix):] and entry[0] is not None])
+        shared = sorted(set(made) & set(numbers))
+        require(not shared, "The accepted snapshot already has " + ", ".join(
+            f"{prefix}{made[number]}" for number in shared) + ", with the number of a plan record ("
+            + ", ".join(f"ADR-{number}" for number in shared) + "); renumber the plan's record")
         target = self.control / "delivery" / state["snapshot_id"]
         if target.exists():
             shutil.rmtree(target)
@@ -1469,5 +1487,7 @@ class Runner:
                         f"Decision record changed during export: {name}")
             require(not destination.exists(), "Export destination already exists")
             copy.rename(destination)
+        if delivered != self.snapshot(state):
+            shutil.rmtree(delivered, ignore_errors=True)  # rebuilt by every delivery; nothing reads it after
         return {"snapshot": state["snapshot_id"], "destination": str(destination),
                 "completed": state["completed"]}
