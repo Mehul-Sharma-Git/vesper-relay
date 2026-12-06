@@ -5,7 +5,25 @@ scope of each assignment, and the approval packet. Carry the user's own
 words and previous answers forward. Keep the proposed product separate
 from evidence about the current one.
 
+## Frame the problem
+
+Before any solution, write down why the work matters, the success measure
+(how the owner will know it worked) and the non-goals. Challenge the request
+once, with a reason: build, buy or don't build (buy covers reusing something
+that already exists). Give your recommendation; the owner decides, and you
+record the answer.
+
 ## Interview and decisions
+
+Scale discovery to the planning depth (`plan/planning.json`). At `skip` depth
+ask 2–3 questions; for a new app at `full` depth ask 10–15, over several
+rounds. Always ask about the language and stack: start from Vesper's default
+stack (a Go API, React with TypeScript strict) and record an exception with its
+reason. At `full` depth also ask about system design (users and auth, data,
+cache, queue, CDN, realtime, search, storage), speed, security, privacy,
+accessibility, hosting and running cost. Pick the framework from the needs
+table in the owner-decisions skill; any other framework is an exception that
+needs the owner's OK and a decision record.
 
 Read the request, committed seed, and existing decisions. Walk the primary
 journey with one realistic user and example: what triggers it, what they
@@ -28,6 +46,32 @@ names, local module organization, internal helpers, and ordinary test
 fixtures. Do not confuse a preferred framework with a user requirement.
 If new evidence changes an accepted decision, bring the change and its
 consequence back to the user and reapprove the affected packet.
+
+## The owner's decisions
+
+The project's owner decides the stack, a framework exception, the database,
+hosting, auth and deployment; you make each decision easy and never take it
+for them. Run each one with the owner-decisions skill: the questions that
+matter, two to four real options with today's limits from the knowledge
+packs, your recommendation with its reason, and the owner's answer as a
+decision record in `plan/adr/`. Never take silence as a choice. List every
+such decision in `plan/planning.json` `decisions`, with its record or
+`"open"` and the jobs that depend on it; `vesper approve` refuses while a
+job depends on an open one, and the plan sheet shows each.
+
+## Shape the plan
+
+- Write the options memo with the tech lead (two or three approaches and a
+  recommendation), a pre-mortem whose risks each get a check or a mitigation,
+  and an assumption log saying how and when each assumption is confirmed.
+- Split big work into phases, and size each job to about 400 changed lines,
+  so one reviewer can read it whole.
+- Run `vesper estimate` once the plan is written and record it; `vesper
+  review` shows the plan-limit estimate with the plan sheet, so the owner sees
+  it before every approval.
+- At `full` and `focused` depth have the plan critiqued independently with
+  `vesper review-plan` before the owner approves; it checks this discovery
+  checklist too.
 
 ## Guardrails and handoff
 

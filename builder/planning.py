@@ -32,7 +32,7 @@ MANIFEST_VERSIONS = (1, 2)
 SECTIONS = {
     "skip": ("problem", "assumptions", "estimate"),
     "focused": ("risks", "stack", "threat_model", "reachability", "concurrency", "failure_paths"),
-    "full": ("options", "components", "phases"),
+    "full": ("options", "components", "phases", "decisions"),
 }
 COMPONENTS = ("cache", "queue", "cdn", "realtime", "search", "storage")
 EXISTING_STACK = "existing repo"
@@ -104,6 +104,12 @@ def record_numbers(names):
     return numbers
 
 
+def superseded_numbers(text):
+    """The record numbers a decision record's Supersedes: line names (none for "Supersedes: none")."""
+    line = re.search(r"^Supersedes: (.+)$", text, re.MULTILINE)
+    return re.findall(r"ADR-(\d{4})", line.group(1)) if line else []
+
+
 def check_record(base, number, text, numbers, earlier):
     require(len(text) <= ADR_LIMIT, f"plan/adr/{base} is over {ADR_LIMIT // 1000} KB")
     lines = [line for line in text.splitlines() if line.strip()]
@@ -114,8 +120,7 @@ def check_record(base, number, text, numbers, earlier):
     found = sections(text)
     missing = [name for name in ADR_SECTIONS if name.lower() not in found]
     require(not missing, f"plan/adr/{base} needs " + ", ".join(f"## {name}" for name in missing))
-    supersedes = re.search(r"^Supersedes: (.+)$", text, re.MULTILINE)
-    for cited in re.findall(r"ADR-(\d{4})", supersedes.group(1) if supersedes else ""):
+    for cited in superseded_numbers(text):
         require(cited in earlier or (cited in numbers and cited != number),
                 f"plan/adr/{base} supersedes ADR-{cited}, which is in neither seed/docs/adr/ nor plan/adr/")
 
@@ -144,6 +149,41 @@ def decision_records(root, plans, seed):
         text = reviewed_text(root / "plan" / ADR_FOLDER, base, {base: plans[prefix + base]})
         check_record(base, number, text, numbers, earlier)
     return numbers
+
+
+def all_records(root, plans, seed):
+    """[(number, path, text)] of every decision record in plan/adr/ and seed/docs/adr/."""
+    found = []
+    for area, folder, files in (("plan", ADR_FOLDER, plans), ("seed", ADR_DELIVERED, seed)):
+        prefix = folder + "/"
+        for name, entry in sorted(files.items()):
+            base = name[len(prefix):]
+            match = ADR_NAME.fullmatch(base) if name.startswith(prefix) and "/" not in base else None
+            if not match or entry[0] is None:
+                continue
+            require((root / area / name).stat().st_size <= ADR_LIMIT, f"{area}/{name} is over {ADR_LIMIT // 1000} KB")
+            try:
+                text = reviewed_text(root / area / folder, base, {base: entry})
+            except UnicodeDecodeError as error:
+                raise BuilderError(f"{area}/{name} is not UTF-8 text") from error
+            found.append((match.group(1), f"{area}/{name}", text))
+    return found
+
+
+def find_record(root, plans, seed, number):
+    """(status, path) of decision record ADR-``number`` in plan/adr/ or seed/docs/adr/, else None.
+    The status is None when the record has no Status: line. An accepted record is never edited, so
+    one that another record supersedes (its Supersedes: line) is "superseded by ADR-NNNN" here."""
+    records = all_records(root, plans, seed)
+    for cited, path, text in records:
+        if cited != number:
+            continue
+        status = ADR_STATUS.search(text)
+        later = [other for other, _, body in records if other != number and number in superseded_numbers(body)]
+        if later:
+            return f"superseded by ADR-{later[0]}", path
+        return (status.group(1) if status else None), path
+    return None
 
 
 def record_file(name, entry):
@@ -314,22 +354,91 @@ def phases_section(value, plan):
     check("phases", records(value, "name", "goal"), "list at least one phase with a name and a goal")
 
 
+DECISION_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
+OPEN = "open"
+
+
+def decisions_section(value, plan):
+    """The owner's decisions (P4-T6): each {"id", "record": ADR-NNNN or "open", "jobs"}. A record
+    is an accepted one in plan/adr/ or seed/docs/adr/ that no other record supersedes. A proposed
+    record is refused: the owner has not answered, so the decision stays "open"."""
+    check("decisions", isinstance(value, list), 'list each owner decision as {"id", "record", "jobs"} '
+          "(an empty list when the plan has none; team/skills/owner-decisions/SKILL.md)")
+    jobs, seen = {job["id"] for job in plan["contract"]["jobs"]}, set()
+    for number, item in enumerate(value, 1):
+        check("decisions", isinstance(item, dict) and isinstance(item.get("id"), str)
+              and DECISION_ID.fullmatch(item["id"]),
+              f"decision {number} needs an id (lowercase letters, digits and -, such as database)")
+        label = item["id"]
+        check("decisions", label not in seen, f"{label} is listed twice")
+        seen.add(label)
+        record = item.get("record")
+        check("decisions", record == OPEN or isinstance(record, str) and re.fullmatch(r"ADR-\d{4}", record),
+              f'{label}: record is "open" or ADR-NNNN, the decision record of the owner\'s answer')
+        check("decisions", isinstance(item.get("jobs"), list) and all(isinstance(job, str) for job in item["jobs"]),
+              f"{label} needs jobs: the ids of the jobs that depend on it (an empty list when none does)")
+        unknown = [job for job in item["jobs"] if job not in jobs]
+        check("decisions", not unknown, f"{label} names an unknown job: {', '.join(unknown)}")
+        twice = sorted({job for job in item["jobs"] if item["jobs"].count(job) > 1})
+        check("decisions", not twice, f"{label} names {', '.join(twice)} twice")
+        if record == OPEN:
+            continue
+        found = plan["record"](record[len("ADR-"):])
+        check("decisions", found, f"{label}: {record} is in neither plan/adr/ nor seed/docs/adr/")
+        status, path = found
+        check("decisions", status == "accepted",
+              f"{label}: {record} is {status or 'without a Status: line'} ({path}); the decision stays \"open\" "
+              "until the owner answers and its record is accepted")
+
+
+def open_decisions(manifest):
+    """The owner's decisions still open that a job depends on: {id: [job ids]} (approval waits).
+    Only a version-2 manifest's decisions are checked (decisions_section), so only those count."""
+    if manifest.get("version", 1) < 2:
+        return {}
+    return {item["id"]: list(item["jobs"]) for item in manifest.get("decisions") or []
+            if item["record"] == OPEN and item["jobs"]}
+
+
+def decision_lines(manifest, bundle):
+    """The plan sheet's lines for the owner's decisions (P4-T6), or none when the plan lists none."""
+    decisions = manifest.get("decisions")
+    if manifest.get("version", 1) < 2 or not isinstance(decisions, list):
+        return []
+    if not decisions:
+        return ["Owner decisions: none in this plan"]
+    names = [f"plan/{name}" for name in bundle.get("plan", {}) if name.startswith(ADR_FOLDER + "/")]
+    names += [f"seed/{name}" for name in bundle.get("seed", {}) if name.startswith(ADR_DELIVERED + "/")]
+    lines = ["Owner decisions:"]
+    for item in decisions:
+        jobs = ", ".join(item["jobs"])
+        if item["record"] == OPEN:
+            lines.append(f"  {item['id']}: open, " + (f"approval waits for your answer ({jobs})" if jobs else
+                                                       "no job waits for it yet"))
+            continue
+        number = item["record"][len("ADR-"):]
+        path = next((name for name in sorted(names) if Path(name).name.startswith(number + "-")), "")
+        lines.append(f"  {item['id']}: {item['record']} ({path})" + (f", for {jobs}" if jobs else ""))
+    return lines
+
+
 # In validation order: failure_paths may cite the reachability and concurrency ids.
 SECTION_RULES = {"problem": problem_section, "assumptions": assumptions_section, "estimate": estimate_section,
                  "risks": risks_section, "stack": stack_section, "threat_model": threat_model_section,
                  "reachability": listed_section("reachability"), "concurrency": listed_section("concurrency"),
                  "failure_paths": failure_paths_section, "options": options_section,
-                 "components": components_section, "phases": phases_section}
+                 "components": components_section, "phases": phases_section, "decisions": decisions_section}
 
 
-def validate_sections(data, contract, depth, *, estimating=False):
+def validate_sections(data, contract, depth, *, estimating=False, record=lambda number: None):
     """Version-2 sections: present for the depth, and each in its documented shape (docs/PLANNER.md).
     A section a deeper plan needs is still checked when a shallower plan records it."""
     missing = [name for name in required_sections(depth) if name not in data
                and not (estimating and name == "estimate")]
     require(not missing, f"planning.json version 2 at {depth} depth needs: {', '.join(missing)} "
             "(docs/PLANNER.md, \"Required sections\")")
-    plan = {"contract": contract, "gates": {item["id"] for item in contract["checks"]}, "listed": set()}
+    plan = {"contract": contract, "gates": {item["id"] for item in contract["checks"]}, "listed": set(),
+            "record": record}
     for name, rule in SECTION_RULES.items():
         if name in data:
             rule(data[name], plan)
@@ -398,9 +507,11 @@ def validate_planning(root, contract, bundle, *, estimating=False):
         artifact(seam.get("canonical_contract"))
         if depth == "full" and data["version"] >= 2:
             architecture_templates(handoff["artifact"], reviewed_text(root / "plan", handoff["artifact"], plans))
+    seed = bundle.get("seed", {})
+    decision_records(root, plans, seed)
     if data["version"] >= 2:
-        validate_sections(data, contract, depth, estimating=estimating)
-    decision_records(root, plans, bundle.get("seed", {}))
+        validate_sections(data, contract, depth, estimating=estimating,
+                          record=lambda number: find_record(root, plans, seed, number))
     result = {"depth": depth, "manifest": data}
     if depth != "skip":
         result.update(architect=architect, reviewer=profile("reviewer", ["security-diff"] if impact["security"] else []))
@@ -518,6 +629,40 @@ RECORDS_NOTE = ("Decision records (P4-T7): plan/adr/ holds this plan's records a
                 "silence as a choice, is a blocker. ")
 
 
+# P4-T6: what the planner must have asked and recorded; the critic judges it (team/roles/planner.md).
+FRAMEWORKS = ("landing page or portfolio: Astro with React islands; content site, blog or docs: Astro (Starlight "
+              "for docs); web app or dashboard behind login: Vite + React; SaaS: an Astro site and a Vite app, or "
+              "Next.js; online shop: Next.js, or Astro with headless commerce; real-time: a Vite app and Go "
+              "WebSockets; offline-first: Vite PWA")
+
+
+def discovery_note(bundle):
+    """The discovery checklist for the plan critic, and the owner's decisions this plan leaves open."""
+    manifest = bundle["planning"]["manifest"]
+    full = bundle["planning"]["depth"] == "full"
+    note = ("Discovery checklist (P4-T6): judge whether the plan shows that the planner asked and recorded the "
+            "problem's why, a success measure and non-goals, with the request challenged once (build, buy or don't "
+            "build) and the owner's answer; the language and stack (the default is a Go API and React with "
+            "TypeScript strict; anything else is an exception with its reason)"
+            + ("; system design: users and auth, data, cache, queue, CDN, realtime, search and storage; and speed, "
+               "security, privacy, accessibility, hosting and running cost" if full else "")
+            + "; a framework from the needs table (" + FRAMEWORKS + "), any other only with the owner's OK in a "
+            "decision record; an options memo, a pre-mortem, an assumption log, phases for big work, and jobs of "
+            "about 400 changed lines each. ")
+    if manifest.get("version", 1) < 2:
+        return note  # a version-1 manifest has no decisions section
+    note += ("Every decision that is the owner's (stack, framework exception, database, hosting, auth, "
+             "deployment) is listed in plan/planning.json decisions with the accepted decision record of the "
+             "owner's answer, or open; one left out, or decided for the owner, is a missing user decision. ")
+    waiting = [item for item in manifest.get("decisions") or [] if item["record"] == OPEN]
+    if waiting:
+        note += ("Open decisions in this plan: " + "; ".join(
+            f"{item['id']} (" + (f"jobs {', '.join(item['jobs'])} wait for it" if item["jobs"] else "no job waits")
+            + ")" for item in waiting) + ". Approval waits for each one a job depends on; report whether any "
+            "other job really depends on one. ")
+    return note
+
+
 def citable_files(bundle):
     """The files a plan finding may cite, as the prompt lists them."""
     files = [f"{area}/{name}" for area in CRITIQUE_AREAS
@@ -604,6 +749,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
                 "plan/planning.json is Vesper's routing manifest: its architecture.revision is the "
                 "technical-lead role revision, not a digest of architecture.md, and the runner checks it "
                 "and the authors; this approval binds every supplied file by digest. " + sections_note(bundle) + RECORDS_NOTE +
+                discovery_note(bundle) +
                 "Files you may cite: " +
                 citable_files(bundle) + "\nReturn JSON only: " +
                 json.dumps({"phase": "plan", "packet_digest": digest, "reviewer": identity,

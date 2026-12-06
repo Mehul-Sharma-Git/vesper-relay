@@ -97,6 +97,8 @@ def plan_sheet(root, contract, bundle, digest, store):
         lines.append(f"Planning: {planning['depth']} depth, manifest version {manifest.get('version')}")
         from .planning import hosting_warnings
         lines += hosting_warnings(manifest)  # P4-T7: data on local disk
+        from .planning import decision_lines
+        lines += decision_lines(manifest, bundle)  # P4-T6: the owner's decisions, and what waits
     lines.append(verdict)
     from .qa import sheet_lines
     from .runner import Runner
