@@ -221,7 +221,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | done |
 | P4-T5 | Backend (Go) role and skills | P3-G | M | done |
 | P4-T7 | Tech lead role, templates and hosting pack | P3-G | M | done |
-| P4-T6 | Planner role, templates and estimates | P2-T3, P3-G, P4-T7 | M | todo |
+| P4-T6 | Planner role, templates and estimates | P2-T3, P3-G, P4-T7 | M | doing |
 | P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | todo |
 | P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | todo |
 | P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | todo |
