@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -176,7 +177,7 @@ class ServerTests(unittest.TestCase):
                     for alias in node.names}
         imported |= {node.module.split(".")[0] for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module}
-        self.assertLessEqual(imported, {"json", "os", "sys"})
+        self.assertLessEqual(imported, {"json", "os", "stat", "sys"})
         self.assertFalse([node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level])
 
     def test_read_checks_a_file_the_worker_may_have_written_itself(self):
@@ -191,6 +192,21 @@ class ServerTests(unittest.TestCase):
         self.assertIsNotNone(handoff_mcp.read(self.output)[1])
         self.output.write_text("x" * (handoff_mcp.FILE_LIMIT + 1))
         self.assertIn("large", handoff_mcp.read(self.output)[1])
+
+    def test_read_refuses_a_fifo_or_a_folder_without_blocking(self):
+        # Review round 1 on PR #103: a worker's shell can `mkfifo /handoff/handoff.json`; an open()
+        # on it would block the runner forever, holding the project lock.
+        os.mkfifo(self.output)
+        found = []
+        reader = threading.Thread(target=lambda: found.append(handoff_mcp.read(self.output)), daemon=True)
+        reader.start()
+        reader.join(5)
+        self.assertFalse(reader.is_alive(), "read() blocked on a FIFO")
+        self.assertIsNone(found[0][0])
+        self.assertIn("regular file", found[0][1])
+        self.output.unlink()
+        self.output.mkdir()
+        self.assertIn("regular file", handoff_mcp.read(self.output)[1])
 
 
 class AdapterTests(unittest.TestCase):

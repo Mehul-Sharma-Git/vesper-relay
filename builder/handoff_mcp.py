@@ -23,6 +23,7 @@ runs alone in the sandbox.
 """
 import json
 import os
+import stat
 import sys
 
 NAME = "vesper_handoff"
@@ -157,17 +158,27 @@ def write(path, handoff):
 
 
 def read(path):
-    """(hand-off, None) from a handoff.json, (None, None) when there is none, or (None, problem)."""
+    """(hand-off, None) from a handoff.json, (None, None) when there is none, or (None, problem).
+    Only a regular file is read: the worker can put anything at the path, and opening a FIFO would
+    block the runner (review round 1 on PR #103). It is opened without following a symlink and
+    without blocking, then checked again on the open file, so a swap in between changes nothing."""
     try:
-        if os.path.islink(path):
-            return None, "handoff.json is a symlink"
-        if not os.path.exists(path):
+        try:
+            found = os.lstat(path)
+        except FileNotFoundError:
             return None, None
-        if os.path.getsize(path) > FILE_LIMIT:
+        if stat.S_ISLNK(found.st_mode):
+            return None, "handoff.json is a symlink"
+        if not stat.S_ISREG(found.st_mode):
+            return None, "handoff.json is not a regular file"
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(descriptor, "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return None, "handoff.json is not a regular file"
+            raw = file.read(FILE_LIMIT + 1)
+        if len(raw) > FILE_LIMIT:
             return None, f"handoff.json is too large (over {FILE_LIMIT} bytes)"
-        with open(path, encoding="utf-8") as file:
-            data = json.load(file)
-        return validate(data), None
+        return validate(json.loads(raw.decode("utf-8"))), None
     except Invalid as exc:
         return None, str(exc)
     except (OSError, ValueError, RecursionError) as exc:
