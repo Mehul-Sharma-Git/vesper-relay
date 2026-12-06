@@ -126,6 +126,15 @@ version-2 manifest that is missing a section its depth requires, and names the s
   `{"decision": "now" | "later" | "no"}`; `later` needs a `trigger`.
 - `phases`: a list of `{"name", "goal"}`.
 
+At `full` depth the architecture artifact itself follows the technical lead's templates
+(`team/knowledge/technical-lead/`, P4-T7): a `## Options memo` section with the
+back-of-envelope numbers (users, requests, storage, hosting fit) and the approaches, and a
+`## Components` table deciding all six components. Decision records go in
+`plan/adr/NNNN-short-title.md` (`decision-record.md`): the runner checks their shape, their
+numbering after `seed/docs/adr/`, and that a `Supersedes:` names a record that exists, and
+delivers them to `docs/adr/`. When the `storage` component or the `stack` keeps data on local
+disk, `review` shows the hosting pack's warning (`hosting.md`).
+
 Every item marked `accept` is a risk the plan proposes. Only the owner accepts it, by
 confirming the plan approval; a decision-log entry is not that confirmation. The approval
 sheet lists each one in full with its reason. The runner checks presence and shape and

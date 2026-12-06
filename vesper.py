@@ -272,6 +272,13 @@ def main():
     boundary_options(exploring)
     exploring.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                            help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    spiking = commands.add_parser("spike", help="A time-boxed throwaway prototype that answers one question for "
+                                  "the plan; runs only after you confirm its plan-limit estimate (P4-T7)")
+    spiking.add_argument("--question", required=True, help="The one question the spike answers")
+    brain_options(spiking)
+    boundary_options(spiking)
+    spiking.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
+                         help="The time box, 1 to 1800 seconds (default %(default)s)")
     commands.add_parser("incidents")
     boundary_options(commands.add_parser("repair-reproduce"))
     commands.add_parser("repair-commit").add_argument("--digest", required=True)
@@ -418,6 +425,14 @@ def main():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
                 result = explore(runner, brain, launcher, trust_host, timeout=args.timeout)
+        elif args.command == "spike":
+            from builder.spike import spike
+            require(args.project, "Pass --project PATH before the command")
+            runner = Runner(args.project.resolve())
+            with runner.lock():
+                brain = Selection(worker=chosen(args)).worker("technical-lead")
+                launcher, trust_host = resolve_boundary(args)
+                result = spike(runner, brain, launcher, trust_host, question=args.question, timeout=args.timeout)
         elif args.command == "incidents":
             require(args.project, "Pass --project PATH before the command")
             result = incident_report(Runner(args.project.resolve()))

@@ -342,7 +342,8 @@ class PlanDecisionTests(unittest.TestCase):
     def test_a_revised_plan_supersedes_earlier_critique_findings(self):
         self.full()
         self.critique(finding("blocking", "correctness", "plan/architecture.md"))
-        (self.root / "plan" / "architecture.md").write_text("Restore the version check with a request id.")
+        (self.root / "plan" / "architecture.md").write_text(
+            test_planning.FULL_ARCHITECTURE + "\nRestore the version check with a request id.\n")
         with self.runner.lock(), self.assertRaisesRegex(BuilderError, "plan has changed"):
             self.runner.decide("F1", accept=True, reason="x")
         self.critique()

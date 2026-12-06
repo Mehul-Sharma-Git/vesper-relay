@@ -94,6 +94,22 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   needs a passing proof of the exact plan and stores it in the approval. A check with
   `"blocking": false` (a mutation score) records its result and never rejects a job; no
   requirement may rest on one.
+- **Tech lead: templates, decision records, spikes.** At `full` depth the architecture artifact
+  named in `plan/planning.json` holds `## Options memo` (back-of-envelope numbers for users,
+  requests, storage and hosting fit, then the approaches) and `## Components` (cache, queue, CDN,
+  realtime, search, storage: now, later with its trigger, or no); `review` refuses it otherwise.
+  The templates are in `team/knowledge/technical-lead/`. Decision records go in
+  `plan/adr/NNNN-short-title.md` (`# ADR-NNNN: title`, a `Status:` line, `## Context`,
+  `## Options`, `## Decision`, `## Consequences`); a number already in `seed/docs/adr/` is
+  refused, and `Supersedes: ADR-NNNN` must name a record that exists. `export` writes them to
+  `docs/adr/` of the app, and a Git run's reviewed patch adds them under `docs/adr/`. When the
+  plan's storage component or stack keeps data on local disk, `review` and the plan sheet show
+  the hosting pack's warning (free hosts lose it on restart; `hosting.md`).
+  `vesper --project PATH spike --question "..." [--brain NAME] [--timeout SECONDS]` runs a
+  time-boxed throwaway prototype as the tech lead, in a copy of `plan/` and `seed/`: you confirm
+  its plan-limit estimate on a sheet first (see Approvals; the reserve guard does not run for a
+  spike, so weigh the estimate against your reserve before you confirm), only `report/spike.md` is
+  kept (under `.builder/spikes/<id>/`), and the prototype is never promoted.
 - **Execute.** Run `vesper --project PATH prepare`, read the returned job brief,
   and edit only its work copy within the assigned scope. Run
   `vesper --project PATH submit ATTEMPT_ID` to run the approved checks, then
@@ -153,7 +169,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `confirmed` (the job came back and the fix changed that path) or `dismissed`.
 - **Approvals.** Approving a plan, applying a patch, committing a repair,
   attesting that a report came from an independent reviewer, adding a check after
-  approval and accepting a risk are human-only. Each
+  approval, accepting a risk and running a spike are human-only. Each
   shows a plain-language sheet (what is delivered or changed, each promise and its
   gate, what each job may change, the critique or review verdict, what changed since
   the last confirmation, and the short digest) and runs only after a person confirms.
@@ -240,7 +256,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `~/.config/vesper/secrets.env` (mode 600).
 - **Sandbox.** Brains, gates and reviewers run in a container: `sandbox.backend` in the
   personal config (`docker` by default) or `--sandbox docker|podman|none` on `run`,
-  `submit`, `review-candidate`, `consult`, `review-plan`, `explore`, `repair-reproduce` and `repair-run`. `vesper sandbox build`
+  `submit`, `review-candidate`, `consult`, `review-plan`, `explore`, `spike`, `repair-reproduce` and `repair-run`. `vesper sandbox build`
   builds the image from `sandbox/Dockerfile`; `vesper sandbox selftest` (or
   `sh sandbox/selftest.sh`) tries to escape from every operation and passes only when every
   attempt fails. `none` and `--trust-host` run on the host and warn every time; `--launcher
@@ -291,7 +307,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
   through `--launcher` no server starts; Gemini CLI takes none.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
-  guides in `team/knowledge/<role>/*.md` (QA and reviewer so far). Every file starts with
+  guides in `team/knowledge/<role>/*.md` (QA, reviewer, designer, backend and technical lead). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.
   `vesper kb search --role ROLE "query"` prints the best-matching paragraphs (BM25), each
   with its file and heading (`--limit N`, default 5). A pack is part of its role's revision,
