@@ -48,9 +48,9 @@ task is about CI.
 14. **Scans:** Trivy scans the lockfiles, and the image too when the project has a
     Dockerfile (owner, 4 Dec 2026).
 15. **Lint the workflows:** `actionlint` passes on every workflow file. Vesper runs it as its own
-    gate, `vesper.actionlint` (pinned in the sandbox image), on any candidate with a workflow file
-    (P4-T11). With `--sandbox none` the gates run on the host, which then needs `actionlint` on
-    PATH.
+    gate, `vesper.actionlint` (pinned in the sandbox image), on a build's candidate with a workflow
+    file, and in Git mode only on a job that changes a workflow (P4-T11). With `--sandbox none` the
+    gates run on the host, which then needs `actionlint` on PATH.
 
 ## Shape for a built project
 
@@ -80,9 +80,11 @@ commands exactly as QA's command gates name them.
   a step whose `name:` is the gate's ID and whose `run:` is its command word for word, as the
   shell would quote it (`go vet ./...`; `sh -c '...'` for a gate that is a shell script). A
   gate step has no `if:` (on the step or its job) and no `continue-on-error`, except a gate that
-  only records (`blocking: false`), whose step needs `continue-on-error: true`. It runs with the
-  default shell (`bash` or `sh`) from the project's root (no `working-directory`), and the
-  workflow runs on `pull_request` and on `push`. Every other step only sets up (installs a tool,
+  only records (`blocking: false`), whose step needs `continue-on-error: true`. Its job needs no
+  job with an `if:` and runs on Linux (`ubuntu-latest`, like the sandbox; Windows' shell is
+  pwsh). It runs with the default shell (`bash` or `sh`) from the project's root (no
+  `working-directory`), and the workflow runs on `pull_request` (every type, or at least
+  `opened` and `synchronize`) and on `push`. Every other step only sets up (installs a tool,
   downloads dependencies, fetches data) and is named in words, never with a gate-style ID in
   capitals such as `LINT` or `EXTRA_TESTS`. Vesper matches steps by name, so it cannot tell that
   a step named in words runs tests, nor what an `env:` or a path filter (rule 7) changes: the
@@ -92,7 +94,10 @@ commands exactly as QA's command gates name them.
 - **The runner's `vesper.ci` gate** reads `.github/workflows/ci.yml` in a build run's candidate,
   on the final job and on any job that changes it, and fails when a gate is missing, added,
   changed or skippable. The plan sheet warns when the seed's `ci.yml` does not match yet, and
-  names the jobs that may change it.
+  names the jobs that may change it: when QA's gates go beyond the seed's, plan a job with
+  `.github/workflows/ci.yml` in its paths, or the final job cannot pass. A gate added after
+  approval (`add-check`) may appear in CI but need not, since the job that owns `ci.yml` may be
+  done.
 - **Git mode:** the repository's CI is the user's. Vesper reads each workflow against these rules
   and lists every gap as an advisory in the backlog (`status`), and never edits it unless the task
   is about CI (a job with the workflow in its paths). Only then does `vesper.actionlint` run.

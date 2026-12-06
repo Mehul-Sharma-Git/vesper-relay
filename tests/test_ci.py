@@ -158,7 +158,8 @@ class HostileInputTests(unittest.TestCase):
         chooser = random.Random(11)
         texts = [seed_ci(name) for name in NAMES] + [(ROOT / ".github" / "workflows" / "checks.yml").read_text()]
         pieces = ["- ", ": ", "[", "]", "{", "}", '"', "'", "#", "|", ">", "&", "*", "\t", "  ", "\n", "---",
-                  "defaults: x", "steps: 3", "jobs: []", "on: 5", "run: []", "name: [G]", "uses: [a]", "if:"]
+                  "defaults: x", "steps: 3", "jobs: []", "on: 5", "run: []", "name: [G]", "uses: [a]", "if:",
+                  "types: [[a]]", "needs: [[b]]", "needs: 7", "pull_request: 3", "runs-on: [windows]"]
         for _ in range(2000):
             lines = chooser.choice(texts).splitlines(keepends=True)
             for _ in range(chooser.randint(1, 4)):
@@ -245,6 +246,36 @@ class GateMatchTests(unittest.TestCase):
                 problems = ci.gate_problems(contract, text)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(words, problems[0])
+
+    def test_a_gate_ci_can_skip_another_way_fails(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}]}
+        needs = GOOD.replace("jobs:\n", "jobs:\n  setup:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n"
+                             "      - run: true\n").replace("    timeout-minutes: 5\n",
+                                                          "    timeout-minutes: 5\n    needs: [setup]\n")
+        windows = GOOD.replace("runs-on: ubuntu-latest", "runs-on: windows-latest")
+        closed = GOOD.replace("  pull_request:\n", "  pull_request:\n    types: [closed]\n")
+        for text, words in ((needs, "an `if:` on a job it needs"), (windows, "the default shell is pwsh"),
+                            (closed, "types leaves out opened or synchronize")):
+            with self.subTest(words=words):
+                problems = ci.gate_problems(contract, text)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(words, problems[0])
+        listed = GOOD.replace("  pull_request:\n", "  pull_request:\n    types: [opened, synchronize, reopened]\n")
+        self.assertEqual(ci.gate_problems(contract, listed), [])
+        self.assertIn("opened or synchronize", ci.gate_problems(contract, GOOD.replace(
+            "  pull_request:\n", "  pull_request:\n    types:\n      - [opened]\n"))[0])
+
+    def test_a_gate_added_after_approval_may_be_in_ci_but_need_not(self):
+        contract = {"checks": [{"id": "G1", "command": GATE}, {"id": "G_EXTRA", "command": ["true"]}]}
+        self.assertEqual(ci.gate_problems(contract, GOOD, frozenset({"G_EXTRA"})), [])
+        report, passed = ci.gate_report(contract, GOOD, frozenset({"G_EXTRA"}))
+        self.assertTrue(passed)
+        self.assertIn("added after approval, run in Vesper's sandbox only unless CI names them: G_EXTRA", report)
+        named = workflow(("G1", shlex.join(GATE)), ("G_EXTRA", "true"))
+        self.assertEqual(ci.gate_problems(contract, named, frozenset({"G_EXTRA"})), [])
+        wrong = workflow(("G1", shlex.join(GATE)), ("G_EXTRA", "false"))
+        self.assertIn("word for word, is: true", ci.gate_problems(contract, wrong, frozenset({"G_EXTRA"}))[0])
+        self.assertIn("CI does not run gate G_EXTRA", ci.gate_problems(contract, GOOD)[0])
 
     def test_a_record_only_gate_runs_with_continue_on_error(self):
         contract = {"checks": [{"id": "G1", "command": GATE, "blocking": False}]}
@@ -388,6 +419,22 @@ class RunnerGateTests(unittest.TestCase):
         self.assertEqual(done["outcome"], "rejected")
         self.assertEqual(checks["vesper.ci"]["exit_code"], 1)
         self.assertIn("defaults in the workflow must be a mapping", done["reason"])
+
+    def test_a_check_added_after_approval_does_not_wedge_the_final_job(self):
+        self.plan["jobs"][0]["paths"] = ["first.txt"]  # not a CI task: J1 cannot change ci.yml
+        self.write_plan()
+        self.approve()
+        self.command("add-check", "--id", "G_EXTRA", "--command", "true", "--jobs", "J1", "--reason", "QA: extra",
+                     env=self.env)
+        attempt, workspace = self.candidate("J1")
+        (workspace / "first.txt").write_text("one")
+        self.command("submit", attempt["id"], env=self.env)
+        done = self.command("status")["attempts"][-1]
+        checks = {item["id"]: item for item in done["checks"]}
+        self.assertEqual(done["outcome"], "accepted")
+        self.assertEqual({name: item["exit_code"] for name, item in checks.items()},
+                         {"vesper.ci": 0, ci.ACTIONLINT_GATE: 0, "G1": 0, "G_EXTRA": 0})
+        self.assertIn("added after approval", (self.project / checks["vesper.ci"]["log"]).read_text())
 
     def test_a_broken_workflow_fails_actionlint(self):
         done, checks = self.submit(GOOD + "# BROKEN\n", 1)

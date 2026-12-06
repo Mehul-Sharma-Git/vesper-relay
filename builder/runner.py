@@ -1383,7 +1383,9 @@ class Runner:
         log = logs / (CI_GATE + ".log")
         path = candidate / CI_FILE
         text = path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else None
-        report, passed = gate_report(contract, text)
+        from .amendments import verified
+        later = frozenset(record["check"]["id"] for record, _ in verified(self, state))  # add-check (P2-T6)
+        report, passed = gate_report(contract, text, later)
         log.write_text(report, encoding="utf-8")
         state["active"]["checks"].append({"id": CI_GATE, "exit_code": 0 if passed else 1,
                                           "log": str(log.relative_to(self.root))})

@@ -291,24 +291,57 @@ def ci_gates(contract):
     return runs, vesper_only
 
 
-def gate_problems(contract, text):
+def gate_problems(contract, text, later=frozenset()):
     """What keeps ci.yml from running exactly the contract's command gates; empty when it does. A file
-    Vesper cannot read, or whose parts have the wrong shape, is one problem: it never raises."""
+    Vesper cannot read, or whose parts have the wrong shape, is one problem: it never raises. `later`
+    names gates added after approval (P2-T6): CI may run them, word for word, but need not, since
+    the job that owns ci.yml may be done. Steps are matched by name, so a step named in words that
+    runs tests is not seen: the reviewer's security lens reads workflow edits."""
     try:
         workflow = read_workflow(text)
-        return compare(contract, workflow, jobs_steps(workflow))
+        return compare(contract, workflow, jobs_steps(workflow), later)
     except BuilderError as exc:
         return [f"{CI_FILE} is unreadable: {exc}"]
 
 
-def compare(contract, workflow, jobs):
-    gates, vesper_only = ci_gates(contract)
-    problems, seen = [], set()
+def strings(value):
+    """A YAML value that may be one string or a list of them, as a list of its strings."""
+    return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] \
+        if isinstance(value, list) else []
+
+
+def skippable(jobs):
+    """Jobs CI can skip: those with an `if:`, and those that need one (a skipped job skips its dependents)."""
+    needs = {name: strings(job.get("needs")) for name, job, _ in jobs}
+    found = {name for name, job, _ in jobs if "if" in job}
+    grew = True
+    while grew:
+        grew = False
+        for name, wanted in needs.items():
+            if name not in found and any(item in found for item in wanted):
+                found.add(name)
+                grew = True
+    return found
+
+
+def event_problems(workflow):
     events = triggers(workflow)
     missing = [event for event in ("pull_request", "push") if event not in events]
     if missing:
-        problems.append(f"CI never runs the gates on {' or '.join(missing)}: trigger on pull_request and on "
-                        "push to the main branch")
+        return [(f"CI never runs the gates on {' or '.join(missing)}: trigger on pull_request and on push to the "
+                "main branch")]
+    settings = mapping(events["pull_request"], "on: pull_request:")
+    types = settings.get("types")
+    if types is not None and not {"opened", "synchronize"} <= set(strings(types)):
+        return [("on: pull_request: types leaves out opened or synchronize, so CI skips the gates on a pull "
+                "request's commits; drop types, or list both")]
+    return []
+
+
+def compare(contract, workflow, jobs, later=frozenset()):
+    gates, vesper_only = ci_gates(contract)
+    problems, seen = event_problems(workflow), set()
+    skipped = skippable(jobs)
     for job_name, job, steps in jobs:
         for step in steps:
             name = step.get("name")
@@ -322,11 +355,17 @@ def compare(contract, workflow, jobs):
                 run = step.get("run")
                 run = run[:-1] if isinstance(run, str) and run.endswith("\n") else run
                 skip = [f"the {place}" for place, item in (("job", job), ("step", step)) if "if" in item]
+                if job_name in skipped and "if" not in job:
+                    skip.append("a job it needs")
+                windows = "windows" in str(job.get("runs-on", "")).lower()
                 moved = run_settings(workflow, job, step)
                 tolerated = [item.get("continue-on-error") for item in (job, step)
                              if item.get("continue-on-error") not in (None, "false")]
                 if run != expected:
                     problems.append(f"{where} runs {run!r}; the gate's command, word for word, is: {expected}")
+                elif windows:
+                    problems.append(f"{where}: the job runs on Windows, where the default shell is pwsh; run the "
+                                    "gates on ubuntu-latest, as the sandbox does")
                 elif moved:
                     problems.append(f"{where}: {moved}, so CI does not run the gate's command as the gate does; "
                                     "run it with the default shell from the project's root")
@@ -347,7 +386,7 @@ def compare(contract, workflow, jobs):
                 problems.append(f"{where}: the contract has no gate {name}. CI runs only the contract's gates: "
                                 "add it to the contract through QA, or name the step for what it sets up")
     for ident, check in gates.items():
-        if ident not in seen:
+        if ident not in seen and ident not in later:
             problems.append(f"CI does not run gate {ident}: add a step named {ident} that runs: "
                             + shlex.join(check["command"]))
     return problems
@@ -376,14 +415,17 @@ def run_defaults(owner, what):
     return mapping(mapping(owner.get("defaults"), f"defaults in {what}").get("run"), f"defaults: run: in {what}")
 
 
-def gate_report(contract, text):
-    """The vesper.ci gate's log and whether it passed. text is None when ci.yml is gone."""
+def gate_report(contract, text, later=frozenset()):
+    """The vesper.ci gate's log and whether it passed. text is None when ci.yml is gone; `later` as in
+    gate_problems."""
     problems = ([f"{CI_FILE} was removed. A project Vesper builds keeps the CI it started with"]
-                if text is None else gate_problems(contract, text))
+                if text is None else gate_problems(contract, text, later))
     head = f"{CI_GATE}: {CI_FILE} must run exactly the contract's command gates ({RULES})\n"
     if not problems:
-        gates = ", ".join(ci_gates(contract)[0]) or "none"
-        return head + f"OK: it runs every command gate word for word ({gates})\n", True
+        gates = ", ".join(ident for ident in ci_gates(contract)[0] if ident not in later) or "none"
+        extra = ("; added after approval, run in Vesper's sandbox only unless CI names them: "
+                 + ", ".join(sorted(later))) if later else ""
+        return head + f"OK: it runs every command gate word for word ({gates}){extra}\n", True
     return head + "".join(f"- {problem}\n" for problem in problems), False
 
 
