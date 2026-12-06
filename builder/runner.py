@@ -236,6 +236,26 @@ def copy_tree(source, destination, ignore=()):
     destination.chmod(stat.S_IMODE(source.stat().st_mode))
 
 
+def remove_tree(path):
+    """shutil.rmtree that also removes what sits in a folder without write permission (an approved
+    snapshot may hold a read-only docs/; review note on #98)."""
+    def opened(function, name, _):
+        parent = Path(name).parent
+        parent.chmod(stat.S_IMODE(parent.stat().st_mode) | stat.S_IRWXU)
+        function(name)
+    if path.exists():
+        shutil.rmtree(path, **({"onexc": opened} if sys.version_info >= (3, 12) else {"onerror": opened}))
+
+
+def discard_tree(path):
+    """remove_tree as cleanup after a failure or a finished export: best effort, so it never hides the
+    error that is already on its way out (round-1 note on #100)."""
+    try:
+        remove_tree(path)
+    except OSError:
+        pass
+
+
 def gate_environment(temp, gate_env, path=os.defpath, dependencies=None):
     """The same fixed environment for every gate: home and tool caches live in the gate's temp dir.
 
@@ -426,8 +446,8 @@ class Runner:
         contract, bundle = review_bundle(self.root)
         require(fingerprint(bundle) == digest, "Approval digest changed. Review the current draft again.")
         # P4-T6: the owner decides; no job starts on a decision the owner has not answered.
-        from .planning import open_decisions
-        waiting = open_decisions(bundle.get("planning", {}).get("manifest", {}))
+        from .planning import waiting_decisions
+        waiting = waiting_decisions(bundle.get("planning", {}).get("manifest", {}))
         require(not waiting, "Approval waits for the owner's answer to: " + "; ".join(
             f"{name} (jobs {', '.join(jobs)})" for name, jobs in waiting.items()) + ". Put each decision to the "
             "owner (team/skills/owner-decisions/SKILL.md), record the answer in plan/adr/, set its record in "
@@ -561,20 +581,34 @@ class Runner:
             f"{prefix}{made[number]}" for number in shared) + ", with the number of a plan record ("
             + ", ".join(f"ADR-{number}" for number in shared) + "); renumber the plan's record")
         target = self.control / "delivery" / state["snapshot_id"]
-        if target.exists():
-            shutil.rmtree(target)
+        remove_tree(target)
         target.parent.mkdir(mode=0o700, exist_ok=True)
-        copy_tree(self.snapshot(state), target)
-        for name, source in records.items():
-            destination = target / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            copy_file(source, destination)
-            destination.chmod(0o644)
-            relative = source.relative_to(self.approval(state) / "plan").as_posix()
-            require(sha256(destination.read_bytes()).hexdigest() == state["bundle"]["plan"][relative][0],
-                    f"Approved decision record changed: plan/{relative}")
-        require(fingerprint(inventory(self.snapshot(state))) == state["snapshot_digest"],
-                "Accepted snapshot changed while the delivery was prepared")
+        try:
+            copy_tree(self.snapshot(state), target)
+            # A folder on a record's path keeps the mode it was approved with (docs/ may be read-only):
+            # open it to write the record, then put the mode back (review note on #98).
+            modes = {}
+            try:
+                for name, source in records.items():
+                    destination = target / name
+                    for folder in (target, *(target / parent for parent in reversed(Path(name).parents[:-1]))):
+                        if folder.is_dir() and folder not in modes:
+                            modes[folder] = stat.S_IMODE(folder.stat().st_mode)
+                            folder.chmod(modes[folder] | stat.S_IRWXU)
+                        folder.mkdir(exist_ok=True)
+                    copy_file(source, destination)
+                    destination.chmod(0o644)
+                    relative = source.relative_to(self.approval(state) / "plan").as_posix()
+                    require(sha256(destination.read_bytes()).hexdigest() == state["bundle"]["plan"][relative][0],
+                            f"Approved decision record changed: plan/{relative}")
+            finally:
+                for folder, mode in reversed(list(modes.items())):
+                    folder.chmod(mode)
+            require(fingerprint(inventory(self.snapshot(state))) == state["snapshot_digest"],
+                    "Accepted snapshot changed while the delivery was prepared")
+        except BaseException:
+            discard_tree(target)
+            raise
         return target
 
     def ready(self, state, contract):
@@ -1474,8 +1508,15 @@ class Runner:
                 "Export outside the project directory")
         require(not destination.exists(), "Export destination already exists")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        from .planning import delivered_records
         delivered = self.delivery(state)  # the snapshot and the plan's decision records (P4-T7)
+        try:
+            return self.export_delivery(state, known, delivered, destination)
+        finally:
+            if delivered != self.snapshot(state):
+                discard_tree(delivered)  # rebuilt by every delivery; nothing reads it after (note on #98)
+
+    def export_delivery(self, state, known, delivered, destination):
+        from .planning import delivered_records
         records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".builder-export-") as staging:
             copy = Path(staging) / "app"
@@ -1494,7 +1535,5 @@ class Runner:
                         f"Decision record changed during export: {name}")
             require(not destination.exists(), "Export destination already exists")
             copy.rename(destination)
-        if delivered != self.snapshot(state):
-            shutil.rmtree(delivered, ignore_errors=True)  # rebuilt by every delivery; nothing reads it after
         return {"snapshot": state["snapshot_id"], "destination": str(destination),
                 "completed": state["completed"]}
