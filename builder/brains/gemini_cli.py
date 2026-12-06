@@ -65,7 +65,8 @@ class GeminiCli(Adapter):
                 *choice, "-p", CLOSING]
 
     # No mcp_servers capability: Gemini CLI reads servers only from its settings file, so the
-    # core never passes any (P4-T2) and NO_MCP keeps every server off.
+    # core never passes any (P4-T2) and NO_MCP keeps every server off. No typed_handoff either: its
+    # worker's final message stays its hand-off (P4-T9).
     def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         return self.command("auto_edit", "text", model, program, tools)
 

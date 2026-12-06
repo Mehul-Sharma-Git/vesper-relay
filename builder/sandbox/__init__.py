@@ -12,7 +12,7 @@ home, SSH keys or the engine's socket, and never the host environment.
 
 | Operation | Mounts | Network |
 | --- | --- | --- |
-| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge | the brain's provider hosts only (egress proxy) |
+| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9) | the brain's provider hosts only (egress proxy) |
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
 | ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
@@ -77,15 +77,24 @@ def image_tag():
     return f"{IMAGE}:{digest}"
 
 
-def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None):
+def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None,
+              handoff=None):
     """A brain process: the worker edits /work; reviewers and consultants read it and reply in /out.
-    ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2)."""
+    ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2).
+    ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
+    hand-off server's script read-only beside it (P4-T9)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
     if out is not None:
         mounts.append((Path(out), "/out", False))
     if knowledge is not None:
         mounts.append((Path(knowledge), "/knowledge", True))
+    if handoff is not None:
+        from .. import handoff_mcp
+        from ..brains.mcp import HANDOFF_DIR, HANDOFF_SCRIPT
+        require(operation == "worker", "Only a worker hands off through submit_handoff")
+        mounts.append((Path(handoff), HANDOFF_DIR, False))
+        mounts.append((Path(handoff_mcp.__file__).resolve(), HANDOFF_SCRIPT, True))
     if login:
         kind, value = login
         if kind == "env":

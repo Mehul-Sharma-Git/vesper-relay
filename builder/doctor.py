@@ -176,16 +176,20 @@ def build_fix(name, platform_arch=None):
 
 
 def used_flags(adapter):
-    """Every flag the adapter's worker, reviewer and consult commands use, minus the hidden ones."""
+    """Every flag the adapter's worker, reviewer and consult commands use, minus the hidden ones. A
+    worker on a ``typed_handoff`` adapter is built with the hand-off server, as the sandbox starts
+    it (P4-T9)."""
     from .brains import Brain, arguments
+    from .brains.mcp import HANDOFF
     from .team import TOOLS
     capabilities = adapter.capabilities
     brain = Brain(adapter.name, adapter, "model" if capabilities.model_select else None,
                   "high" if capabilities.effort_select else None)
     flags = set()
     for operation in ("worker", "reviewer", "consult"):
+        servers = (HANDOFF,) if operation == "worker" and capabilities.typed_handoff else ()
         argv = arguments(brain, operation, response="/out/response.json", schema={"type": "object"},
-                         program=adapter.binary, tools=frozenset(TOOLS))
+                         program=adapter.binary, tools=frozenset(TOOLS), mcp=servers)
         flags.update(item for item in argv[1:] if FLAG.fullmatch(item))
     return frozenset(flags - set(adapter.hidden_flags))
 

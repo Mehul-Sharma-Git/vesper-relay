@@ -459,7 +459,8 @@ class RunnerMcpTests(unittest.TestCase):
         self.assertEqual(result["status"], "complete", result)
         worker, _, reviewer = fake.jobs
         config = json.loads(worker.argv[list(worker.argv).index("--mcp-config") + 1])
-        self.assertEqual(list(config["mcpServers"]), ["shadcn"])
+        # The role's server, plus Vesper's own hand-off server (P4-T9), never another.
+        self.assertEqual(list(config["mcpServers"]), ["shadcn", "vesper_handoff"])
         self.assertIn("registry.npmjs.org", worker.hosts)
         self.assertEqual(json.loads(reviewer.argv[list(reviewer.argv).index("--mcp-config") + 1]),
                          {"mcpServers": {}})

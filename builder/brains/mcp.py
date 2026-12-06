@@ -43,6 +43,12 @@ BUILTIN = {
     "motion": Server("motion", url="https://mcp.motion.dev", hosts=("mcp.motion.dev",)),
 }
 ROLE_DEFAULTS = {"designer": ("shadcn", "motion")}
+# The typed hand-off (P4-T9): ``builder/handoff_mcp.py`` mounted read-only, writing only to the
+# attempt's hand-off folder. ``brains.job`` adds it for a worker on a ``typed_handoff`` adapter;
+# it is never a role server, so the config can neither define nor hand out its name.
+HANDOFF_SCRIPT = "/opt/vesper/handoff_mcp.py"
+HANDOFF_DIR = "/handoff"
+HANDOFF = Server("vesper_handoff", ("python3", "-I", "-B", HANDOFF_SCRIPT, f"{HANDOFF_DIR}/handoff.json"))
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 PROGRAM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+-]{0,127}")
@@ -57,6 +63,7 @@ def configured(settings):
         prefix = f"mcp.servers.{name}."
         fields = {key[len(prefix):]: value for key, value in settings.items() if key.startswith(prefix)}
         require(NAME.fullmatch(name), f"mcp.servers.{name}: a server name is letters, digits, _ and -")
+        require(name != HANDOFF.name, f"mcp.servers.{name}: the name is reserved for Vesper's hand-off tool")
         unknown = sorted(set(fields) - {"command", "url", "hosts"})
         require(not unknown, f"mcp.servers.{name}: unknown key {', '.join(unknown)} (use command or url, and hosts)")
         require(("command" in fields) != ("url" in fields),

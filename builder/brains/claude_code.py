@@ -19,6 +19,10 @@ sit beside the main one) to its ``inputTokens``, ``outputTokens``, ``cacheReadIn
 ``cacheCreationInputTokens`` (Claude Code 2.1.327). The call's model is the one with the most
 weighted tokens (cache reads at ``usage.CACHE_READ_WEIGHT``).
 
+Typed hand-off (P4-T9): a sandboxed worker gets Vesper's hand-off server in ``--mcp-config``
+and its tools in ``--allowedTools`` (``mcp__vesper_handoff``), like any role server. Live on
+Claude Code 2.1.327 in the Docker sandbox (6 Dec 2026), a worker called ``submit_handoff`` once.
+
 Inside a sandbox it logs in with ``CLAUDE_CODE_OAUTH_TOKEN`` from ``claude setup-token``:
 the Mac keeps the normal login in the Keychain, which a sandbox cannot reach.
 """
@@ -65,7 +69,8 @@ class ClaudeCode(Adapter):
     binary = "claude"
     capabilities = Capabilities(edit_files=True, run_shell=True, strict_output=True, model_select=True,
                                 effort_select=True, usage_report=True,
-                                sandbox_login=("env", "CLAUDE_CODE_OAUTH_TOKEN"), mcp_servers=True)
+                                sandbox_login=("env", "CLAUDE_CODE_OAUTH_TOKEN"), mcp_servers=True,
+                                typed_handoff=True)
     credentials = ("ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
     sandbox_hosts = ("api.anthropic.com",)
     sandbox_env = (("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1"))

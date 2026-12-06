@@ -177,6 +177,15 @@ def servers(brain, operation, mcp):
     return tuple(mcp)
 
 
+def typed_handoff(brain, launcher):
+    """True when a worker of this brain hands off through ``submit_handoff`` (P4-T9): only inside a
+    real sandbox backend, which starts the server, and only on an adapter that declares
+    ``typed_handoff``. On the host, through an external launcher or on any other adapter, the
+    worker's final message stays its hand-off."""
+    from ..sandbox import Sandbox
+    return isinstance(launcher, Sandbox) and brain.adapter.capabilities.typed_handoff
+
+
 def arguments(brain, operation, *, response=None, schema=None, max_turns=20, program=None, tools=None, mcp=()):
     """The brain's own command line for one operation, adapted to its capabilities. ``tools``
     are granted tool names; None means the host grant (no shell). ``mcp`` is the call's MCP
@@ -198,24 +207,31 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=20, pro
     return adapter.consult_command(response=response, **choice, mcp=mcp)
 
 
-def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=None, knowledge=None, mcp=()):
+def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=None, knowledge=None, mcp=(),
+        handoff=None):
     """The sandbox job for one brain process: its CLI by bare name, the reply in /out, the
     role's tools with shell (a real sandbox backend runs every job), and the role's MCP servers,
-    whose hosts join the proxy allowlist (P4-T2)."""
+    whose hosts join the proxy allowlist (P4-T2). ``handoff`` is the attempt's hand-off folder: a
+    worker on a ``typed_handoff`` adapter also gets the hand-off server, which writes only there
+    (P4-T9); every other call ignores it."""
     from ..providers import review_limits
     from ..sandbox import agent_job
+    from .mcp import HANDOFF
     from .mcp import hosts as server_hosts
     review_limits(max_turns=max_turns)
     require(operation in OPERATIONS, f"Unknown brain operation {operation}")
     adapter = brain.adapter
     granted = servers(brain, operation, mcp)
+    typed = handoff is not None and operation == "worker" and adapter.capabilities.typed_handoff
+    if typed:
+        granted += (HANDOFF,)
     argv = arguments(brain, operation, response="/out/response.json" if out is not None else None,
                      schema=schema, max_turns=max_turns, program=adapter.binary,
                      tools=tools(brain, operation, role, sandboxed=True), mcp=granted)
     hosts = tuple(dict.fromkeys((*adapter.sandbox_hosts, *server_hosts(granted))))
     return agent_job(operation, argv, work, out=out, login=adapter.capabilities.sandbox_login,
                      hosts=hosts, env=adapter.sandbox_env, login_help=adapter.login_help,
-                     knowledge=knowledge)
+                     knowledge=knowledge, handoff=handoff if typed else None)
 
 
 def command(brain, operation, launcher, trust_host, *, response=None, schema=None, max_turns=20, role=None):
@@ -238,16 +254,17 @@ def command(brain, operation, launcher, trust_host, *, response=None, schema=Non
 
 
 def launch(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None, schema=None,
-           max_turns=20, on_start=None, role=None, ledger=None, knowledge=None, mcp=()):
+           max_turns=20, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None):
     """Run one brain process in ``work`` and return its exit status. A reply the brain writes to a
     file arrives at ``response``; a sandbox mounts ``knowledge`` (a frozen pack folder) at /knowledge. ``ledger`` ({run, job, role}) adds the call to the usage ledger
     (P2-T3) with its start, end and, when the adapter reports them, its tokens. ``mcp`` is the
-    role's MCP servers (``mcp.servers_for``); only a sandbox backend starts them (P4-T2)."""
+    role's MCP servers (``mcp.servers_for``); only a sandbox backend starts them (P4-T2), and the
+    hand-off server for a worker given a ``handoff`` folder (P4-T9)."""
     from ..usage import now
     start = now()
     code = run_brain(brain, operation, launcher, trust_host, work=work, input_text=input_text, log=log,
                      timeout=timeout, response=response, schema=schema, max_turns=max_turns,
-                     on_start=on_start, role=role, knowledge=knowledge, mcp=mcp)
+                     on_start=on_start, role=role, knowledge=knowledge, mcp=mcp, handoff=handoff)
     # Only a process that ran and returned is a call: a launch refused before it started (no
     # login, no sandbox) raises above and leaves no row to skew later estimates.
     if ledger is not None:
@@ -299,7 +316,7 @@ def note_call(brain, ledger, start, response, log):
 
 
 def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None,
-              schema=None, max_turns=20, on_start=None, role=None, knowledge=None, mcp=()):
+              schema=None, max_turns=20, on_start=None, role=None, knowledge=None, mcp=(), handoff=None):
     from ..process import run_process
     from ..sandbox import Sandbox
     if not isinstance(launcher, Sandbox):
@@ -313,7 +330,7 @@ def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, 
         out.mkdir()
     try:
         code = launcher.run(job(brain, operation, work, out=out, schema=schema, max_turns=max_turns, role=role,
-                                knowledge=knowledge, mcp=mcp),
+                                knowledge=knowledge, mcp=mcp, handoff=handoff),
                             input_text=input_text, log=log, timeout=timeout, on_start=on_start)
         reply = out / "response.json" if out else None
         if reply and reply.is_file() and not reply.is_symlink():
@@ -361,5 +378,6 @@ __all__ = [
     "reply_path",
     "resolve",
     "tools",
+    "typed_handoff",
     "usage",
 ]
