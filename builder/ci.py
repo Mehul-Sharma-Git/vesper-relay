@@ -313,6 +313,12 @@ def gate_problems(contract, text, later=frozenset()):
 ALWAYS = ("always()", "${{ always() }}")  # the only `if:` that never skips a job
 
 
+def flag(value):
+    """A YAML boolean as "true" or "false" in any of its spellings (True, TRUE); anything else as written."""
+    text = str(value).strip()
+    return text.lower() if text.lower() in ("true", "false") else text
+
+
 def strings(value):
     """A YAML value that may be one string or a list of them, as a list of its strings."""
     return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] \
@@ -371,8 +377,9 @@ def compare(contract, workflow, jobs, later=frozenset()):
                 # runs-on: ${{ matrix.os }} takes its value from the matrix.
                 windows = "windows" in (runner + (str(job.get("strategy", "")) if "${{" in runner else "")).lower()
                 moved = run_settings(workflow, job, step)
-                tolerated = [item.get("continue-on-error") for item in (job, step)
-                             if item.get("continue-on-error") not in (None, "false")]
+                tolerated = [flag(item.get("continue-on-error")) for item in (job, step)
+                             if item.get("continue-on-error") is not None
+                             and flag(item.get("continue-on-error")) != "false"]
                 if run != expected:
                     problems.append(f"{where} runs {run!r}; the gate's command, word for word, is: {expected}")
                 elif windows:
@@ -500,7 +507,7 @@ def file_gaps(path, workflow, jobs):
                         "Add `permissions: contents: read` at the top; a job that needs more asks in its own block",
                         "A compromised step can write to the repository"))
     concurrency = workflow.get("concurrency")
-    if isinstance(concurrency, dict) and concurrency.get("cancel-in-progress") == "true":
+    if isinstance(concurrency, dict) and flag(concurrency.get("cancel-in-progress")) == "true":
         gaps.append(gap(path, 8, "`cancel-in-progress: true` on every event, so a push to the main branch can be "
                         "cancelled before it finishes",
                         "Cancel on pull requests only: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`",
@@ -532,7 +539,7 @@ def file_gaps(path, workflow, jobs):
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout@"):
                 settings = step.get("with") if isinstance(step.get("with"), dict) else {}
-                if settings.get("persist-credentials") != "false":
+                if flag(settings.get("persist-credentials")) != "false":
                     credentials.append(name)
     if unpinned:
         gaps.append(gap(path, 12, "actions not pinned to a commit SHA: " + ", ".join(sorted(set(unpinned))),

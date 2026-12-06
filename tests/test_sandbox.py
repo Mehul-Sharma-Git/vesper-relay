@@ -24,12 +24,14 @@ from builder.brains import job as brain_job
 from builder.contracts import BuilderError
 from builder.runner import Runner
 from builder.sandbox import (
+    SANDBOX_UID,
     Docker,
     Podman,
     Sandbox,
     agent_job,
     check_job,
     command_job,
+    hand_over,
     image_tag,
     secrets,
 )
@@ -276,6 +278,76 @@ class ArgumentTests(unittest.TestCase):
         with self.fake_engine("exit 0\n"):
             self.assertEqual(Docker().run(check_job(self.work, "gate.py"), input_text="", log=log, timeout=30), 0)
         self.assertFalse((self.root / "gate.proxy.log").exists())
+
+
+class RootRunnerTests(unittest.TestCase):
+    """When the runner is root the container runs as the image's uid 10001, so every folder it must
+    write (the worker's /work, the reviewer's /out, the worker's /handoff, the dependency caches) is
+    given to that user first. Read-only mounts stay as they are (housekeeping from #103)."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("work/src", "out", "handoff", "knowledge"):
+            (self.root / name).mkdir(parents=True)
+        (self.root / "work" / "src" / "app.js").write_text("x\n")
+        (self.root / "work" / "link").symlink_to("/etc/hostname")
+        (self.root / "knowledge" / "pack.md").write_text("k\n")
+        self.job = agent_job("worker", ["claude"], self.root / "work", out=self.root / "out",
+                             knowledge=self.root / "knowledge", handoff=self.root / "handoff")
+
+    def owned(self, uid):
+        """(path, ids) of every ownership change hand_over makes as `uid`: the mount itself by path, what
+        is inside it relative to the folder's descriptor, links never followed (review note on #105)."""
+        calls, folders, walk = [], {}, os.fwalk
+        self.roots = []
+
+        def walked(top, **options):
+            self.assertEqual(options, {"follow_symlinks": False})
+            for folder, names, files, descriptor in walk(top, **options):
+                folders[descriptor] = Path(folder)
+                yield folder, names, files, descriptor
+
+        def chown(name, *ids, dir_fd=None, follow_symlinks=True):
+            self.assertFalse(follow_symlinks)
+            calls.append((folders[dir_fd] / name, ids))
+
+        with mock.patch("builder.sandbox.os.getuid", return_value=uid), \
+                mock.patch("builder.sandbox.os.lchown",
+                           side_effect=lambda path, *ids: (calls.append((Path(path), ids)), self.roots.append(Path(path)))), \
+                mock.patch("builder.sandbox.os.fwalk", side_effect=walked), \
+                mock.patch("builder.sandbox.os.chown", side_effect=chown):
+            hand_over(self.job)
+        return calls
+
+    def test_writable_mounts_go_to_the_sandbox_user_when_the_runner_is_root(self):
+        calls = self.owned(0)
+        self.assertEqual({ids for _, ids in calls}, {(SANDBOX_UID, SANDBOX_UID)})
+        given = {path.relative_to(self.root).as_posix() for path, _ in calls}
+        self.assertEqual(given, {"work", "work/src", "work/src/app.js", "work/link", "out", "handoff"})
+        # Only each mount itself is changed by path; what is inside goes through its folder's descriptor.
+        self.assertEqual(sorted(path.name for path in self.roots), ["handoff", "out", "work"])
+
+    def test_a_runner_that_is_not_root_changes_nothing(self):
+        self.assertEqual(self.owned(1000), [])
+
+    def test_the_container_user_and_the_folders_agree(self):
+        with mock.patch("builder.sandbox.os.getuid", return_value=0):
+            self.assertEqual(value_after(Docker().run_argv(self.job, "vesper-test", "none"), "--user"),
+                             [f"{SANDBOX_UID}:{SANDBOX_UID}"])
+        self.assertEqual(SANDBOX_UID, 10001)
+        self.assertIn("USER 10001", (Path(__file__).resolve().parents[1] / "sandbox" / "Dockerfile").read_text())
+
+    def test_run_hands_the_folders_over_before_the_container_starts(self):
+        order = []
+        engine = Docker()
+        with mock.patch("builder.sandbox.hand_over", side_effect=lambda job: order.append("hand_over")), \
+                mock.patch("builder.process.run_process", side_effect=lambda *a, **k: order.append("run") or 0), \
+                mock.patch.object(Docker, "engine"), mock.patch.object(Docker, "cli_environment", return_value={}):
+            engine.run(command_job("check-command", ["go", "test"], self.root / "work"), input_text="",
+                       log=self.root / "log", timeout=5)
+        self.assertEqual(order, ["hand_over", "run"])
 
 
 class SecretStoreTests(unittest.TestCase):

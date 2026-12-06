@@ -318,6 +318,14 @@ class GateMatchTests(unittest.TestCase):
         self.assertIn("needs continue-on-error: true", ci.gate_problems(contract, GOOD)[0])
         recorded = GOOD.replace("      - name: G1\n", "      - name: G1\n        continue-on-error: true\n")
         self.assertEqual(ci.gate_problems(contract, recorded), [])
+        for spelling in ("True", "TRUE"):  # YAML reads each as true (review note on #104)
+            with self.subTest(spelling=spelling):
+                self.assertEqual(ci.gate_problems(contract, recorded.replace(": true", ": " + spelling)), [])
+                blocking = {"checks": [{"id": "G1", "command": GATE}]}
+                self.assertIn("continue-on-error lets CI pass",
+                              ci.gate_problems(blocking, recorded.replace(": true", ": " + spelling))[0])
+        self.assertEqual(ci.gate_problems({"checks": [{"id": "G1", "command": GATE}]},
+                                          recorded.replace(": true", ": False")), [])
 
     def test_gates_on_vesper_s_own_files_stay_out_of_ci(self):
         contract = {"checks": [
@@ -390,6 +398,11 @@ class RuleGapTests(unittest.TestCase):
         everywhere = base.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
                                   "cancel-in-progress: true")
         self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: everywhere})], [8])
+        self.assertEqual([gap["rule"] for gap in ci.rule_gaps({ci.CI_FILE: everywhere.replace(
+            "cancel-in-progress: true", "cancel-in-progress: True")})], [8])
+        loud = base.replace("persist-credentials: false", "persist-credentials: False")
+        self.assertNotEqual(loud, base)
+        self.assertEqual(ci.rule_gaps({ci.CI_FILE: loud}), [])  # review note on #105
 
     def test_the_seeds_follow_the_rule_set_and_an_unreadable_file_is_one_gap(self):
         for name in NAMES:
@@ -507,11 +520,17 @@ class RunnerGateTests(unittest.TestCase):
         self.assertIn(warnings[0], sheet)
 
 
-class GitModeTests(test_rc1.TeamTests):
-    """The acceptance: a Git-mode fixture with weak CI produces advisories and no edit."""
+class GitModeTests(unittest.TestCase):
+    """The acceptance: a Git-mode fixture with weak CI produces advisories and no edit. It borrows
+    TeamTests' helpers rather than subclassing it, so TeamTests' own tests do not run twice."""
+    cli = test_rc1.TeamTests.cli
+    git = test_rc1.TeamTests.git
+    plan = test_rc1.TeamTests.plan
+    approve = test_rc1.TeamTests.approve
+    submit = test_rc1.TeamTests.submit
 
     def setUp(self):
-        super().setUp()
+        test_rc1.TeamTests.setUp(self)
         (self.repo / ".github" / "workflows").mkdir(parents=True)
         (self.repo / ".github" / "workflows" / "tests.yml").write_text(WEAK)
         self.git("add", ".")

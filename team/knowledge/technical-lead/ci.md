@@ -101,3 +101,8 @@ commands exactly as QA's command gates name them.
 - **Git mode:** the repository's CI is the user's. Vesper reads each workflow against these rules
   and lists every gap as an advisory in the backlog (`status`), and never edits it unless the task
   is about CI (a job with the workflow in its paths). Only then does `vesper.actionlint` run.
+  It checks rules 9, 10, 11 and 12; rule 6's `persist-credentials` half (not the checkout depth);
+  rule 8 for a workflow with no `concurrency:` or one that cancels on every event (not the group's
+  shape or a job's own `concurrency:`); and rule 14's lockfile half (any Trivy step counts, the
+  image half is not checked). It lists a workflow it cannot read. It does not check rules 1 to 5,
+  7 and 13, or run actionlint on the existing workflows (rule 15, which needs the sandbox).
