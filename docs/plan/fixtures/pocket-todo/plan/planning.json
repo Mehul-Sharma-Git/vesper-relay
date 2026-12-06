@@ -16,7 +16,7 @@
   "architecture": {
     "owner": "technical-lead",
     "author": "architecture-session",
-    "revision": "9a807facd3fa813441815d7549e7d1b67318a687d252cfea26e3e6b98840571a",
+    "revision": "69f29e9971d0eae18df8f47711fa4b22be067f5092e3e2eeaf059c1a56750909",
     "artifact": "architecture.md",
     "inputs": [
       "product.md",

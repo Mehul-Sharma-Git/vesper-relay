@@ -85,7 +85,8 @@ commands exactly as QA's command gates name them.
   workflow runs on `pull_request` and on `push`. Every other step only sets up (installs a tool,
   downloads dependencies, fetches data) and is named in words, never with a gate-style ID in
   capitals such as `LINT` or `EXTRA_TESTS`. Vesper matches steps by name, so it cannot tell that
-  a step named in words runs tests: the reviewer's security lens reads workflow edits.
+  a step named in words runs tests, nor what an `env:` or a path filter (rule 7) changes: the
+  reviewer's security lens reads workflow edits.
 - **Gates on Vesper's own files stay in Vesper.** A script gate in `checks/` and an overlay gate
   (the design gates) run on files the project does not ship, so they stay out of CI.
 - **The runner's `vesper.ci` gate** reads `.github/workflows/ci.yml` in a build run's candidate,

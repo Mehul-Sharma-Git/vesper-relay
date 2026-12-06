@@ -39,8 +39,12 @@ GATE_NAME = re.compile(r"[A-Z][A-Z0-9_-]{0,63}")
 SHELLS = (None, "bash", "sh")  # a gate's command runs as the shell would quote it, from the root
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SIZE_LIMIT = 256_000
-KEY = re.compile(r"""(?:"(?P<dq>(?:[^"\\]|\\.)*)"|'(?P<sq>(?:[^']|'')*)'"""
-                 r"""|(?P<plain>[^\s"'#&*!|>%@`{}\[\],-][^#]*?|-[^\s#][^#]*?))[ \t]*:(?=\s|$)""")
+MAX_DEPTH = 32  # nested blocks; a workflow needs about 6
+# Each of these runs in time linear in the line: the reader must stay fast on any input up to SIZE_LIMIT.
+QUOTED_KEY = {'"': re.compile(r'"((?:[^"\\]|\\.)*)"[ \t]*:(?=\s|$)'), "'": re.compile(r"'((?:[^']|'')*)'[ \t]*:(?=\s|$)")}
+COLON = re.compile(r":(?=\s|$)")
+COMMENT = re.compile(r"\s#")
+PLAIN_START = frozenset(" \t\"'#&*!|>%@`{}[],")
 
 
 def is_workflow(path):
@@ -56,6 +60,7 @@ class Reader:
         require(len(text) <= SIZE_LIMIT, f"the workflow is over {SIZE_LIMIT} characters")
         self.lines = text.splitlines()
         self.at = 0
+        self.depth = 0
         if self.peek() is not None and self.lines[self.at].rstrip() == "---":
             self.at += 1
 
@@ -89,7 +94,13 @@ class Reader:
         return value
 
     def node(self, indent):
-        return self.sequence(indent) if self.is_item(self.peek().strip()) else self.mapping(indent)
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            self.fail(f"blocks nested more than {MAX_DEPTH} deep")
+        try:
+            return self.sequence(indent) if self.is_item(self.peek().strip()) else self.mapping(indent)
+        finally:
+            self.depth -= 1
 
     def mapping(self, indent):
         result = {}
@@ -106,17 +117,26 @@ class Reader:
             result[key] = self.value(rest, indent)
         return result
 
+    def key_of(self, body):
+        """(key, the text after `key:`) when the line starts with a key, else None."""
+        if body[:1] in QUOTED_KEY:
+            found = QUOTED_KEY[body[0]].match(body)
+            if not found:
+                return None
+            key = self.unescape(found.group(1)) if body[0] == '"' else found.group(1).replace("''", "'")
+            return key, body[found.end() + 1:]
+        if not body or body[0] in PLAIN_START or (body[0] == "-" and body[1:2] in ("", " ", "\t", "#")):
+            return None
+        colon, comment = COLON.search(body), COMMENT.search(body)
+        if not colon or (comment and comment.start() < colon.start()):
+            return None
+        return body[:colon.start()].rstrip(), body[colon.end() + 1:]
+
     def split_key(self, body):
-        found = KEY.match(body)
+        found = self.key_of(body)
         if not found:
             self.fail(f"expected `key: value`, found {body[:60]!r}")
-        if found.group("dq") is not None:
-            key = self.unescape(found.group("dq"))
-        elif found.group("sq") is not None:
-            key = found.group("sq").replace("''", "'")
-        else:
-            key = found.group("plain").rstrip()
-        return key, body[found.end() + 1:]
+        return found
 
     def sequence(self, indent):
         items = []
@@ -131,7 +151,7 @@ class Reader:
             if not inner or inner.startswith("#"):
                 self.at += 1
                 items.append(self.value("", indent))
-            elif self.is_item(inner) or KEY.match(inner):
+            elif self.is_item(inner) or self.key_of(inner):
                 # A mapping or sequence that starts on the item's line: read it at the column it starts.
                 column = here + 1 + len(body) - len(inner)
                 self.lines[self.at] = " " * column + inner
@@ -186,7 +206,7 @@ class Reader:
         parts = [re.split(r"\s#", text, maxsplit=1)[0].strip()]
         # A plain scalar continues on more-indented lines, folded with spaces.
         while (line := self.peek()) is not None and self.indent(line) > indent:
-            if KEY.match(line.strip()):
+            if self.key_of(line.strip()):
                 self.fail("a mapping cannot follow a plain value")
             parts.append(re.split(r"\s#", line.strip(), maxsplit=1)[0].strip())
             self.at += 1
@@ -272,12 +292,16 @@ def ci_gates(contract):
 
 
 def gate_problems(contract, text):
-    """What keeps ci.yml from running exactly the contract's command gates; empty when it does."""
+    """What keeps ci.yml from running exactly the contract's command gates; empty when it does. A file
+    Vesper cannot read, or whose parts have the wrong shape, is one problem: it never raises."""
     try:
         workflow = read_workflow(text)
-        jobs = jobs_steps(workflow)
+        return compare(contract, workflow, jobs_steps(workflow))
     except BuilderError as exc:
         return [f"{CI_FILE} is unreadable: {exc}"]
+
+
+def compare(contract, workflow, jobs):
     gates, vesper_only = ci_gates(contract)
     problems, seen = [], set()
     events = triggers(workflow)
@@ -333,15 +357,23 @@ def run_settings(workflow, job, step):
     """What changes how a gate step's command runs: a shell other than bash or sh, or a working
     directory (on the step, or in the job's or the workflow's `defaults: run:`)."""
     found = []
-    for place, settings in (("the workflow's defaults", (workflow.get("defaults") or {}).get("run")),
-                            ("the job's defaults", (job.get("defaults") or {}).get("run")), ("the step", step)):
-        if not isinstance(settings, dict):
-            continue
+    for place, settings in (("the workflow's defaults", run_defaults(workflow, "the workflow")),
+                            ("the job's defaults", run_defaults(job, "a job")), ("the step", step)):
         if settings.get("shell") not in SHELLS:
             found.append(f"shell {settings['shell']} on {place}")
         if "working-directory" in settings:
             found.append(f"working-directory {settings['working-directory']} on {place}")
     return "; ".join(found)
+
+
+def mapping(value, what):
+    require(value is None or isinstance(value, dict), f"{what} must be a mapping")
+    return value or {}
+
+
+def run_defaults(owner, what):
+    """The `defaults: run:` settings of a workflow or job; a part of the wrong shape is unreadable."""
+    return mapping(mapping(owner.get("defaults"), f"defaults in {what}").get("run"), f"defaults: run: in {what}")
 
 
 def gate_report(contract, text):
@@ -465,13 +497,13 @@ def rule_gaps(files):
         try:
             workflow = read_workflow(text)
             jobs = jobs_steps(workflow)
+            found, scanned = file_gaps(path, workflow, jobs), scanned or scans(jobs)
         except BuilderError as exc:
             gaps.append(gap(path, 15, f"Vesper could not read this workflow ({exc}), so it was not checked",
                             "Check it by hand against the rule set, and run actionlint on it",
                             "Its gaps are unknown"))
             continue
-        gaps += file_gaps(path, workflow, jobs)
-        scanned = scanned or scans(jobs)
+        gaps += found
     if files and not scanned:
         gaps.append(gap(WORKFLOWS, 14, "no workflow runs Trivy",
                         "Add a Trivy job that scans the lockfiles, and the image when the project has a Dockerfile",

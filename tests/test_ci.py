@@ -126,6 +126,53 @@ class ReaderTests(unittest.TestCase):
                 ci.read_workflow(text)
 
 
+class HostileInputTests(unittest.TestCase):
+    """A worker writes ci.yml, so no input may crash the runner: each one is a result, never an exception."""
+
+    def test_parts_of_the_wrong_shape_and_deep_nesting_are_unreadable(self):
+        for text, words in (
+                (GOOD.replace("jobs:\n", "defaults: bash\njobs:\n"), "defaults in the workflow must be a mapping"),
+                (workflow(("G1", shlex.join(GATE)), job_extra="    defaults: [a]\n"), "defaults in a job must be a mapping"),
+                (GOOD.replace("jobs:\n", "defaults:\n  run: 3\njobs:\n"), "defaults: run: in the workflow"),
+                ("- " * 3000 + "a\n", "nested more than 32 deep")):
+            with self.subTest(words=words):
+                problems = ci.gate_problems({"checks": [{"id": "G1", "command": GATE}]}, text)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("is unreadable", problems[0])
+                self.assertIn(words, problems[0])
+                gaps = ci.rule_gaps({".github/workflows/a.yml": text})  # never reads defaults
+                self.assertEqual(gaps[0]["rule"] == 15, "nested" in words)
+
+    def test_a_long_line_reads_in_linear_time(self):
+        import time
+        started = time.monotonic()
+        for line in ("a" + " " * 250_000 + "b: 1\n", "a" * 250_000 + ": b\n", "- " + "x " * 120_000 + "\n"):
+            try:
+                ci.read_workflow(line)
+            except BuilderError:
+                pass
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_mutated_workflows_never_raise(self):
+        import random
+        chooser = random.Random(11)
+        texts = [seed_ci(name) for name in NAMES] + [(ROOT / ".github" / "workflows" / "checks.yml").read_text()]
+        pieces = ["- ", ": ", "[", "]", "{", "}", '"', "'", "#", "|", ">", "&", "*", "\t", "  ", "\n", "---",
+                  "defaults: x", "steps: 3", "jobs: []", "on: 5", "run: []", "name: [G]", "uses: [a]", "if:"]
+        for _ in range(2000):
+            lines = chooser.choice(texts).splitlines(keepends=True)
+            for _ in range(chooser.randint(1, 4)):
+                at = chooser.randrange(len(lines))
+                if chooser.random() < 0.5:
+                    lines.insert(at, " " * chooser.randint(0, 8) + chooser.choice(pieces) + chooser.choice(pieces) + "\n")
+                else:
+                    cut = chooser.randint(0, len(lines[at]))
+                    lines[at] = lines[at][:cut] + chooser.choice(pieces) + lines[at][cut:]
+            text = "".join(lines)
+            self.assertIsInstance(ci.gate_problems(seeds.manifest("go-api"), text), list)
+            self.assertIsInstance(ci.rule_gaps({".github/workflows/x.yml": text}), list)
+
+
 class GateMatchTests(unittest.TestCase):
     """The acceptance: a workflow that drops a gate fails the check."""
 
@@ -335,6 +382,12 @@ class RunnerGateTests(unittest.TestCase):
         self.assertEqual(checks["vesper.ci"]["exit_code"], 1)
         self.assertIn("CI does not run gate G1", (self.project / checks["vesper.ci"]["log"]).read_text())
         self.assertIn("CI does not run gate G1", done["reason"])
+
+    def test_a_malformed_workflow_is_rejected_not_a_crash(self):
+        done, checks = self.submit(GOOD.replace("jobs:\n", "defaults: bash\njobs:\n"), 1)
+        self.assertEqual(done["outcome"], "rejected")
+        self.assertEqual(checks["vesper.ci"]["exit_code"], 1)
+        self.assertIn("defaults in the workflow must be a mapping", done["reason"])
 
     def test_a_broken_workflow_fails_actionlint(self):
         done, checks = self.submit(GOOD + "# BROKEN\n", 1)
