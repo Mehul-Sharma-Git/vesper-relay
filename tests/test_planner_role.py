@@ -47,7 +47,8 @@ class SkillTests(unittest.TestCase):
                 self.assertIn(f"### {kind[0].upper()}{kind[1:]}", text)
         for phrase in ("two to four", "Recommendation:", "decision-record.md", "last_checked",
                        "never take silence as a choice", "\"record\": \"open\"", "plan/adr/",
-                       "plan/planning.json", "vesper kb search", "needs table", "Vite + React"):
+                       "plan/planning.json", "vesper kb search", "needs table", "Vite + React",
+                       "| Native mobile | Out of scope for now |"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, words)
 
@@ -108,7 +109,7 @@ class RoleTextTests(unittest.TestCase):
     def test_planner_md_documents_the_decisions_section(self):
         guide = flat(ROOT / "docs" / "PLANNER.md")
         for words in ("`decisions`", "\"record\": \"ADR-0002\"", "\"open\"", "`approve` refuses",
-                      "owner-decisions"):
+                      "owner-decisions", "At `focused` depth `decisions` is optional"):
             with self.subTest(words=words):
                 self.assertIn(words, guide)
 
@@ -196,6 +197,27 @@ class DecisionTests(unittest.TestCase):
         self.plan([{"id": "database", "record": "ADR-0002", "jobs": ["J"]}])
         self.runner.review()
 
+    def test_a_proposed_record_does_not_supersede_the_answer_yet(self):
+        # Round-2 note on #99: a draft the owner has not answered leaves the accepted record standing.
+        self.adr(1, "Database: SQLite", where="seed/docs/adr")
+        folder = self.root / "plan" / "adr"
+        folder.mkdir(parents=True)
+        (folder / "0002-database-neon.md").write_text(
+            test_tech_lead.record(2, "Database: Neon", status="proposed", supersedes="ADR-0001"))
+        self.plan([{"id": "database", "record": "ADR-0001", "jobs": ["J"]}])
+        self.runner.review()
+
+    def test_the_records_are_read_once_per_review(self):
+        # Round-2 note on #99: find_record read every record once per decision.
+        from builder import planning
+        self.adr(1, "Database: Neon Postgres")
+        self.adr(2, "Hosting: Render")
+        self.plan([{"id": "database", "record": "ADR-0001", "jobs": ["J"]},
+                   {"id": "hosting", "record": "ADR-0002", "jobs": ["J"]}])
+        with mock.patch.object(planning, "all_records", wraps=planning.all_records) as read:
+            self.runner.review()
+        self.assertEqual(read.call_count, 1)
+
     def test_approve_refuses_an_open_decision_a_job_depends_on_until_it_is_recorded_and_reviewed(self):
         data = self.plan([{"id": "database", "record": "open", "jobs": ["J"]},
                           {"id": "hosting", "record": "open", "jobs": []}])
@@ -205,6 +227,8 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("database", str(refused.exception))
         self.assertIn("J", str(refused.exception))
         self.assertNotIn("hosting", str(refused.exception))  # no job waits for it
+        from builder import planning
+        self.assertFalse(hasattr(planning, "open_decisions"))  # builder/decisions.py has its own
         self.assertFalse(self.runner.state_file.exists())
         # The owner answers: a decision record, then the changed plan is critiqued again.
         self.adr(1, "Database: Neon Postgres")
@@ -265,7 +289,8 @@ class CritiquePromptTests(unittest.TestCase):
                       "build, buy or don't build", "language and stack", "users and auth",
                       "data, cache, queue, CDN, realtime, search and storage",
                       "speed, security, privacy, accessibility, hosting and running cost",
-                      "needs table", "decision record", "about 400 changed lines", "plan/planning.json decisions",
+                      "needs table", "native mobile: out of scope for now", "decision record",
+                      "about 400 changed lines", "plan/planning.json decisions",
                       "Open decisions in this plan: hosting"):
             with self.subTest(words=words):
                 self.assertIn(words, prompt)

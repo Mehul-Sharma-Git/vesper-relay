@@ -12,6 +12,7 @@ the owner confirms its plan-limit estimate.
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -184,6 +185,18 @@ class ArchitectureTemplateTests(unittest.TestCase):
         with self.assertRaisesRegex(BuilderError, "must decide cache"):
             self.runner.review()
 
+    def test_a_table_without_outer_pipes_counts(self):
+        # GitHub-flavoured Markdown allows rows without a leading or trailing | (review note on #98).
+        head, table = MEMO.split("## Components\n", 1)
+        bare = "\n".join(line.strip().strip("|").strip() if line.startswith("|") else line
+                         for line in table.splitlines())
+        self.full()
+        self.write_architecture(head + "## Components\n" + bare + "\n")
+        self.runner.review()
+        self.write_architecture(head + "## Components\n" + bare.replace("Cache | no |", "Cache | |") + "\n")
+        with self.assertRaisesRegex(BuilderError, "must decide cache"):
+            self.runner.review()
+
     def test_focused_depth_needs_no_memo(self):
         self.focused()
         self.write_architecture("Restore the existing version check.")
@@ -314,8 +327,9 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse((self.project / ".builder" / "delivery").exists() and
                          any((self.project / ".builder" / "delivery").iterdir()))
 
-    def finished(self, records, **written):
-        """A run whose J1 may also write docs/, with ``records`` in plan/adr/, both jobs done."""
+    def finished(self, records, read_only=(), **written):
+        """A run whose J1 may also write docs/, with ``records`` in plan/adr/, both jobs done. J1's
+        folders named in ``read_only`` lose their write permission before it is submitted."""
         self.plan["jobs"][0]["paths"] = ["first.txt", "docs"]
         self.write_plan()
         (self.project / "plan" / "adr").mkdir()
@@ -327,7 +341,32 @@ class DeliveryTests(unittest.TestCase):
             for name, value in files.items():
                 (workspace / name).parent.mkdir(parents=True, exist_ok=True)
                 (workspace / name).write_text(value)
+            for folder in read_only if job == "J1" else ():
+                (workspace / folder).chmod(0o555)
             self.command("submit", attempt["id"])
+
+    def test_a_failed_export_leaves_no_delivery_copy(self):
+        # Review note on #98: the copy in .builder/delivery/ was removed only when export succeeded.
+        self.finished({"0001-file-layout.md": record(1, "File layout")})
+        delivery = self.project / ".builder" / "delivery"
+        with mock.patch("pathlib.Path.rename", side_effect=OSError("disk full")), \
+                self.assertRaisesRegex(OSError, "disk full"):
+            Runner(self.project).export(self.project.parent / "export")
+        self.assertEqual(list(delivery.iterdir()) if delivery.exists() else [], [])
+
+    def test_a_read_only_docs_folder_still_gets_the_records(self):
+        # Review note on #98: a snapshot whose docs/ has no write permission raised a raw OSError.
+        self.finished({"0001-file-layout.md": record(1, "File layout")}, **{"docs/notes.md": "Notes"},
+                      read_only=["docs"])
+        snapshot = self.project / ".builder" / "snapshots"
+        self.assertTrue(any(stat.S_IMODE(path.stat().st_mode) == 0o555 for path in snapshot.glob("*/docs")))
+        export = self.project.parent / "export"
+        self.command("export", str(export))
+        self.addCleanup((export / "docs").chmod, 0o755)
+        self.assertEqual((export / "docs/adr/0001-file-layout.md").read_text(), record(1, "File layout"))
+        self.assertEqual(stat.S_IMODE((export / "docs").stat().st_mode), 0o555)  # kept as approved
+        delivery = self.project / ".builder" / "delivery"
+        self.assertEqual(list(delivery.iterdir()) if delivery.exists() else [], [])
 
     def test_an_unmanaged_run_checks_its_records_before_delivering_them(self):
         self.finished({"notes.txt": "not a record"})
@@ -454,6 +493,32 @@ class SpikeTests(unittest.TestCase):
         kept = list((self.root / ".builder" / "spikes").glob("*/spike.md"))
         self.assertEqual(len(kept), 1)
         self.assertIn("Yes: 20 writes", kept[0].read_text())
+
+    @staticmethod
+    def report_disk_full():
+        """copy_file that fails only when it keeps the spike's report."""
+        from builder.runner import copy_file
+
+        def copy(source, destination):
+            if Path(destination).name == "spike.md":
+                raise OSError("disk full")
+            return copy_file(source, destination)
+        return copy
+
+    def test_a_report_that_cannot_be_kept_still_names_the_exit_code(self):
+        # Review note on #98: an OSError while keeping the report replaced the "exited N" message.
+        self.stand_in()
+        (Path(self.temp.name) / "bin" / "fail").write_text("")
+        with mock.patch("builder.runner.copy_file", side_effect=self.report_disk_full()), \
+                self.assertRaisesRegex(BuilderError, r"exited 1\n") as failed:
+            self.spike()
+        self.assertNotIn("kept in", str(failed.exception))
+
+    def test_a_finished_spike_whose_report_cannot_be_kept_says_why(self):
+        self.stand_in()
+        with mock.patch("builder.runner.copy_file", side_effect=self.report_disk_full()), \
+                self.assertRaisesRegex(BuilderError, "report/spike.md could not be kept: disk full"):
+            self.spike()
 
     def test_the_cli_names_spike(self):
         usage = (ROOT / "docs" / "USAGE.md").read_text()

@@ -130,7 +130,9 @@ version-2 manifest that is missing a section its depth requires, and names the s
   record of the owner's answer, `"ADR-NNNN"`, an accepted record in `plan/adr/` or
   `seed/docs/adr/`; or `"open"` while the owner has not answered. `jobs` lists the jobs that
   depend on it (an empty list when none does). An empty list says the plan has no owner
-  decision. Allowed at any depth, required at `full`.
+  decision. Allowed at any depth, required at `full`. At `focused` depth `decisions` is optional, so
+  only the plan critique notices an owner decision the plan leaves out; list any there too, so
+  `approve` can wait for it.
 
 ### The owner's decisions
 

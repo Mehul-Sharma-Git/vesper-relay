@@ -81,7 +81,9 @@ Pick the framework from this needs table:
 | Online shop | Next.js, or Astro with headless commerce |
 | Real-time or collaborative | A Vite app and Go WebSockets |
 | Offline-first or installable | Vite PWA |
+| Native mobile | Out of scope for now |
 
+Say so when the owner asks for a native mobile app: Vesper does not build one yet.
 Anything else, and Next.js outside the two rows that name it, is an exception:
 ask what the owner needs that the table's choice does not give, compare the two
 on that need, and record the owner's OK. No record, no exception.

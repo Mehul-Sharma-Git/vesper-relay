@@ -80,8 +80,9 @@ def architecture_templates(name, text):
                 f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
         missing = [word for word in words if not mentions(body, word)]
         require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
+    # A table row, with or without its outer pipes (GitHub-flavoured Markdown; review note on #98).
     rows = [[cell.strip().lower() for cell in line.strip().strip("|").split("|")]
-            for line in found["components"].splitlines() if line.strip().startswith("|")]
+            for line in found["components"].splitlines() if "|" in line]
     undecided = [item for item in COMPONENTS if not any(
         mentions(row[0], item) and decided(row[1]) for row in rows if len(row) > 1)]
     require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: a table row for each, "
@@ -170,19 +171,25 @@ def all_records(root, plans, seed):
     return found
 
 
-def find_record(root, plans, seed, number):
-    """(status, path) of decision record ADR-``number`` in plan/adr/ or seed/docs/adr/, else None.
+def record_status(text):
+    status = ADR_STATUS.search(text)
+    return status.group(1) if status else None
+
+
+def find_record(records, number):
+    """(status, path) of decision record ADR-``number`` among ``records`` (all_records), else None.
     The status is None when the record has no Status: line. An accepted record is never edited, so
-    one that another record supersedes (its Supersedes: line) is "superseded by ADR-NNNN" here."""
-    records = all_records(root, plans, seed)
+    one that another accepted record supersedes is "superseded by ADR-NNNN" here; a proposed record
+    that would supersede it is not the owner's answer yet (round-2 note on #99)."""
     for cited, path, text in records:
         if cited != number:
             continue
-        status = ADR_STATUS.search(text)
-        later = [other for other, _, body in records if other != number and number in superseded_numbers(body)]
+        status = record_status(text)
+        later = [other for other, _, body in records if other != number and number in superseded_numbers(body)
+                 and record_status(body) == "accepted"]
         if later:
             return f"superseded by ADR-{later[0]}", path
-        return (status.group(1) if status else None), path
+        return status, path
     return None
 
 
@@ -391,7 +398,7 @@ def decisions_section(value, plan):
               "until the owner answers and its record is accepted")
 
 
-def open_decisions(manifest):
+def waiting_decisions(manifest):
     """The owner's decisions still open that a job depends on: {id: [job ids]} (approval waits).
     Only a version-2 manifest's decisions are checked (decisions_section), so only those count."""
     if manifest.get("version", 1) < 2:
@@ -510,8 +517,13 @@ def validate_planning(root, contract, bundle, *, estimating=False):
     seed = bundle.get("seed", {})
     decision_records(root, plans, seed)
     if data["version"] >= 2:
-        validate_sections(data, contract, depth, estimating=estimating,
-                          record=lambda number: find_record(root, plans, seed, number))
+        found = []  # every record, read once and only when a decision cites one
+
+        def record(number):
+            if not found:
+                found.append(all_records(root, plans, seed))
+            return find_record(found[0], number)
+        validate_sections(data, contract, depth, estimating=estimating, record=record)
     result = {"depth": depth, "manifest": data}
     if depth != "skip":
         result.update(architect=architect, reviewer=profile("reviewer", ["security-diff"] if impact["security"] else []))
@@ -633,7 +645,7 @@ RECORDS_NOTE = ("Decision records (P4-T7): plan/adr/ holds this plan's records a
 FRAMEWORKS = ("landing page or portfolio: Astro with React islands; content site, blog or docs: Astro (Starlight "
               "for docs); web app or dashboard behind login: Vite + React; SaaS: an Astro site and a Vite app, or "
               "Next.js; online shop: Next.js, or Astro with headless commerce; real-time: a Vite app and Go "
-              "WebSockets; offline-first: Vite PWA")
+              "WebSockets; offline-first: Vite PWA; native mobile: out of scope for now")
 
 
 def discovery_note(bundle):
