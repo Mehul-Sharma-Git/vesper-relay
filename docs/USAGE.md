@@ -107,8 +107,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   the hosting pack's warning (free hosts lose it on restart; `hosting.md`).
   `vesper --project PATH spike --question "..." [--brain NAME] [--timeout SECONDS]` runs a
   time-boxed throwaway prototype as the tech lead, in a copy of `plan/` and `seed/`: you confirm
-  its plan-limit estimate on a sheet first (see Approvals), only `report/spike.md` is kept (under
-  `.builder/spikes/<id>/`), and the prototype is never promoted.
+  its plan-limit estimate on a sheet first (see Approvals; the reserve guard does not run for a
+  spike, so weigh the estimate against your reserve before you confirm), only `report/spike.md` is
+  kept (under `.builder/spikes/<id>/`), and the prototype is never promoted.
 - **Execute.** Run `vesper --project PATH prepare`, read the returned job brief,
   and edit only its work copy within the assigned scope. Run
   `vesper --project PATH submit ATTEMPT_ID` to run the approved checks, then

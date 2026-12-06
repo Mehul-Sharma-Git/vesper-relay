@@ -164,7 +164,9 @@ class ArchitectureTemplateTests(unittest.TestCase):
         cases = {"no memo": (MEMO.replace("## Options memo", "## Thoughts"), "## Options memo"),
                  "no numbers": (MEMO.replace("- Requests: about 20 a minute at peak.\n", ""), "requests"),
                  "no table": (MEMO.split("## Components")[0], "## Components"),
-                 "a component left out": (MEMO.replace("| Search | no | Short lists |\n", ""), "search")}
+                 "a component left out": (MEMO.replace("| Search | no | Short lists |\n", ""), "search"),
+                 "a component undecided": (MEMO.replace("| Cache | no | Reads are cheap |", "| Cache | | |"),
+                                           "must decide cache")}
         for label, (text, words) in cases.items():
             with self.subTest(label):
                 self.write_architecture(text)
@@ -191,6 +193,7 @@ class DecisionRecordTests(unittest.TestCase):
         test_planning.narrow(self.root)
         self.adr("0001-database.md", record(1, "Database: Neon Postgres"))
         self.adr("0002-hosting.md", record(2, "Hosting", status="proposed"))
+        self.adr(".DS_Store", "Finder's folder settings")  # a dotfile is not a record
         self.runner.review()
         cases = {"0003-Bad Name.md": (record(3, "x"), "NNNN-short-title"),
                  "0003-title.md": (record(4, "Title"), "ADR-0003"),
@@ -286,6 +289,7 @@ class DeliveryTests(unittest.TestCase):
     def test_export_writes_the_plan_records_to_docs_adr(self):
         (self.project / "plan" / "adr").mkdir()
         (self.project / "plan" / "adr" / "0001-file-layout.md").write_text(record(1, "File layout"))
+        (self.project / "plan" / "adr" / ".DS_Store").write_text("Finder's folder settings")
         self.approve()
         for job, name, value in (("J1", "first.txt", "one"), ("J2", "second.txt", "two")):
             attempt, workspace = self.candidate(job)

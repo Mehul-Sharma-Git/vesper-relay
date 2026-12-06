@@ -30,9 +30,10 @@ Question: {question}
 Time box: {minutes}. Stop when you have an answer, or when the time is nearly up with what you
 have so far.
 
-Your folder holds plan/ and seed/ (read-only copies of the draft plan and the starting code),
-spike/ (build and run your prototype here; it is thrown away and never promoted into the
-product) and report/ (where you write). Change nothing outside spike/ and report/.
+Your folder holds plan/ and seed/ (copies of the draft plan and the starting code, for reading:
+leave them as they are), spike/ (build and run your prototype here; it is thrown away and never
+promoted into the product) and report/ (where you write). Change nothing outside spike/ and
+report/.
 
 Write report/{report}: the answer first (yes, no, or how much), then what you built and ran,
 the numbers you measured and the commands that produced them, the limits of the test, and what

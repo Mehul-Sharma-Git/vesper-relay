@@ -80,6 +80,12 @@ def architecture_templates(name, text):
                 f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
         missing = [word for word in words if not mentions(body, word)]
         require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
+    rows = found["components"].splitlines()
+    undecided = [item for item in COMPONENTS if not any(
+        mentions(line, item) and any(mentions(line, decision) for decision in ("now", "later", "no"))
+        for line in rows)]
+    require(not undecided, f"plan/{name} ## Components must decide {', '.join(undecided)}: now, later with its "
+            "trigger, or no, on the component's row")
 
 
 def record_numbers(names):
@@ -114,7 +120,7 @@ def decision_records(root, plans, seed):
     a number not already in seed/docs/adr/, and a Supersedes that names a record that exists."""
     prefix, delivered = ADR_FOLDER + "/", ADR_DELIVERED + "/"
     names = sorted(name[len(prefix):] for name, entry in plans.items()
-                   if name.startswith(prefix) and entry[0] is not None)
+                   if record_file(name, entry))
     earlier = record_numbers([name[len(delivered):] for name, entry in seed.items()
                               if name.startswith(delivered) and "/" not in name[len(delivered):]
                               and entry[0] is not None])
@@ -134,11 +140,17 @@ def decision_records(root, plans, seed):
     return numbers
 
 
+def record_file(name, entry):
+    """True for a file in plan/adr/; a dotfile there (a Finder .DS_Store) is not a record."""
+    prefix = ADR_FOLDER + "/"
+    return name.startswith(prefix) and entry[0] is not None and not Path(name).name.startswith(".")
+
+
 def delivered_records(plan, plans):
     """{docs/adr/NAME: source path} for the approved plan's decision records (export and Git patch)."""
     prefix = ADR_FOLDER + "/"
-    return {f"{ADR_DELIVERED}/{name[len(prefix):]}": Path(plan) / name for name, record in sorted(plans.items())
-            if name.startswith(prefix) and record[0] is not None}
+    return {f"{ADR_DELIVERED}/{name[len(prefix):]}": Path(plan) / name for name, entry in sorted(plans.items())
+            if record_file(name, entry)}
 
 
 def hosting_rule():

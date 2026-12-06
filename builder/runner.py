@@ -1444,17 +1444,29 @@ class Runner:
     def export(self, destination):
         state = self.state()
         self.frozen_contract(state)
-        self.check_snapshot(state)
+        known = self.check_snapshot(state)
         require(destination != self.root and self.root not in destination.parents,
                 "Export outside the project directory")
         require(not destination.exists(), "Export destination already exists")
         destination.parent.mkdir(parents=True, exist_ok=True)
+        from .planning import delivered_records
         delivered = self.delivery(state)  # the snapshot and the plan's decision records (P4-T7)
-        expected = inventory(delivered)
+        records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".builder-export-") as staging:
             copy = Path(staging) / "app"
             copy_tree(delivered, copy)
-            require(inventory(copy) == expected, "Snapshot changed during export")
+            # End to end: without the records, the copy is the approved snapshot; each record is its
+            # approved plan file.
+            contents = inventory(copy)
+            folders = {parent.as_posix() for name in records for parent in Path(name).parents} - {"."}
+            snapshot = {name: entry for name, entry in contents.items()
+                        if name not in records and (name not in folders or name in known)}
+            require(fingerprint(snapshot) == state["snapshot_digest"], "Snapshot changed during export")
+            plan = state["bundle"]["plan"]
+            for name, source in records.items():
+                relative = source.relative_to(self.approval(state) / "plan").as_posix()
+                require(contents.get(name, [None])[0] == plan[relative][0],
+                        f"Decision record changed during export: {name}")
             require(not destination.exists(), "Export destination already exists")
             copy.rename(destination)
         return {"snapshot": state["snapshot_id"], "destination": str(destination),
