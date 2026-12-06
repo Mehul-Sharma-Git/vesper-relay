@@ -16,7 +16,10 @@ The real artifacts from the 9 Nov 2026 test run.
   `architecture.md` holds `## Options memo` and `## Components`, and `plan/adr/` the decision
   records for the stack exception (0001) and the database (0002, the options the owner was
   shown: SQLite on the laptop, Neon, Supabase, Turso); `review` shows the hosting pack's
-  local-disk warning for it, which ADR-0002 expects (never hosted). It predates P4-T2 (`plan/design/*`); add that
+  local-disk warning for it, which ADR-0002 expects (never hosted). P4-T6 added the hosting
+  record (0003: not hosted, with Render and Vercel shown) and `planning.json` `decisions`, which
+  points the owner's stack, database and hosting decisions at ADR-0001 to ADR-0003 and names the
+  jobs that depend on each. It predates P4-T2 (`plan/design/*`); add that
   when a task needs it.
 - `checks/`: the three approved gates (`api.py`, `ui.py`, `browser.py`). `browser.py`
   needs Python Playwright and contains a hardcoded browser-path fallback that P1-T4

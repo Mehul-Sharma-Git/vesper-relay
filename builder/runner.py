@@ -425,6 +425,13 @@ class Runner:
         require(not self.state_file.exists(), "A contract is already approved for this run")
         contract, bundle = review_bundle(self.root)
         require(fingerprint(bundle) == digest, "Approval digest changed. Review the current draft again.")
+        # P4-T6: the owner decides; no job starts on a decision the owner has not answered.
+        from .planning import open_decisions
+        waiting = open_decisions(bundle.get("planning", {}).get("manifest", {}))
+        require(not waiting, "Approval waits for the owner's answer to: " + "; ".join(
+            f"{name} (jobs {', '.join(jobs)})" for name, jobs in waiting.items()) + ". Put each decision to the "
+            "owner (team/skills/owner-decisions/SKILL.md), record the answer in plan/adr/, set its record in "
+            "plan/planning.json decisions, and have the changed plan critiqued again (review-plan)")
         critique = bundle.get("plan_critique")
         if bundle.get("planning", {}).get("depth") in ("full", "focused"):
             # P2-T7: a blocker no longer only refuses; the owner accepts it (decide --accept-risk) or
