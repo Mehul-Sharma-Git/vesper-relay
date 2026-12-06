@@ -1,5 +1,6 @@
 """Impact-proportionate architecture handoffs and digest-bound plan criticism."""
 import json
+import re
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -35,6 +36,143 @@ SECTIONS = {
 }
 COMPONENTS = ("cache", "queue", "cdn", "realtime", "search", "storage")
 EXISTING_STACK = "existing repo"
+
+
+# P4-T7: at full depth the architecture artifact follows the technical lead's options-memo and
+# component-table templates (team/knowledge/technical-lead/): heading → (template, what it covers).
+TEMPLATES = {"Options memo": ("options-memo.md", ("users", "requests", "storage", "hosting"),
+                              "the back-of-envelope numbers"),
+             "Components": ("component-table.md", COMPONENTS, "now, later with its trigger, or no")}
+# Decision records (ADRs, team/knowledge/technical-lead/decision-record.md): plan/adr/NNNN-title.md,
+# delivered to docs/adr/ of the exported app or the target repository.
+ADR_FOLDER, ADR_DELIVERED = "adr", "docs/adr"
+ADR_NAME = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+ADR_STATUS = re.compile(r"^Status: (proposed|accepted|superseded by ADR-\d{4})$", re.MULTILINE)
+ADR_SECTIONS = ("Context", "Options", "Decision", "Consequences")
+ADR_LIMIT = 64_000
+HOSTING = Path(__file__).resolve().parents[1] / "team" / "knowledge" / "technical-lead" / "hosting.md"
+
+
+def sections(text):
+    """{level-2 heading (lower case): its body} of a Markdown text."""
+    found, heading = {}, None
+    for line in text.splitlines():
+        match = re.match(r"^##\s+(.+?)\s*#*\s*$", line)
+        if match and not line.startswith("###"):
+            heading = match.group(1).strip().lower()
+            found[heading] = []
+        elif heading is not None:
+            found[heading].append(line)
+    return {name: "\n".join(lines) for name, lines in found.items()}
+
+
+def mentions(text, word):
+    return re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", text.lower()) is not None
+
+
+def architecture_templates(name, text):
+    """A full-depth architecture artifact holds `## Options memo` with its four numbers and
+    `## Components` deciding every component (P4-T7)."""
+    found = sections(text)
+    for heading, (template, words, hint) in TEMPLATES.items():
+        body = found.get(heading.lower())
+        require(body is not None,
+                f"plan/{name} at full depth needs a ## {heading} section (team/knowledge/technical-lead/{template})")
+        missing = [word for word in words if not mentions(body, word)]
+        require(not missing, f"plan/{name} ## {heading} must cover {', '.join(missing)} ({hint})")
+
+
+def record_numbers(names):
+    """{number: file name} for the names that look like decision records."""
+    numbers = {}
+    for name in names:
+        match = ADR_NAME.fullmatch(name)
+        if match:
+            numbers[match.group(1)] = name
+    return numbers
+
+
+def check_record(base, number, text, numbers, earlier):
+    require(len(text) <= ADR_LIMIT, f"plan/adr/{base} is over {ADR_LIMIT // 1000} KB")
+    lines = [line for line in text.splitlines() if line.strip()]
+    require(lines and re.fullmatch(rf"# ADR-{number}: \S.*", lines[0]),
+            f"plan/adr/{base} must start with \"# ADR-{number}: title\"")
+    require(ADR_STATUS.search(text),
+            f"plan/adr/{base} needs a Status: line (proposed, accepted, or superseded by ADR-NNNN)")
+    found = sections(text)
+    missing = [name for name in ADR_SECTIONS if name.lower() not in found]
+    require(not missing, f"plan/adr/{base} needs " + ", ".join(f"## {name}" for name in missing))
+    supersedes = re.search(r"^Supersedes: (.+)$", text, re.MULTILINE)
+    for cited in re.findall(r"ADR-(\d{4})", supersedes.group(1) if supersedes else ""):
+        require(cited in earlier or (cited in numbers and cited != number),
+                f"plan/adr/{base} supersedes ADR-{cited}, which is in neither seed/docs/adr/ nor plan/adr/")
+
+
+def decision_records(root, plans, seed):
+    """{number: file name} of the plan's decision records, each checked against the template:
+    `# ADR-NNNN: title`, a Status line, the Context, Options, Decision and Consequences sections,
+    a number not already in seed/docs/adr/, and a Supersedes that names a record that exists."""
+    prefix, delivered = ADR_FOLDER + "/", ADR_DELIVERED + "/"
+    names = sorted(name[len(prefix):] for name, entry in plans.items()
+                   if name.startswith(prefix) and entry[0] is not None)
+    earlier = record_numbers([name[len(delivered):] for name, entry in seed.items()
+                              if name.startswith(delivered) and "/" not in name[len(delivered):]
+                              and entry[0] is not None])
+    numbers = {}
+    for base in names:
+        match = ADR_NAME.fullmatch(base)
+        require(match, f"plan/adr/{base}: name decision records NNNN-short-title.md "
+                "(four digits, lowercase words joined by -; decision-record.md)")
+        number = match.group(1)
+        require(number not in numbers, f"plan/adr/{base}: ADR-{number} is used twice")
+        require(number not in earlier, f"plan/adr/{base}: ADR-{number} is already in seed/docs/adr/ "
+                f"({earlier.get(number)}); continue the numbering, and supersede it with a new record")
+        numbers[number] = base
+    for number, base in numbers.items():
+        text = reviewed_text(root / "plan" / ADR_FOLDER, base, {base: plans[prefix + base]})
+        check_record(base, number, text, numbers, earlier)
+    return numbers
+
+
+def delivered_records(plan, plans):
+    """{docs/adr/NAME: source path} for the approved plan's decision records (export and Git patch)."""
+    prefix = ADR_FOLDER + "/"
+    return {f"{ADR_DELIVERED}/{name[len(prefix):]}": Path(plan) / name for name, record in sorted(plans.items())
+            if name.startswith(prefix) and record[0] is not None}
+
+
+def hosting_rule():
+    """The local-disk rule in hosting.md's "Data on local disk" section (its JSON block)."""
+    text = HOSTING.read_text(encoding="utf-8")
+    body = sections(text).get("data on local disk", "")
+    block = re.search(r"```json\n(.*?)\n```", body, re.DOTALL)
+    require(block, f"{HOSTING.name} needs its local-disk rule (a json block under ## Data on local disk)")
+    rule = json.loads(block.group(1))
+    require(isinstance(rule, dict) and all(texts(rule.get(key)) for key in ("local_disk", "hosted")),
+            f"{HOSTING.name}: the local-disk rule needs local_disk and hosted phrase lists")
+    return {key: [phrase.lower() for phrase in rule[key]] for key in ("local_disk", "hosted")}
+
+
+def hosting_warnings(manifest):
+    """The hosting pack's warning when the plan's storage component or stack keeps data on local
+    disk (P4-T7, appendix-b finding 15): free hosts lose it on every restart."""
+    places = []
+    storage = (manifest.get("components") or {}).get("storage")
+    if isinstance(storage, dict) and storage.get("decision") != "no":
+        places.append(" ".join(str(value) for key, value in storage.items() if key != "decision"))
+    stack = manifest.get("stack")
+    if isinstance(stack, dict):
+        places.append(str(stack.get("choice", "")))
+    rule = hosting_rule()
+    for text in places:
+        local = [phrase for phrase in rule["local_disk"] if mentions(text, phrase)]
+        if local and not any(mentions(text, phrase) for phrase in rule["hosted"]):
+            return [(f"Hosting: the design keeps data on local disk ({local[0]}: \"{' '.join(text.split())[:160]}\"). "
+                    "Render's free web services and Vercel Hobby have no persistent disk and lose it on every "
+                    "restart or redeploy (team/knowledge/technical-lead/hosting.md, \"Data on local disk\"). "
+                    "If the app will be hosted, choose a hosted database with the owner; if it is never hosted, "
+                    "record that in a decision record.")]
+    return []
 
 
 def required_sections(depth):
@@ -240,8 +378,11 @@ def validate_planning(root, contract, bundle, *, estimating=False):
         seam = data.get("handoff")
         require(isinstance(seam, dict) and covers(seam.get("acknowledged_by"), consumers), "Engineers and QA must acknowledge the canonical contract")
         artifact(seam.get("canonical_contract"))
+        if depth == "full" and data["version"] >= 2:
+            architecture_templates(handoff["artifact"], reviewed_text(root / "plan", handoff["artifact"], plans))
     if data["version"] >= 2:
         validate_sections(data, contract, depth, estimating=estimating)
+    decision_records(root, plans, bundle.get("seed", {}))
     result = {"depth": depth, "manifest": data}
     if depth != "skip":
         result.update(architect=architect, reviewer=profile("reviewer", ["security-diff"] if impact["security"] else []))
@@ -351,6 +492,14 @@ def sections_note(bundle):
             "advisory as above. ")
 
 
+RECORDS_NOTE = ("Decision records (P4-T7): plan/adr/ holds this plan's records and seed/docs/adr/ the ones earlier "
+                "runs delivered. The plan must follow every record in seed/docs/adr/ or supersede it with a new "
+                "record in plan/adr/ that says so (Supersedes: ADR-NNNN); a plan that silently contradicts one is a "
+                "blocker. A record of an owner's decision (stack, database, hosting, auth, deployment) shows the "
+                "options the owner was shown and the owner's answer; one that decides for the owner, or takes "
+                "silence as a choice, is a blocker. ")
+
+
 def citable_files(bundle):
     """The files a plan finding may cite, as the prompt lists them."""
     files = [f"{area}/{name}" for area in CRITIQUE_AREAS
@@ -436,7 +585,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
                 "finding that spans files on the file that most needs the change. "
                 "plan/planning.json is Vesper's routing manifest: its architecture.revision is the "
                 "technical-lead role revision, not a digest of architecture.md, and the runner checks it "
-                "and the authors; this approval binds every supplied file by digest. " + sections_note(bundle) +
+                "and the authors; this approval binds every supplied file by digest. " + sections_note(bundle) + RECORDS_NOTE +
                 "Files you may cite: " +
                 citable_files(bundle) + "\nReturn JSON only: " +
                 json.dumps({"phase": "plan", "packet_digest": digest, "reviewer": identity,

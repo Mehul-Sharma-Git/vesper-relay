@@ -47,6 +47,12 @@ published shape goes to the planner before you write it.
   transaction or locking behavior, and what recovery means after a partial
   rollout. Test against the relevant engine; a mock cannot establish
   persistence, contention, or migration behavior.
+- Implement the technical lead's data model as written; its rules are in
+  `/knowledge/technical-lead/data-modelling.md` (entities and keys,
+  constraints that hold invariants, indexes from the queries, ownership
+  columns, time zones and money, soft delete and retention). Follow the
+  ADRs in `plan/adr/` and `seed/docs/adr/`; raise a conflict with the
+  planner instead of working around one.
 
 ## Security baseline on every job
 
