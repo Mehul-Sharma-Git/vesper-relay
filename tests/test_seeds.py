@@ -333,8 +333,10 @@ class SeedGateTests(unittest.TestCase):
         logs = {item["id"]: (self.project / item["log"]).read_text()[-3000:] for item in done["checks"]}
         self.assertEqual([item["exit_code"] for item in done.get("setup", [])],
                          [0] * len(manifest["build"]["setup"]), done.get("reason"))
+        # P4-T11: the runner's own gates check the seed's ci.yml against its gates, and run actionlint.
+        expected = {"vesper.ci": 0, "vesper.actionlint": 0, **{check["id"]: 0 for check in manifest["checks"]}}
         self.assertEqual({item["id"]: item["exit_code"] for item in done["checks"]},
-                         {check["id"]: 0 for check in manifest["checks"]}, (result.stdout[-2000:], result.stderr[-2000:], done.get("reason"), logs))
+                         expected, (result.stdout[-2000:], result.stderr[-2000:], done.get("reason"), logs))
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
     def test_go_api(self):
