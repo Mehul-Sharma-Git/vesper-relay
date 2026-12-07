@@ -1,10 +1,40 @@
 """Launch bounded jobs and stop their process group if the runner disappears."""
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+
+@contextmanager
+def kept_awake():
+    """On macOS, hold a power assertion while the block runs (P4-T13, finding 71): sleep
+    stretches a run's attempts and times out its reviews. ``caffeinate -i -s -w PID`` (part of
+    macOS) prevents idle sleep, and system sleep on AC power, and ends with this process even if
+    it is killed. Elsewhere nothing runs; without caffeinate a warning says so once."""
+    holder = None
+    if sys.platform == "darwin":
+        binary = shutil.which("caffeinate")
+        try:
+            if binary is None:
+                raise OSError("caffeinate was not found")
+            holder = subprocess.Popen([binary, "-i", "-s", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            print(f"vesper: warning: the Mac may sleep during this run ({exc})", file=sys.stderr, flush=True)
+    try:
+        yield
+    finally:
+        if holder is not None:
+            holder.terminate()
+            try:
+                holder.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                holder.kill()
+                holder.wait()
 
 
 def stop_group(pid, sig):
