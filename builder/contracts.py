@@ -119,6 +119,8 @@ def records(data, label):
 # Every gate gets these from the runner (runner.gate_environment); gate_env may not replace them.
 GATE_FIXED_ENV = ("PATH", "HOME", "TMPDIR", "LANG", "PYTHONDONTWRITEBYTECODE",
                   "XDG_CACHE_HOME", "GOCACHE", "GOPATH",
+                  # P4-T14: Go never downloads another toolchain; a newer go or toolchain line fails.
+                  "GOTOOLCHAIN",
                   # Set when the contract has build setup: the run's shared dependency caches.
                   "GOMODCACHE", "PNPM_STORE_DIR", "pnpm_config_store_dir", "npm_config_store_dir")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+-]{0,127}")

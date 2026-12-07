@@ -38,7 +38,8 @@ TEAM = ROOT / "team"
 PACK = TEAM / "knowledge" / "technical-lead"
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 PACK_FILES = {"options-memo.md", "component-table.md", "decision-record.md", "library-rubric.md",
-              "threat-model.md", "operations-plan.md", "hosting.md", "data-modelling.md", "ci.md"}
+              "threat-model.md", "operations-plan.md", "hosting.md", "data-modelling.md", "ci.md",
+              "capabilities.md"}  # P4-T14
 MEMO = test_planning.FULL_ARCHITECTURE
 
 

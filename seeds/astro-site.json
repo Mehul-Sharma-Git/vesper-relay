@@ -53,5 +53,60 @@
       ],
       "timeout": 600
     }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "choice": "React and TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom"
+      ]
+    },
+    {
+      "id": "framework",
+      "choice": "Astro with React islands",
+      "packages": [
+        "astro",
+        "@astrojs/react",
+        "@astrojs/check"
+      ]
+    },
+    {
+      "id": "styling",
+      "choice": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ]
+    },
+    {
+      "id": "components",
+      "choice": "shadcn/ui, re-themed (Kokonut UI and Bklit UI through its registry, React Aria for complex widgets)",
+      "packages": [
+        "@radix-ui/react-slot"
+      ]
+    },
+    {
+      "id": "animation",
+      "choice": "Motion",
+      "packages": [
+        "motion"
+      ]
+    },
+    {
+      "id": "tooling",
+      "choice": "pnpm and Prettier",
+      "packages": [
+        "prettier",
+        "prettier-plugin-astro"
+      ]
+    }
   ]
 }

@@ -16,7 +16,7 @@
   "architecture": {
     "owner": "technical-lead",
     "author": "architecture-session",
-    "revision": "f7b5303905e8a03503d1050fb0733a326b0b78261834c215414ad3d0f20de53e",
+    "revision": "ac995a5e703ab722e531ad74a2be511c98c001308d12b51ae44b3205b8747dc7",
     "artifact": "architecture.md",
     "inputs": [
       "product.md",
@@ -988,6 +988,10 @@
       "jobs": [
         "J_API",
         "J_UI"
+      ],
+      "recommended": "Python standard library server, SQLite and static files",
+      "alternatives": [
+        "Default stack: Go API, Vite + React + TypeScript"
       ]
     },
     {
@@ -995,6 +999,12 @@
       "record": "ADR-0002",
       "jobs": [
         "J_API"
+      ],
+      "recommended": "SQLite file on the laptop",
+      "alternatives": [
+        "Neon Free (hosted Postgres)",
+        "Supabase Free (hosted Postgres)",
+        "Turso Free (hosted SQLite)"
       ]
     },
     {
@@ -1002,6 +1012,10 @@
       "record": "ADR-0003",
       "jobs": [
         "J_API"
+      ],
+      "recommended": "Not hosted: the laptop runs server.py",
+      "alternatives": [
+        "Render free web service for the API, Vercel Hobby for the page"
       ]
     }
   ]

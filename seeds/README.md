@@ -4,12 +4,21 @@ Working starter projects for `vesper start --mode build --seed NAME` (P4-T8). Ea
 folder with the project and a manifest beside it, `<name>.json`:
 
 ```json
-{"description": "...", "build": {"ignore": [...], "setup": [[...]]}, "checks": [command gates]}
+{"description": "...", "build": {"ignore": [...], "setup": [[...]]}, "checks": [command gates],
+ "decisions": [{"id": "framework", "choice": "Vite + React", "packages": ["vite", "@vitejs/plugin-react"]}]}
 ```
 
 `start` copies the folder into the run's `seed/` and drafts `plan/contract.json` with the
 manifest's `build` step and command gates; the planner assigns the gates to jobs and QA adds
-its own checks. The rules every seed keeps (`tests/test_seeds.py` checks them):
+its own checks. The manifest's `decisions` are the choices the seed presumes (P4-T14): `start`
+drafts each as an open owner decision in `plan/planning.json`, and the owner accepts or changes
+it. The rules every seed keeps (`tests/test_seeds.py` and `tests/test_owner_choices.py` check
+them):
+
+- **Every direct dependency belongs to one decision.** The packages of the manifest's
+  `decisions` are exactly the seed's direct dependencies (`package.json`'s four dependency
+  fields, `go.mod`'s direct requires), so a fresh seeded candidate passes the runner's
+  dependency check once those decisions are accepted.
 
 - **Exact versions**, checked when the seed was last updated, with the lockfile committed
   (`pnpm-lock.yaml`; `go.mod` for the Go API, whose only dependency is the standard library).

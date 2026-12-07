@@ -114,7 +114,7 @@ def gate_environment(gate_env=(), dependencies=False, extra=None, environ=os.env
     """The gate's variables inside the sandbox: caches in /tmp, the shared cache at /cache,
     and the contract's declared gate_env names with their host values."""
     env = {"PYTHONDONTWRITEBYTECODE": "1", "XDG_CACHE_HOME": "/tmp/cache", "GOCACHE": "/tmp/cache/go-build",
-           "GOPATH": "/tmp/go"}
+           "GOPATH": "/tmp/go", "GOTOOLCHAIN": "local"}  # P4-T14: the image's Go, never a download
     if dependencies:
         env.update(GOMODCACHE="/cache/go-mod", PNPM_STORE_DIR="/cache/pnpm-store",
                    pnpm_config_store_dir="/cache/pnpm-store", npm_config_store_dir="/cache/pnpm-store")

@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TEAM = ROOT / "team"
 SKILL = TEAM / "skills" / "owner-decisions" / "SKILL.md"
 FIXTURE = test_tech_lead.FIXTURE
-KINDS = ("stack", "framework exception", "database", "hosting", "auth", "deployment")
+# P4-T14: the framework is always the owner's, and the API style and libraries joined the kinds.
+KINDS = ("stack", "framework", "API style", "libraries", "database", "hosting", "auth", "deployment")
 
 
 def flat(path):
@@ -345,7 +346,9 @@ class PocketTodoTests(unittest.TestCase):
         sheet = " ".join(self.text(project, "review").split())
         self.assertIn("Estimate:", sheet)
         self.assertIn("Owner decisions:", sheet)
-        self.assertIn("hosting: ADR-0003", sheet)
+        # P4-T14: each line opens with the option, then its record.
+        self.assertIn("hosting: Not hosted: the laptop runs server.py (your answer, the recommended option); "
+                      "ADR-0003", sheet)
         self.assertNotIn("approval waits", sheet)
         self.critique(project)
         review = self.cli("--project", project, "review", "--json")

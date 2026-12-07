@@ -72,5 +72,17 @@
       ],
       "timeout": 900
     }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "choice": "Go on the standard library",
+      "packages": []
+    },
+    {
+      "id": "api-style",
+      "choice": "The standard library (net/http method and path patterns)",
+      "packages": []
+    }
   ]
 }

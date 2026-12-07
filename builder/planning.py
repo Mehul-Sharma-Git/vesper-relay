@@ -386,10 +386,93 @@ DECISION_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 OPEN = "open"
 
 
+def decision_fields(label, item):
+    """P4-T14: what a decision approves and how it is put to the owner. packages are the packages
+    (and companions) it approves; registries any registry other than the public npm one; recommended
+    the recommended option with one to three alternatives; choice the owner's answer once recorded;
+    seed marks a decision a starter seed proposed."""
+    from .dependencies import REGISTRY, valid_package
+    if "packages" in item:
+        packages = item["packages"]
+        check("decisions", isinstance(packages, list),
+              f"{label}: packages is a list of the packages it approves (npm names or Go module paths)")
+        bad = [str(name) for name in packages if not valid_package(name)]
+        check("decisions", not bad, f"{label}: packages names no package: {', '.join(bad)}")
+        twice = sorted({name for name in packages if packages.count(name) > 1})
+        check("decisions", not twice, f"{label} lists {', '.join(twice)} twice")
+    if "registries" in item:
+        check("decisions", isinstance(item["registries"], list) and all(
+            isinstance(url, str) and REGISTRY.fullmatch(url) for url in item["registries"]),
+              f"{label}: registries is a list of https:// registry URLs")
+    for key in ("recommended", "choice"):
+        check("decisions", key not in item or nonempty(item[key]), f"{label}: {key} names an option")
+    if "alternatives" in item:
+        check("decisions", "recommended" in item, f"{label}: alternatives need the recommended option")
+        check("decisions", isinstance(item["alternatives"], list) and 1 <= len(item["alternatives"]) <= 3
+              and all(nonempty(option) for option in item["alternatives"]),
+              f"{label}: alternatives lists the one to three other options shown to the owner")
+    check("decisions", "choice" not in item or item.get("record") != OPEN,
+          f"{label}: choice is the owner's answer; an open decision has none yet")
+    check("decisions", item.get("seed", True) is True, f'{label}: seed is true or left out')
+
+
+def depends_on(contract, job, first):
+    """True when job waits for first, directly or through other jobs."""
+    graph = {item["id"]: item.get("depends_on", []) for item in contract["jobs"]}
+    seen, todo = set(), list(graph.get(job, []))
+    while todo:
+        current = todo.pop()
+        if current == first:
+            return True
+        if current not in seen:
+            seen.add(current)
+            todo += graph.get(current, [])
+    return False
+
+
+def seed_rules(value, plan):
+    """P4-T14: a seed's choices are proposals. Each one stays on the list; once the plan has jobs,
+    each lists the jobs that build on the seed; and when the owner declines one (its accepted
+    packages differ from the seed manifest's), every other job waits for the job that adapts the
+    seed: J_COMPONENTS for a frontend seed (components_first requires it), otherwise the first job."""
+    proposed = plan.get("seed")
+    if proposed is None:
+        check("decisions", not any(item.get("seed") for item in value),
+              "seed marks a decision a starter seed proposed, and this run has no seed")
+        return
+    listed = {item["id"]: item for item in value}
+    for item in proposed:
+        check("decisions", item["id"] in listed and listed[item["id"]].get("seed") is True,
+              f"{item['id']}: the seed proposes it; keep it on the list with \"seed\": true so the owner "
+              "answers it (to drop the seed altogether, start a new run without --seed)")
+    seeded = {item["id"]: item for item in proposed}
+    contract = plan["contract"]
+    jobs = [job["id"] for job in contract["jobs"]]
+    for item in value:
+        if not item.get("seed"):
+            continue
+        label = item["id"]
+        check("decisions", label in seeded, f"{label} is marked seed, but the seed proposes no such decision")
+        check("decisions", isinstance(item.get("packages"), list),
+              f"{label}: a seed decision lists its packages (the seed's, or the owner's choice's)")
+        check("decisions", item["jobs"] or not jobs,
+              f"{label}: the seed's proposal lists no job; list every job that builds on the seed")
+        declined = item["record"] != OPEN and sorted(item["packages"]) != sorted(seeded[label]["packages"])
+        if not declined:
+            continue
+        adapting = "J_COMPONENTS" if "J_COMPONENTS" in jobs else jobs[0] if jobs else None
+        waiting = [job for job in jobs if job != adapting and not depends_on(contract, job, adapting)]
+        check("decisions", not waiting,
+              f"{label}: the owner declined the seed's {seeded[label]['choice']}, so {adapting} adapts the "
+              f"seed and removes its packages; {', '.join(waiting)} must depend on {adapting}, directly or "
+              "through another job")
+
+
 def decisions_section(value, plan):
     """The owner's decisions (P4-T6): each {"id", "record": ADR-NNNN or "open", "jobs"}. A record
     is an accepted one in plan/adr/ or seed/docs/adr/ that no other record supersedes. A proposed
-    record is refused: the owner has not answered, so the decision stays "open"."""
+    record is refused: the owner has not answered, so the decision stays "open". P4-T14 adds what
+    each approves (packages) and how it is shown (the recommended set), and a seed's proposals."""
     check("decisions", isinstance(value, list), 'list each owner decision as {"id", "record", "jobs"} '
           "(an empty list when the plan has none; team/skills/owner-decisions/SKILL.md)")
     jobs, seen = {job["id"] for job in plan["contract"]["jobs"]}, set()
@@ -409,6 +492,7 @@ def decisions_section(value, plan):
         check("decisions", not unknown, f"{label} names an unknown job: {', '.join(unknown)}")
         twice = sorted({job for job in item["jobs"] if item["jobs"].count(job) > 1})
         check("decisions", not twice, f"{label} names {', '.join(twice)} twice")
+        decision_fields(label, item)
         if record == OPEN:
             continue
         found = plan["record"](record[len("ADR-"):])
@@ -417,6 +501,7 @@ def decisions_section(value, plan):
         check("decisions", status == "accepted",
               f"{label}: {record} is {status or 'without a Status: line'} ({path}); the decision stays \"open\" "
               "until the owner answers and its record is accepted")
+    seed_rules(value, plan)
 
 
 def waiting_decisions(manifest):
@@ -429,7 +514,9 @@ def waiting_decisions(manifest):
 
 
 def decision_lines(manifest, bundle):
-    """The plan sheet's lines for the owner's decisions (P4-T6), or none when the plan lists none."""
+    """The plan sheet's lines for the owner's decisions (P4-T6), or none when the plan lists none.
+    P4-T14: with a recommendation, a line opens with the option and is followed by the packages it
+    approves and the alternatives shown, so the owner accepts the set in one answer or changes a line."""
     decisions = manifest.get("decisions")
     if manifest.get("version", 1) < 2 or not isinstance(decisions, list):
         return []
@@ -438,15 +525,31 @@ def decision_lines(manifest, bundle):
     names = [f"plan/{name}" for name in bundle.get("plan", {}) if name.startswith(ADR_FOLDER + "/")]
     names += [f"seed/{name}" for name in bundle.get("seed", {}) if name.startswith(ADR_DELIVERED + "/")]
     lines = ["Owner decisions:"]
+    if any(item.get("recommended") for item in decisions):
+        lines.append("  Recommended set: accept it in one answer, or change any line; each line is recorded as "
+                     "your answer.")
     for item in decisions:
         jobs = ", ".join(item["jobs"])
+        option = ""
+        if item.get("recommended"):
+            seed = ", the seed's proposal" if item.get("seed") else ""
+            if item["record"] == OPEN:
+                option = f"{item['recommended']} (recommended{seed}); "
+            elif item.get("choice", item["recommended"]) == item["recommended"]:
+                option = f"{item['recommended']} (your answer, the recommended option{seed}); "
+            else:
+                option = f"{item['choice']} (your answer; recommended: {item['recommended']}{seed}); "
         if item["record"] == OPEN:
-            lines.append(f"  {item['id']}: open, " + (f"approval waits for your answer ({jobs})" if jobs else
-                                                       "no job waits for it yet"))
-            continue
-        number = item["record"][len("ADR-"):]
-        path = next((name for name in sorted(names) if Path(name).name.startswith(number + "-")), "")
-        lines.append(f"  {item['id']}: {item['record']} ({path})" + (f", for {jobs}" if jobs else ""))
+            lines.append(f"  {item['id']}: {option}open, " + (f"approval waits for your answer ({jobs})" if jobs
+                                                               else "no job waits for it yet"))
+        else:
+            number = item["record"][len("ADR-"):]
+            path = next((name for name in sorted(names) if Path(name).name.startswith(number + "-")), "")
+            lines.append(f"  {item['id']}: {option}{item['record']} ({path})" + (f", for {jobs}" if jobs else ""))
+        if item.get("packages"):
+            lines.append("    packages: " + ", ".join(item["packages"]))
+        if item.get("alternatives"):
+            lines.append("    alternatives: " + "; ".join(item["alternatives"]))
     return lines
 
 
@@ -458,7 +561,7 @@ SECTION_RULES = {"problem": problem_section, "assumptions": assumptions_section,
                  "components": components_section, "phases": phases_section, "decisions": decisions_section}
 
 
-def validate_sections(data, contract, depth, *, estimating=False, record=lambda number: None):
+def validate_sections(data, contract, depth, *, estimating=False, record=lambda number: None, seed=None):
     """Version-2 sections: present for the depth, and each in its documented shape (docs/PLANNER.md).
     A section a deeper plan needs is still checked when a shallower plan records it."""
     missing = [name for name in required_sections(depth) if name not in data
@@ -466,7 +569,7 @@ def validate_sections(data, contract, depth, *, estimating=False, record=lambda 
     require(not missing, f"planning.json version 2 at {depth} depth needs: {', '.join(missing)} "
             "(docs/PLANNER.md, \"Required sections\")")
     plan = {"contract": contract, "gates": {item["id"] for item in contract["checks"]}, "listed": set(),
-            "record": record}
+            "record": record, "seed": seed}
     for name, rule in SECTION_RULES.items():
         if name in data:
             rule(data[name], plan)
@@ -482,6 +585,15 @@ def proposed_risks(manifest):
                 risks.append({"section": section, "id": item.get("id") or f"row {number}",
                               "item": what, "accept": item["accept"]})
     return risks
+
+
+def seed_proposals(bundle):
+    """The decisions the run's starter seed proposes (seeds/<name>.json, P4-T14), or None."""
+    name = (bundle.get("intake") or {}).get("seed")
+    if not name:
+        return None
+    from .seeds import manifest
+    return manifest(name)["decisions"]
 
 
 def validate_planning(root, contract, bundle, *, estimating=False):
@@ -544,7 +656,8 @@ def validate_planning(root, contract, bundle, *, estimating=False):
             if not found:
                 found.append(all_records(root, plans, seed))
             return find_record(found[0], number)
-        validate_sections(data, contract, depth, estimating=estimating, record=record)
+        validate_sections(data, contract, depth, estimating=estimating, record=record,
+                          seed=seed_proposals(bundle))
     result = {"depth": depth, "manifest": data}
     if depth != "skip":
         result.update(architect=architect, reviewer=profile("reviewer", ["security-diff"] if impact["security"] else []))
@@ -679,14 +792,17 @@ def discovery_note(bundle):
             "TypeScript strict; anything else is an exception with its reason)"
             + ("; system design: users and auth, data, cache, queue, CDN, realtime, search and storage; and speed, "
                "security, privacy, accessibility, hosting and running cost" if full else "")
-            + "; a framework from the needs table (" + FRAMEWORKS + "), any other only with the owner's OK in a "
-            "decision record; an options memo, a pre-mortem, an assumption log, phases for big work, and jobs of "
-            "about 400 changed lines each. ")
+            + "; the framework, always the owner's choice, recommended from the needs table (" + FRAMEWORKS + "); "
+            "for a Go API its API style (standard library, chi, Gin or Echo); the libraries for each capability the "
+            "project needs (team/knowledge/technical-lead/capabilities.md), put to the owner as one recommended set "
+            "with each line's alternatives (P4-T14); an options memo, a pre-mortem, an assumption log, phases for "
+            "big work, and jobs of about 400 changed lines each. ")
     if manifest.get("version", 1) < 2:
         return note  # a version-1 manifest has no decisions section
-    note += ("Every decision that is the owner's (stack, framework exception, database, hosting, auth, "
-             "deployment) is listed in plan/planning.json decisions with the accepted decision record of the "
-             "owner's answer, or open; one left out, or decided for the owner, is a missing user decision. ")
+    note += ("Every decision that is the owner's (stack, framework, Go API style, each library capability, "
+             "database, hosting, auth, deployment) is listed in plan/planning.json decisions with the accepted "
+             "decision record of the owner's answer, or open; a library decision lists the packages it approves, "
+             "companions included; one left out, or decided for the owner, is a missing user decision. ")
     waiting = [item for item in manifest.get("decisions") or [] if item["record"] == OPEN]
     if waiting:
         note += ("Open decisions in this plan: " + "; ".join(

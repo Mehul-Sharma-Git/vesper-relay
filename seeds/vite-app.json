@@ -92,5 +92,96 @@
       ],
       "timeout": 900
     }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "choice": "React and TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom",
+        "@types/node"
+      ]
+    },
+    {
+      "id": "framework",
+      "choice": "Vite + React",
+      "packages": [
+        "vite",
+        "@vitejs/plugin-react"
+      ]
+    },
+    {
+      "id": "state",
+      "choice": "Redux Toolkit and RTK Query",
+      "packages": [
+        "@reduxjs/toolkit",
+        "react-redux"
+      ]
+    },
+    {
+      "id": "routing",
+      "choice": "React Router (data router)",
+      "packages": [
+        "react-router"
+      ]
+    },
+    {
+      "id": "styling",
+      "choice": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ]
+    },
+    {
+      "id": "components",
+      "choice": "shadcn/ui, re-themed (Kokonut UI and Bklit UI through its registry, React Aria for complex widgets)",
+      "packages": [
+        "@radix-ui/react-slot"
+      ]
+    },
+    {
+      "id": "forms",
+      "choice": "React Hook Form and Zod",
+      "packages": [
+        "react-hook-form",
+        "zod",
+        "@hookform/resolvers"
+      ]
+    },
+    {
+      "id": "tests",
+      "choice": "Vitest, Testing Library and Playwright",
+      "packages": [
+        "vitest",
+        "jsdom",
+        "@testing-library/react",
+        "@testing-library/jest-dom",
+        "@testing-library/user-event",
+        "@playwright/test"
+      ]
+    },
+    {
+      "id": "tooling",
+      "choice": "pnpm, ESLint, Prettier and Storybook",
+      "packages": [
+        "eslint",
+        "@eslint/js",
+        "typescript-eslint",
+        "eslint-plugin-react-hooks",
+        "eslint-plugin-react-refresh",
+        "globals",
+        "prettier",
+        "storybook",
+        "@storybook/react-vite"
+      ]
+    }
   ]
 }

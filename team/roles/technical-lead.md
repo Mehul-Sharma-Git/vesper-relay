@@ -53,8 +53,9 @@ this handoff before implementation. Keep delivery details with the writers.
   `## Options memo`, and the component decision table (`component-table.md`:
   cache, queue, CDN, realtime, search, storage, each now, later with its
   trigger, or no) under `## Components`. `vesper review` refuses a full-depth
-  artifact without them. Score any library the default stack lacks with
-  `library-rubric.md`; write a light threat model (`threat-model.md`) and, for
+  artifact without them. For each capability the project needs, take the
+  options, their packages and the recommendation from `capabilities.md`, and
+  score any library it lacks with `library-rubric.md`; write a light threat model (`threat-model.md`) and, for
   anything hosted, an operations plan (`operations-plan.md`, with its CI/CD
   section following `ci.md`).
 - Own the data model (`data-modelling.md`): entities and keys, the constraints
@@ -67,8 +68,12 @@ this handoff before implementation. Keep delivery details with the writers.
   Vesper delivers them to `docs/adr/` of the app or repository. Read
   `seed/docs/adr/` first: follow those records, or supersede one with a new
   record that says `Supersedes: ADR-NNNN`; never edit an accepted record.
-- The project's owner decides the stack, database, hosting, auth and
-  deployment; you make the decision easy. Show two to four real options with
+- The project's owner decides the stack, the framework, the Go API style,
+  the libraries for each capability, the database, hosting, auth and
+  deployment; you make the decision easy, and the planner puts them to the
+  owner as one recommended set. A library decision lists the packages it
+  approves (`packages`, companions included); a candidate with any other
+  direct dependency is sent back. Show two to four real options with
   today's limits (`hosting.md`, checked and dated), recommend one with its
   reason, and record the owner's answer with the options shown. Never decide
   for the owner and never take silence as a choice: an unanswered decision
