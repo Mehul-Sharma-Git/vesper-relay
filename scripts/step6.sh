@@ -99,8 +99,8 @@ else
     failed=1
 fi
 if grep -q "VESPER_REGRESSION exited 124" "$LOGS/replay_repair.log" 2>/dev/null; then
-    echo "  note: the repair replay's VESPER_REGRESSION gate timed out (1800 s); the machine was too busy."
-    echo "        Run step 6 again with nothing else running."
+    echo "  note: the repair replay's VESPER_REGRESSION gate timed out (1800 s): a busy machine, or the"
+    echo "        suite nearing the limit (finding 82). Run step 6 again with nothing else running."
 fi
 if [ -z "${VESPER_DESIGN_MODULES:-}" ]; then
     echo "  note: the design gates' browser tests were skipped (no Playwright and axe-core for Node)"
