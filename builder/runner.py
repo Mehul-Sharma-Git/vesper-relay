@@ -33,7 +33,7 @@ from .contracts import (
 )
 from .knowledge import MOUNT as KNOWLEDGE_MOUNT
 from .knowledge import write_tree
-from .process import run_process
+from .process import kept_awake, run_process
 from .providers import (
     CLAIM_LENGTH,
     CUT_MARK,
@@ -80,6 +80,24 @@ FAILURE_LABELS = {"check": "failed a gate", "review": "rejected by the independe
                   "provider": "the worker failed or timed out", "scope": "changed files outside the job's paths",
                   "integrity": "failed an integrity check", "environment": "hit a runner error",
                   "process": "skipped a required step"}
+TIMED_OUT = 124  # builder.process.run_process: the call hit its time limit
+
+
+class ReviewTimedOut(BuilderError):
+    """A launched review hit its time limit and wrote no reply: never a verdict (P4-T13)."""
+
+
+def review_label(lens):
+    return "Designer review" if lens == DESIGN_LENS else f"Reviewer ({lens} lens)" if lens else "Reviewer"
+
+
+def replied(brain, response, log, launcher):
+    """Whether a review call left a reply (its reply file, or a log that is its reply)."""
+    output = reply_path(brain, response, log, launcher)
+    try:
+        return output is not None and output.is_file() and output.stat().st_size > 0
+    except OSError:
+        return False
 
 
 def scope_changes(base, proposed, paths):
@@ -1043,10 +1061,13 @@ class Runner:
         return {**attempt, "outcome": "awaiting_review"}
 
     def review_candidate(self, report=None, *, brain=None, launcher=None, trust_host=False,
-                         external_attested=False, review_timeout=180, review_max_turns=20, designer=None):
+                         external_attested=False, review_timeout=180, review_max_turns=20, designer=None,
+                         retry_timed_out=False):
         """Accept or reject the staged candidate on an attested report or a launched reviewer brain.
         ``designer`` (a Brain, or a callable giving one, asked only when the design review runs) is
-        the brain for the designer's review of a frontend candidate; the reviewer brain by default."""
+        the brain for the designer's review of a frontend candidate; the reviewer brain by default.
+        With ``retry_timed_out`` (``run``, P4-T13) a review that timed out with no reply is launched
+        once more with the same limits."""
         review_limits(review_timeout, review_max_turns)
         from .decisions import open_decisions
         state = self.state()
@@ -1082,7 +1103,8 @@ class Runner:
                 # design blocker returns the job here.
                 look = (designer() if callable(designer) else designer) or brain
                 raw, used = self.launch_review(state, attempt, packet, directory, workspace, look, launcher,
-                                               trust_host, review_timeout, review_max_turns, DESIGN_LENS)
+                                               trust_host, review_timeout, review_max_turns, DESIGN_LENS,
+                                               retry=retry_timed_out)
                 validate_report(raw, packet)
                 design, count = downgrade(raw)
                 downgraded += count
@@ -1099,7 +1121,8 @@ class Runner:
             reports, spent = {}, []
             for lens in lenses:
                 raw, used = self.launch_review(state, attempt, packet, directory, workspace, brain, launcher,
-                                               trust_host, review_timeout, review_max_turns, lens)
+                                               trust_host, review_timeout, review_max_turns, lens,
+                                               retry=retry_timed_out)
                 validate_report(raw, packet)
                 reports[lens], count = downgrade(raw)
                 downgraded += count
@@ -1185,9 +1208,37 @@ class Runner:
         return result
 
     def launch_review(self, state, attempt, packet, directory, workspace, brain, launcher, trust_host,
-                      review_timeout, review_max_turns, lens=None):
-        """One launched review of the staged candidate, in a fresh read-only copy of the review
-        workspace, as one lens (P3-T4) or the whole review. Returns (report, usage or None)."""
+                      review_timeout, review_max_turns, lens=None, retry=False):
+        """One launched review of the staged candidate, as one lens (P3-T4) or the whole review.
+        Returns (report, usage or None). With ``retry`` (``run``, P4-T13) a review that timed out
+        with no reply (a sleeping Mac, finding 71) is launched once more in a fresh copy with the
+        same limits; a second timeout leaves the candidate pending. A review that returned, or
+        wrote a reply, is never relaunched, and neither call is one of the job's attempts."""
+        arguments = (state, attempt, packet, directory, workspace, brain, launcher, trust_host,
+                     review_timeout, review_max_turns, lens)
+        try:
+            return self.review_session(*arguments)
+        except ReviewTimedOut:
+            if not retry:
+                raise
+        label = review_label(lens)
+        note = f"{label} timed out after {review_timeout} s with no reply; it was launched once more"
+        print(f"{attempt['job']} | warning: {note}", file=sys.stderr, flush=True)
+        attempt.setdefault("warnings", []).append(note)
+        self.save(state)
+        try:
+            return self.review_session(*arguments)
+        except ReviewTimedOut:
+            pass
+        reason = (f"{label} timed out twice with no reply (after {review_timeout} s, then again after "
+                  f"{review_timeout} s). Tested candidate remains pending.")
+        attempt["warnings"].append(reason)
+        self.save(state)
+        raise BuilderError(reason)
+
+    def review_session(self, state, attempt, packet, directory, workspace, brain, launcher, trust_host,
+                       review_timeout, review_max_turns, lens):
+        """One review call in a fresh read-only copy of the review workspace."""
         with tempfile.TemporaryDirectory(prefix="review-session-", dir=directory) as temp:
             session = Path(temp)
             view = session / "workspace"
@@ -1229,7 +1280,10 @@ class Runner:
                           response=response, schema=schema, max_turns=review_max_turns,
                           ledger={"run": self.root, "job": attempt["job"], "role": "reviewer"},
                           knowledge=packs)
-            label = "Designer review" if lens == DESIGN_LENS else f"Reviewer ({lens} lens)" if lens else "Reviewer"
+            label = review_label(lens)
+            # P4-T13: only a call that hit its limit and wrote nothing is a timeout to retry.
+            if code == TIMED_OUT and not replied(brain, response, log, launcher):
+                raise ReviewTimedOut(f"{label} exited {code}. Tested candidate remains pending.")
             require(code == 0, f"{label} exited {code}. Tested candidate remains pending.")
             require(fingerprint(inventory(view)) == view_digest, f"{label} modified its read-only input copy")
             # An adapter whose log is an event stream has no reply without the file (P2-T10).
@@ -1469,9 +1523,19 @@ class Runner:
         Before every attempt of a job, a retry included, the plan limits are checked (P2-T4,
         P4-T0): an attempt that would cross the reserve is not started and the run returns
         ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
-        stopped. ``start_after`` ("HH:MM") waits for that local time first."""
-        from . import usage as plan_usage
+        stopped. ``start_after`` ("HH:MM") waits for that local time first.
+
+        On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
+        timed out with no reply is launched once more in the same run."""
         review_limits(review_timeout, review_max_turns)
+        with kept_awake():
+            return self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
+                                 review_max_turns=review_max_turns, start_after=start_after, clock=clock,
+                                 sleep=sleep, reserve=reserve, explore=explore)
+
+    def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
+                 sleep, reserve, explore):
+        from . import usage as plan_usage
         if start_after:
             plan_usage.wait_until(start_after, clock=clock, sleep=sleep)
         if reserve is None:
@@ -1481,7 +1545,7 @@ class Runner:
             except BuilderError:
                 reserve = 25
         notes = []
-        limits = {"review_timeout": review_timeout, "review_max_turns": review_max_turns}
+        limits = {"review_timeout": review_timeout, "review_max_turns": review_max_turns, "retry_timed_out": True}
         state = self.state()
         contract = self.frozen_contract(state)
         if "repair" in state["bundle"]:

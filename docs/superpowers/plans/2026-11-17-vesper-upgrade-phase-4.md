@@ -156,13 +156,13 @@ Depends on: P4-T7, P4-T8 · Size: M · Spec: `docs/plan/phase-4-building-agents.
 ## Task P4-T13: Runs survive a sleeping Mac; a timed-out review is retried (finding 71)
 Depends on: P3-G · Size: S · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T13
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P4-T13 and every file under its "Read first"
-- [ ] Create branch `plan/p4-t13`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P4-T13 and every file under its "Read first"
+- [x] Create branch `plan/p4-t13-sleeping-mac-review-retry`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P4-T14: Every framework and library choice put to the owner
 Depends on: P4-T6, P4-T7, P4-T8 · Size: L · Spec: `docs/plan/phase-4-building-agents.md`, section P4-T14
