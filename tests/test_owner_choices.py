@@ -389,6 +389,19 @@ class CheckTests(unittest.TestCase):
                                                              "evil.example/x => ./x\n",
                                              "tools/x/go.mod": "module evil.example/x\n\ngo 1.27.4\n"},
                                             "evil.example/x"),
+            # Round 3 on #108: a tarball's own dependencies are never read, so it is a source to approve.
+            "a local tarball": ({"package.json": package({"x": "file:./vendor/x.tgz"}), "vendor/x.tgz": "tarball"},
+                                "file:./vendor/x.tgz"),
+            "a bare tarball path": ({"package.json": package({"y": "./vendor/x.tgz"}), "vendor/x.tgz": "tarball"},
+                                    "./vendor/x.tgz"),
+            # A malformed field is sent back, never a crash.
+            "catalogs as text": ({"pnpm-workspace.yaml": "catalogs: foo\n"}, "catalogs"),
+            "catalogs as a list": ({"pnpm-workspace.yaml": "catalogs:\n  - a\n"}, "catalogs"),
+            "npmScopes as text": ({".yarnrc.yml": "npmScopes: foo\n"}, "npmScopes"),
+            "an extension's dependencies as a list": ({"package.json": package(pnpm={"packageExtensions": {
+                "a": {"dependencies": ["x"]}}})}, "packageExtensions"),
+            "overrides as a list": ({"package.json": package(overrides=["x"])}, "overrides"),
+            "a catalog as a list": ({"pnpm-workspace.yaml": "catalogs:\n  web:\n    - a\n"}, "catalog"),
             "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
                                                         "github.com/evil/gen/cmd/gen\n",
                                               "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},

@@ -43,6 +43,7 @@ GO_MODULE = re.compile(r"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[A-Za-z0-9._~+-]+)*")
 SOURCE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:\S*|[^/@\s:]+@[^/:\s]+:\S*")
 GITHUB_SHORTHAND = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:#\S*)?")
 PACKAGE_MANAGER = re.compile(r"(?:npm|pnpm|yarn|bun)@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+sha\d+\.[0-9a-f]+)?")
+TARBALLS = (".tgz", ".tar.gz", ".tar", ".zip")
 REGISTRY = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/\S*)?")
 
 
@@ -229,6 +230,12 @@ class Reader:
             path = spec.split(":", 1)[1] if spec.startswith(("file:", "link:")) else spec
             if not self.inside(folder, path):
                 self.add("refused", f"{where}: {name} points outside the candidate ({spec})", where)
+                return
+            # A folder's package.json is read where it sits; a tarball's is not, so it is a source a
+            # decision must approve (its own dependencies would be fetched unread).
+            target = posixpath.normpath(posixpath.join(folder, path.replace("\\", "/")))
+            if target.endswith(TARBALLS) or self.files.get(target, [None])[0] is not None:
+                self.add("source", spec, f"{where} ({name}, a tarball whose own dependencies Vesper cannot read)")
             return
         if spec.startswith("npm:"):
             target = spec[4:]
@@ -283,7 +290,11 @@ class Reader:
                 self.add("refused", f"{where} {key} is not a table", where)
                 continue
             for field in NPM_FIELDS:
-                for name, spec in (extension.get(field) or {}).items():
+                added = extension.get(field) or {}
+                if not isinstance(added, dict):
+                    self.add("refused", f"{where} {key} {field} is not a table", where)
+                    continue
+                for name, spec in added.items():
                     self.spec(name, spec, folder, f"{where} {key} {field}", catalogs)
 
     def package_json(self, name, catalogs):
@@ -331,7 +342,11 @@ class Reader:
         catalogs = {}
         if "catalog" in data:
             catalogs["default"] = data["catalog"] or {}
-        for key, value in (data.get("catalogs") or {}).items():
+        named = data.get("catalogs") or {}
+        if not isinstance(named, dict):
+            self.add("refused", f"{name} catalogs is not a mapping of catalogs", name)
+            named = {}
+        for key, value in named.items():
             if key == "default" and "catalog" in data:
                 self.add("refused", f"{name} defines the default catalog twice", name)
             catalogs[key] = value or {}
@@ -397,7 +412,11 @@ class Reader:
                 self.add("refused", f"{name} sets {key}, which runs code Vesper has not approved", name)
         if "npmRegistryServer" in data:
             self.registries(name, {"npmRegistryServer": data["npmRegistryServer"]})
-        for scope, settings in (data.get("npmScopes") or {}).items():
+        scopes = data.get("npmScopes") or {}
+        if not isinstance(scopes, dict):
+            self.add("refused", f"{name} npmScopes is not a mapping", name)
+            scopes = {}
+        for scope, settings in scopes.items():
             if isinstance(settings, dict) and "npmRegistryServer" in settings:
                 self.registries(name, {f"npmScopes.{scope}.npmRegistryServer": settings["npmRegistryServer"]})
         if "packageExtensions" in data:
@@ -493,29 +512,38 @@ class Reader:
 
     # all ------------------------------------------------------------------------------------------
 
+    def guarded(self, name, read, *args, fallback=None):
+        """read(name, *args), with a shape no branch expected (a list where a table belongs, say)
+        recorded as a refusal rather than a crash: the candidate is sent back, never the run."""
+        try:
+            return read(name, *args)
+        except (AttributeError, TypeError, ValueError, KeyError, IndexError, RecursionError) as exc:
+            self.add("refused", f"{name}: Vesper cannot read it safely ({type(exc).__name__})", name)
+            return fallback
+
     def read(self):
         names = sorted(name for name, (digest, _) in self.files.items()
                        if digest is not None and PurePosixPath(name).name in READ)
         catalogs = {}
         for name in names:
             if PurePosixPath(name).name == "pnpm-workspace.yaml":
-                catalogs[posixpath.dirname(name)] = self.workspace(name)
+                catalogs[posixpath.dirname(name)] = self.guarded(name, self.workspace, fallback={})
         go = {}
         for name in names:
             base = PurePosixPath(name).name
             if base == "package.json":
-                self.package_json(name, self.catalogs_for(name, catalogs))
+                self.guarded(name, self.package_json, self.catalogs_for(name, catalogs))
             elif base == ".npmrc":
-                self.npmrc(name)
+                self.guarded(name, self.npmrc)
             elif base == ".yarnrc.yml":
-                self.yarnrc(name)
+                self.guarded(name, self.yarnrc)
             elif base in ("go.mod", "go.work"):
-                go[name] = self.go_file(name)
+                go[name] = self.guarded(name, self.go_file, fallback=[])
             elif base in OTHER_MANIFESTS:
                 self.add("refused", f"{name}: Vesper reads only package.json as a project manifest; write the "
                                     "dependencies there", name)
         for name, entries in go.items():
-            self.go_requires(name, entries)
+            self.guarded(name, self.go_requires, entries)
         return list(self.items)
 
     @staticmethod
