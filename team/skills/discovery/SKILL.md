@@ -10,8 +10,14 @@ narrow fix) ask 2–3 questions: expected and observed behaviour, a
 reproduction, and what must not change. At `full` depth for a new app ask
 10–15 over several rounds, a few at a time. At every depth ask about the
 language and stack, even if only to confirm the existing repository's; put
-every decision that is the owner's (stack, a framework exception, database,
-hosting, auth, deployment) through the owner-decisions skill.
+every decision that is the owner's (stack, framework, Go API style, the
+libraries for each capability, database, hosting, auth, deployment) through
+the owner-decisions skill. From the kind of project and its features, find
+which capabilities in the tech lead's `capabilities.md` apply (does it take
+input, show charts or tables, send email, take payments, speak more than one
+language?) and ask only those; the owner may not know a choice exists, so
+you name it. Bring them to the owner together as one recommended set they
+accept in one answer or change line by line.
 
 Start with an example, not a feature list. Read the request and current
 behavior, then reconstruct a specific person's first useful outcome:

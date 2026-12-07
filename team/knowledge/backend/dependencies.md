@@ -14,22 +14,28 @@ Every module is code someone else can change under you. Add one only when it ear
 The standard library covers HTTP routing (`http.ServeMux` method and path patterns), JSON,
 structured logging (`log/slog`), SQL (`database/sql`), crypto primitives, templates and tests.
 Reach for a module only for what it does not do well: a database driver, password hashing
-(`golang.org/x/crypto`), rate limiting (`golang.org/x/time/rate`), migrations. No web framework,
-router, logging, assertion or dependency-injection library unless the plan's architecture names it
-and says why.
+(`golang.org/x/crypto`), rate limiting (`golang.org/x/time/rate`), migrations. For routing,
+the standard library is the recommended API style; another is the owner's choice (chi, Gin or
+Echo, recorded as the `api-style` decision). No logging, assertion or dependency-injection library
+unless an accepted decision approves it.
 
 ## Only approved modules
 
-The approved spec (the plan's architecture and decisions) lists the modules a job may add. A
-module it lacks goes to the planner as a question, never into `go.mod` on your own. A module the
-spec approves still needs, in the handoff: what it is for, its version, its licence, and why the
-standard library was not enough.
+The accepted owner decisions in `plan/planning.json` list the modules a job may add, each in a
+decision's `packages`. The runner reads every `go.mod` and `go.work` before the gates and sends
+back a candidate with a direct `require`, a `tool` or a `replace` to a module no accepted decision
+approves; `// indirect` requires (what `go get` and `go mod tidy` add for an approved module's
+own dependencies) are not checked. A module the decisions lack goes to the planner as a
+question, never into `go.mod` on your own. A module a decision approves still needs, in the
+handoff: what it is for, its version, its licence, and why the standard library was not enough.
 
 ## Pinned go.mod and go.sum
 
 `go.mod` names exact versions and `go.sum` is committed; both change only through `go get
-module@version` and `go mod tidy`, and the diff is reviewed. No `replace` directives pointing at
-local paths, and no `latest` in instructions or scripts. Tools a project runs (linters, code
+module@version` and `go mod tidy`, and the diff is reviewed. A `replace` or `use` may point only at
+a path inside the project (a multi-module layout), never outside it, and no `latest` in
+instructions or scripts. Gates run with `GOTOOLCHAIN=local`: a `toolchain` or `go` line newer than
+the sandbox image's Go fails instead of downloading another toolchain. Tools a project runs (linters, code
 generators, mutation testing) are pinned too, with `tool` directives in `go.mod` (Go 1.24+) or an
 exact `@version` in the setup step.
 

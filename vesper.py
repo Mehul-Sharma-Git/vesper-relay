@@ -44,6 +44,7 @@ from builder.repair import (
 from builder.repair import draft as draft_repair
 from builder.runner import Runner, atomic_json, copy_tree
 from builder.sandbox import BACKENDS
+from builder.seeds import draft_decisions
 from builder.seeds import manifest as seed_manifest
 from builder.seeds import names as seed_names
 from builder.seeds import place as place_seed
@@ -121,6 +122,9 @@ def start(args):
         # P4-T8: the seed's files, and its build step and command gates for the planner to assign.
         manifest = place_seed(seed, root / "seed")
         contract.update(checks=manifest["checks"], build=manifest["build"])
+        # P4-T14: the seed's choices are proposals, drafted as open decisions for the owner.
+        draft = {"version": 2, "decisions": draft_decisions(manifest)}
+        (root / "plan" / "planning.json").write_text(json.dumps(draft, indent=2) + "\n")
     (root / "plan" / "contract.json").write_text(json.dumps(contract, indent=2) + "\n")
     if meta:
         seed_repository(meta, root / "seed")

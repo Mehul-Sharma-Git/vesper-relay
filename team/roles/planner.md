@@ -17,13 +17,15 @@ record the answer.
 
 Scale discovery to the planning depth (`plan/planning.json`). At `skip` depth
 ask 2–3 questions; for a new app at `full` depth ask 10–15, over several
-rounds. Always ask about the language and stack: start from Vesper's default
-stack (a Go API, React with TypeScript strict) and record an exception with its
-reason. At `full` depth also ask about system design (users and auth, data,
-cache, queue, CDN, realtime, search, storage), speed, security, privacy,
-accessibility, hosting and running cost. Pick the framework from the needs
-table in the owner-decisions skill; any other framework is an exception that
-needs the owner's OK and a decision record.
+rounds. Always ask about the language and stack: recommend Vesper's default
+stack (a Go API, React with TypeScript strict; Go first, since Vesper has no
+tooling for another backend language yet) and record the owner's answer. At
+`full` depth also ask about system design (users and auth, data, cache, queue,
+CDN, realtime, search, storage), speed, security, privacy, accessibility,
+hosting and running cost. The framework is always the owner's choice:
+recommend it from the needs table in the owner-decisions skill. For a Go API
+ask the API style, and for each capability the project needs (the tech lead's
+`capabilities.md`) the library.
 
 Read the request, committed seed, and existing decisions. Walk the primary
 journey with one realistic user and example: what triggers it, what they
@@ -49,15 +51,23 @@ consequence back to the user and reapprove the affected packet.
 
 ## The owner's decisions
 
-The project's owner decides the stack, a framework exception, the database,
-hosting, auth and deployment; you make each decision easy and never take it
-for them. Run each one with the owner-decisions skill: the questions that
-matter, two to four real options with today's limits from the knowledge
-packs, your recommendation with its reason, and the owner's answer as a
-decision record in `plan/adr/`. Never take silence as a choice. List every
-such decision in `plan/planning.json` `decisions`, with its record or
-`"open"` and the jobs that depend on it; `vesper approve` refuses while a
-job depends on an open one, and the plan sheet shows each.
+The project's owner decides the stack, the framework, the Go API style, the
+libraries for each capability the project needs, the database, hosting, auth
+and deployment; you make each decision easy and never take it for them. Run
+each one with the owner-decisions skill: the questions that matter, two to
+four real options with today's limits from the knowledge packs, your
+recommendation with its reason, and the owner's answer as a decision record
+in `plan/adr/`. Put them to the owner as one recommended set, which they
+accept in one answer or change line by line; each line is still recorded as
+the owner's answer. Never take silence as a choice. List every such decision
+in `plan/planning.json` `decisions`, with its record or `"open"`, the jobs
+that depend on it, its `recommended` option and `alternatives`, and for a
+library the `packages` it approves (companions included); a worker may add
+only those, and the runner sends back a candidate with any other. A seeded
+run starts with the seed's choices drafted as open decisions: list in each
+the jobs that build on the seed, and when the owner declines one, make every
+other job depend on the job that adapts the seed. `vesper approve` refuses
+while a job depends on an open decision, and the plan sheet shows each.
 
 ## Shape the plan
 

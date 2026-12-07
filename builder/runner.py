@@ -80,7 +80,8 @@ HISTORY_LIMIT = 12_000
 FAILURE_LABELS = {"check": "failed a gate", "review": "rejected by the independent reviewer",
                   "provider": "the worker failed or timed out", "scope": "changed files outside the job's paths",
                   "integrity": "failed an integrity check", "environment": "hit a runner error",
-                  "process": "skipped a required step"}
+                  "process": "skipped a required step",
+                  "dependencies": "added a package no owner decision approves"}
 TIMED_OUT = 124  # builder.process.run_process: the call hit its time limit
 
 
@@ -285,7 +286,7 @@ def gate_environment(temp, gate_env, path=os.defpath, dependencies=None):
     cache = Path(temp) / ".cache"
     env = {**{name: os.environ[name] for name in gate_env if name in os.environ},
            "PATH": path, "HOME": str(temp), "TMPDIR": str(temp),
-           "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
+           "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "GOTOOLCHAIN": "local",
            "XDG_CACHE_HOME": str(cache), "GOCACHE": str(cache / "go-build"), "GOPATH": str(Path(temp) / "go")}
     if dependencies is not None:
         # pnpm 10+ reads only pnpm_config_store_dir; older releases read npm_config_store_dir.
@@ -905,6 +906,7 @@ class Runner:
             require(inventory(candidate) == proposed, "Attempt changed while copying")
             # A retry of this job starts from this candidate (finding 48).
             attempt["candidate"] = {"path": str(candidate.relative_to(self.root)), "digest": fingerprint(proposed)}
+            self.check_dependencies(state, candidate, proposed, base)  # P4-T14: before build setup and the gates
             self.run_gates(state, contract, job, candidate, proposed, directory, launcher, changed)
             self.frozen_contract(state)
             attempt["changed"] = changed
@@ -912,7 +914,10 @@ class Runner:
                 return self.stage_review(state, job, candidate, directory, proposed)
             return self.accept_candidate(state, job["id"], candidate, proposed)
         except BuilderError as exc:
-            if any((item["exit_code"] and item.get("blocking", True)) or item.get("evidence_error")
+            from .dependencies import DependenciesRefused
+            if isinstance(exc, DependenciesRefused):
+                kind = "dependencies"
+            elif any((item["exit_code"] and item.get("blocking", True)) or item.get("evidence_error")
                    for item in attempt["checks"] + attempt.get("setup", [])):
                 kind = "check"
             elif str(exc).startswith("Changes outside job scope:"):
@@ -922,6 +927,21 @@ class Runner:
             return self.finish(state, "rejected", str(exc), kind)
         except OSError as exc:
             return self.finish(state, "rejected", str(exc), "environment")
+
+    def check_dependencies(self, state, candidate, proposed, base):
+        """P4-T14 (builder/dependencies.py): every direct dependency, override, alias and registry the
+        candidate's package-manager files name must be one an accepted owner decision approves. In
+        Git mode only what the candidate adds over the accepted snapshot counts. A run whose plan has
+        no version-2 manifest has no decisions and is not checked."""
+        from .dependencies import DependenciesRefused, approved, check, refusal
+        allowed = approved((state["bundle"].get("planning") or {}).get("manifest"))
+        if allowed is None:
+            return
+        git_mode = bool(state["bundle"].get("intake", {}).get("repository"))
+        problems = check(candidate, proposed, *allowed, baseline=(self.snapshot(state), base),
+                         git_mode=git_mode)
+        if problems:
+            raise DependenciesRefused(refusal(problems))
 
     def promote(self, state, job_id, candidate, manifest):
         # Leave the staged candidate intact until the new snapshot and state are durable.

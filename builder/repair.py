@@ -59,7 +59,8 @@ def repair_paths(paths):
 def incident_report(runner):
     labels = {"scope": "worker scope", "check": "failed acceptance evidence", "review": "review finding",
               "integrity": "snapshot or workspace integrity", "environment": "environment or runner I/O",
-              "provider": "provider or launcher", "interrupted": "interrupted execution"}
+              "provider": "provider or launcher", "interrupted": "interrupted execution",
+              "dependencies": "a package no owner decision approves"}
     incidents = []
     for attempt in runner.status().get("attempts", []):
         if attempt["outcome"] == "accepted":

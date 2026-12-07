@@ -7,9 +7,11 @@ licence: Our own words; the format follows Michael Nygard's ADR (idea, not text)
 ---
 # Decision record (ADR) template
 
-One file per decision that later runs must follow: the stack and any framework exception,
+One file per decision that later runs must follow: the stack, the framework, the libraries,
 the database and its provider, hosting, auth, deployment, and any architecture choice that is
 costly to reverse. The owner's decisions are recorded here with the options they were shown.
+When the owner accepts the recommended set in one answer, one record may hold the whole set:
+one line per decision, each with its options and the owner's answer.
 
 ## Where records live
 

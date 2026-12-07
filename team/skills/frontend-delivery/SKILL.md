@@ -36,3 +36,8 @@ A mock of the request function alone does not establish browser behavior.
 Return the route, state and input matrix, changed paths, actual checks,
 and screenshots with dimensions and data where they add evidence. Flag
 contract disagreements before writing a frontend-only workaround.
+
+Use only packages an accepted owner decision approves (the decisions'
+`packages` in `plan/planning.json`); the runner sends back a candidate with
+any other direct dependency. A package the work needs and the decisions lack
+goes to the planner, never into the lockfile on your own.

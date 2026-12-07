@@ -43,6 +43,15 @@ a story that does not render or has an axe-core violation, and saves a
 screenshot of each for the designer. Run it yourself before finishing
 (`.vesper-gates/`), and open the screenshots.
 
+## Dependencies
+
+Build each component from packages the components decision approves: its
+`packages` in `plan/planning.json` covers the registry dependencies of every
+entry in `components.json` (shadcn's `@radix-ui/react-*`, `lucide-react`,
+Kokonut's and Bklit's, `react-aria-components`). A component that needs a
+package the decision lacks goes to the planner as a question; the runner
+sends back a candidate with any unapproved direct dependency.
+
 ## Tests
 
 Write component tests with Vitest and Testing Library beside each
