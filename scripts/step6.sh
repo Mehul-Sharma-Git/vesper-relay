@@ -5,9 +5,9 @@
 # in about half the time.
 #
 # The repair replay is the long pole: its VESPER_REGRESSION gate runs the whole suite again
-# (900 s limit). Two shards finish well inside its time; more shards do not shorten the run and
-# starve that gate (4 shards plus other test work timed it out, 5 Dec 2026). Run nothing else
-# heavy meanwhile. STEP6_SHARDS overrides the shard count.
+# (1800 s limit since finding 82). Two shards finish well inside its time; more shards do not
+# shorten the run and starve that gate (4 shards plus other test work timed it out, 5 Dec 2026).
+# Run nothing else heavy meanwhile. STEP6_SHARDS overrides the shard count.
 #
 #   sh scripts/step6.sh [LOG_DIR]    LOG_DIR defaults to a new temporary folder
 #
@@ -99,8 +99,8 @@ else
     failed=1
 fi
 if grep -q "VESPER_REGRESSION exited 124" "$LOGS/replay_repair.log" 2>/dev/null; then
-    echo "  note: the repair replay's VESPER_REGRESSION gate timed out (900 s); the machine was too busy."
-    echo "        Run step 6 again with nothing else running."
+    echo "  note: the repair replay's VESPER_REGRESSION gate timed out (1800 s): a busy machine, or the"
+    echo "        suite nearing the limit (finding 82). Run step 6 again with nothing else running."
 fi
 if [ -z "${VESPER_DESIGN_MODULES:-}" ]; then
     echo "  note: the design gates' browser tests were skipped (no Playwright and axe-core for Node)"
