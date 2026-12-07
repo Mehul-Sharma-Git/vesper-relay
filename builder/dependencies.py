@@ -47,6 +47,11 @@ TARBALLS = (".tgz", ".tar.gz", ".tar", ".zip")
 REGISTRY = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/\S*)?")
 
 
+def contains(parent, folder):
+    """True when folder is parent or inside it (both normalised, "." for the candidate's root)."""
+    return parent == "." or folder == parent or folder.startswith(parent + "/")
+
+
 def basename(name):
     """A file's name as a package manager looks for it: on macOS's case-insensitive file system
     pnpm and Go open Package.json for package.json, so case is ignored."""
@@ -212,7 +217,10 @@ class Reader:
         self.items.append((kind, subject, where))
 
     def text(self, name):
-        return (self.root / name).read_bytes().decode("utf-8", errors="replace")
+        """The file as text, a leading byte-order mark dropped as pnpm, npm and Go drop it (so it
+        cannot hide the first setting). Text that is not UTF-8 raises UnicodeDecodeError, which
+        guarded() records as a refusal."""
+        return (self.root / name).read_bytes().decode("utf-8-sig")
 
     def inside(self, folder, path):
         """True when path, relative to folder (both relative to the candidate), stays inside it."""
@@ -306,8 +314,9 @@ class Reader:
 
     def package_json(self, name, catalogs):
         folder = posixpath.dirname(name)
+        text = self.text(name)
         try:
-            data = json.loads(self.text(name))
+            data = json.loads(text)
         except ValueError:
             self.add("refused", f"{name} is not valid JSON", name)
             return
@@ -494,13 +503,18 @@ class Reader:
 
     def covered(self, name):
         """The modules inside the candidate for a go.mod, as Go resolves them: its own local
-        replaces (for the version each names), and, from each go.work that uses its folder, that
-        file's local replaces and the modules of the folders it uses."""
+        replaces (for the version each names), and, when the nearest go.work in its folder or a
+        parent (the one Go uses) lists its folder, that go.work's local replaces and the modules
+        of the folders it uses."""
         found = set(self.replaces.get(name, ()))
         folder = posixpath.normpath(posixpath.dirname(name) or ".")
-        for work, folders in self.uses.items():
+        works = [work for work, (digest, _) in self.files.items() if digest is not None and basename(work) == "go.work"
+                 and contains(posixpath.normpath(posixpath.dirname(work) or "."), folder)]
+        if works:
+            nearest = max(works, key=lambda work: len(posixpath.normpath(posixpath.dirname(work) or ".")))
+            folders = self.uses.get(nearest, set())
             if folder in folders:
-                found |= self.replaces.get(work, set())
+                found |= self.replaces.get(nearest, set())
                 found |= {(module, None) for module in map(self.module_in, folders) if module}
         return found
 

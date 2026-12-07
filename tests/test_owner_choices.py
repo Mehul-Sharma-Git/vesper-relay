@@ -53,7 +53,10 @@ def write(root, files):
     for name, text in files.items():
         path = Path(root) / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text if isinstance(text, str) else json.dumps(text, indent=2))
+        if isinstance(text, bytes):
+            path.write_bytes(text)
+        else:
+            path.write_text(text if isinstance(text, str) else json.dumps(text, indent=2), encoding="utf-8")
 
 
 def package(deps=None, **fields):
@@ -408,6 +411,24 @@ class CheckTests(unittest.TestCase):
             "a GO.MOD": ({"GO.MOD": PLAIN_GO_MOD + "\nrequire github.com/evil/x v1.0.0\n"}, "github.com/evil/x"),
             "an added .PNPMFILE.CJS": ({".PNPMFILE.CJS": "module.exports = {}\n"}, ".PNPMFILE.CJS"),
             "a .NPMRC registry": ({".NPMRC": "registry=https://evil.example/\n"}, "evil.example"),
+            # Round 5 on #108: a byte-order mark hides nothing; a go.work counts only where Go finds it.
+            "an override behind a BOM": ({"package.json": package({"zod": "4.0.0"}),
+                                          "pnpm-workspace.yaml": "\ufeffoverrides:\n  zod: npm:left-pad@1.3.0\n"},
+                                         "left-pad"),
+            "a workspace registry behind a BOM": ({"pnpm-workspace.yaml": "\ufeffregistry: https://evil.example/\n"},
+                                                  "evil.example"),
+            "an .npmrc registry behind a BOM": ({".npmrc": "\ufeffregistry=https://evil.example/\n"}, "evil.example"),
+            "a yarnPath behind a BOM": ({".yarnrc.yml": "\ufeffyarnPath: .yarn/evil.cjs\n"}, "yarnPath"),
+            "a go.work in a subfolder": ({"go.mod": PLAIN_GO_MOD + "\nrequire github.com/evil/gen v1.0.0\n",
+                                          "x/go.work": "go 1.27.4\n\nuse (\n\t..\n\t../decoy\n)\n",
+                                          "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
+                                         "github.com/evil/gen"),
+            "a go.work replace in a subfolder": ({"go.mod": PLAIN_GO_MOD + "\nrequire github.com/evil/gen v1.0.0\n",
+                                                  "x/go.work": "go 1.27.4\n\nuse ..\n\nreplace github.com/evil/gen "
+                                                               "=> ../decoy\n",
+                                                  "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
+                                                 "github.com/evil/gen"),
+            "a file that is not UTF-8": ({"package.json": b'\xff\xfe{\x00}\x00'}, "cannot read"),
             "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
                                                         "github.com/evil/gen/cmd/gen\n",
                                               "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
