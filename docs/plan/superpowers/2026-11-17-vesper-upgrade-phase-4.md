@@ -172,7 +172,7 @@ Depends on: P4-T6, P4-T7, P4-T8 · Size: L · Spec: `docs/plan/phase-4-building-
 - [x] Create branch `plan/p4-t14`
 - [x] Write the failing tests listed under "Acceptance" and watch them fail
 - [x] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P4-G: Phase 4 gate
