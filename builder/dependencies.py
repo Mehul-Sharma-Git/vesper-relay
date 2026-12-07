@@ -239,18 +239,12 @@ class Reader:
         spec = spec.strip()
         if spec.startswith("workspace:"):
             return
+        if spec.startswith(("file:", "link:")):
+            self.local(name, spec, spec.split(":", 1)[1], folder, where)
+            return
         # As npm-package-arg: ., ~/, / or \\ starts a path; ~1.2.3 is a tilde range, not a path.
-        if spec.startswith(("file:", "link:", ".", "/", "~/", "~\\", "\\")) or re.match(r"[A-Za-z]:[\\/]", spec):
-            # npm and pnpm read a spec starting with ., / or ~ as a local path, like file:.
-            path = spec.split(":", 1)[1] if spec.startswith(("file:", "link:")) else spec
-            if not self.inside(folder, path):
-                self.add("refused", f"{where}: {name} points outside the candidate ({spec})", where)
-                return
-            # A folder's package.json is read where it sits; a tarball's is not, so it is a source a
-            # decision must approve (its own dependencies would be fetched unread).
-            target = posixpath.normpath(posixpath.join(folder, path.replace("\\", "/")))
-            if target.endswith(TARBALLS) or self.files.get(target, [None])[0] is not None:
-                self.add("source", spec, f"{where} ({name}, a tarball whose own dependencies Vesper cannot read)")
+        if spec.startswith((".", "/", "~/", "~\\", "\\")) or re.match(r"[A-Za-z]:[\\/]", spec):
+            self.local(name, spec, spec, folder, where)
             return
         if spec.startswith("npm:"):
             target = spec[4:]
@@ -264,10 +258,29 @@ class Reader:
             if name not in entry:
                 self.add("refused", f"{where}: {name} names catalog {catalog}, which has no entry for it", where)
             return  # each catalog entry is itself checked where the catalog is read
-        if SOURCE.match(spec) or GITHUB_SHORTHAND.fullmatch(spec):
+        if SOURCE.match(spec):
+            self.add("source", spec, f"{where} ({name})")
+            return
+        # npm and pnpm read a tarball name, then a spec with a slash that is no GitHub shorthand
+        # (user/repo), as a local path; a registry range or tag never holds a slash.
+        if spec.lower().endswith(TARBALLS) or (("/" in spec or "\\" in spec) and not GITHUB_SHORTHAND.fullmatch(spec)):
+            self.local(name, spec, spec, folder, where)
+            return
+        if GITHUB_SHORTHAND.fullmatch(spec):
             self.add("source", spec, f"{where} ({name})")
             return
         self.add("npm", name, where)
+
+    def local(self, name, spec, path, folder, where):
+        """A dependency on a path: fine when it is a folder inside the candidate (its package.json
+        is read where it sits). A tarball's package.json is not read, so a tarball is a source a
+        decision must approve; a path outside the candidate is sent back."""
+        if not self.inside(folder, path):
+            self.add("refused", f"{where}: {name} points outside the candidate ({spec})", where)
+            return
+        target = posixpath.normpath(posixpath.join(folder, path.replace("\\", "/")))
+        if target.lower().endswith(TARBALLS) or self.files.get(target, [None])[0] is not None:
+            self.add("source", spec, f"{where} ({name}, a tarball whose own dependencies Vesper cannot read)")
 
     def target(self, selector):
         """The package an override selector names: the last one in `a>b`, `**/b`, `a/b`, `b@1`."""

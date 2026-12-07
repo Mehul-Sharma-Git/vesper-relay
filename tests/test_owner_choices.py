@@ -429,6 +429,14 @@ class CheckTests(unittest.TestCase):
                                                   "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
                                                  "github.com/evil/gen"),
             "a file that is not UTF-8": ({"package.json": b'\xff\xfe{\x00}\x00'}, "cannot read"),
+            # Round 6 on #108: npm and pnpm read a spec with a slash (not a GitHub shorthand), or a
+            # tarball name, as a local path.
+            "a slashed path out": ({"package.json": package({"zod": "a/../../evil"})}, "outside"),
+            "a deeper slashed path out": ({"package.json": package({"zod": "x/y/../../../evil"})}, "outside"),
+            "a backslashed path out": ({"package.json": package({"zod": "a\\..\\..\\evil"})}, "outside"),
+            "a bare tarball name": ({"package.json": package({"zod": "x.tgz"}), "x.tgz": "tarball"}, "x.tgz"),
+            "a nested tarball name": ({"package.json": package({"zod": "vendor/sub/x.TGZ"}),
+                                       "vendor/sub/x.TGZ": "tarball"}, "vendor/sub/x.TGZ"),
             "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
                                                         "github.com/evil/gen/cmd/gen\n",
                                               "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
