@@ -7,7 +7,9 @@ manager reads to decide what to fetch, outside the contract's ignored build dire
 
     package.json         the four dependency fields, overrides, resolutions, pnpm.overrides,
                          pnpm.packageExtensions, packageManager
-    pnpm-workspace.yaml  overrides, catalog, catalogs, packageExtensions, registries and hooks
+    pnpm-workspace.yaml  overrides, catalog, catalogs, configDependencies, packageExtensions,
+                         registries and hooks
+    package.yaml/.json5  sent back: Vesper reads package.json as the project manifest
     .npmrc, .yarnrc.yml  registries; hook files (pnpmfile, yarnPath, plugins) are sent back
     .pnpmfile.cjs/.mjs   sent back when added or changed, since their hooks rewrite any dependency
     go.mod, go.work      direct requires, tool directives, replace and use
@@ -15,8 +17,9 @@ manager reads to decide what to fetch, outside the contract's ignored build dire
 What a name points at counts, not the name: an npm: alias, a catalog: spec, an override or a Go
 replace adds the package it points at. Pointers inside the candidate (workspace:, a file: or link:
 path, a Go replace or use to a directory inside it) are fine. Transitive dependencies (lockfiles,
-`// indirect` requires) are never checked. Standard library only; YAML the small reader here
-cannot read safely is sent back rather than guessed at.
+`// indirect` requires) are never checked. Standard library only; what the package manager would
+decode (a YAML escape, tag, anchor or merge key; an escape in a quoted .npmrc entry or a quoted Go
+path) is sent back rather than guessed at.
 """
 import json
 import posixpath
@@ -28,7 +31,10 @@ from .contracts import BuilderError
 NPM_FIELDS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
 PUBLIC_REGISTRY = "https://registry.npmjs.org"
 PNPMFILES = (".pnpmfile.cjs", ".pnpmfile.mjs")
-READ = {"package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", "go.mod", "go.work", *PNPMFILES}
+# pnpm also takes a project manifest as package.yaml or package.json5; Vesper reads package.json only.
+OTHER_MANIFESTS = ("package.yaml", "package.json5")
+READ = {"package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", "go.mod", "go.work", *PNPMFILES,
+        *OTHER_MANIFESTS}
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*")
 GO_MODULE = re.compile(r"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[A-Za-z0-9._~+-]+)*")
 # A source outside a registry: approved only when a decision lists the spec itself.
@@ -83,10 +89,12 @@ def yaml_scalar(text):
         if end == -1 or text[end + 1:].strip():
             raise Unreadable(f"an unclosed or trailing quote: {text}")
         body = text[1:end]
+        if quote == '"' and "\\" in body:
+            raise Unreadable(f"an escape in a double-quoted string: {text}")  # YAML decodes it
         return body.replace("''", "'") if quote == "'" else body
     if text in ("{}", "[]"):
         return {} if text == "{}" else []
-    if text[0] in "&*!|>[{%@`":
+    if text[0] in "&*!|>[]{}%@`?,#<":
         raise Unreadable(f"anchors, tags, flow and block scalars are not read: {text}")
     return text
 
@@ -106,12 +114,16 @@ def strip_comment(line):
 
 
 def split_key(content):
+    """(key, rest) of a mapping line. A key YAML would decode or resolve (an escape, a tag, an
+    anchor, an alias, a complex or merge key) is Unreadable rather than read as plain text."""
     if content[0] in "'\"":
         quote = content[0]
         end = content.find(quote, 1)
-        if end == -1 or content[end + 1:end + 2] != ":":
+        if end == -1 or content[end + 1:end + 2] != ":" or (quote == '"' and "\\" in content[1:end]):
             raise Unreadable(f"cannot read the key in: {content}")
         return content[1:end], content[end + 2:]
+    if content[0] in "&*!|>[]{}%@`?,#<" or content.startswith("- "):
+        raise Unreadable(f"cannot read the key in: {content}")
     match = re.match(r"([^:]+?):(?:\s+(.*)|$)", content)
     if not match:
         raise Unreadable(f"cannot read: {content}")
@@ -164,6 +176,16 @@ def read_yaml(text):
     return value
 
 
+def ini_unquote(text):
+    """An .npmrc key or value as npm's ini parser reads it: a quoted one loses its quotes; an
+    escape in it (which ini decodes) is Unreadable."""
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        text = text[1:-1]
+        if "\\" in text:
+            raise Unreadable(f"an escape in a quoted .npmrc entry: {text}")
+    return text
+
+
 # ---- what each file points at --------------------------------------------------------------------
 
 class Reader:
@@ -183,9 +205,10 @@ class Reader:
 
     def inside(self, folder, path):
         """True when path, relative to folder (both relative to the candidate), stays inside it."""
-        if path.startswith("/") or re.match(r"[A-Za-z]:[\\/]", path):
+        path = path.replace("\\", "/")
+        if path.startswith(("/", "~")) or re.match(r"[A-Za-z]:/", path):
             return False
-        joined = posixpath.normpath(posixpath.join(folder, path.replace("\\", "/")))
+        joined = posixpath.normpath(posixpath.join(folder, path))
         return joined != ".." and not joined.startswith("../")
 
     # npm ------------------------------------------------------------------------------------------
@@ -197,8 +220,10 @@ class Reader:
         spec = spec.strip()
         if spec.startswith("workspace:"):
             return
-        if spec.startswith(("file:", "link:")):
-            if not self.inside(folder, spec.split(":", 1)[1]):
+        if spec.startswith(("file:", "link:", ".", "/", "~", "\\")) or re.match(r"[A-Za-z]:[\\/]", spec):
+            # npm and pnpm read a spec starting with ., / or ~ as a local path, like file:.
+            path = spec.split(":", 1)[1] if spec.startswith(("file:", "link:")) else spec
+            if not self.inside(folder, path):
                 self.add("refused", f"{where}: {name} points outside the candidate ({spec})", where)
             return
         if spec.startswith("npm:"):
@@ -316,6 +341,12 @@ class Reader:
             self.overrides(data["overrides"] or {}, folder, f"{name} overrides", catalogs)
         if "packageExtensions" in data:
             self.extensions(data["packageExtensions"] or {}, folder, f"{name} packageExtensions", catalogs)
+        config = data.get("configDependencies") or {}  # fetched first; a plugin may bring a pnpmfile
+        if not isinstance(config, dict):
+            self.add("refused", f"{name} configDependencies is not a mapping", name)
+        else:
+            for package, spec in config.items():
+                self.spec(package, spec, folder, f"{name} configDependencies", {})
         for key in ("pnpmfile", "globalPnpmfile"):
             if key in data:
                 self.add("refused", f"{name} names a hook file with {key}", name)
@@ -338,11 +369,15 @@ class Reader:
             line = line.strip()
             if not line or line[0] in "#;" or "=" not in line:
                 continue
-            key, value = (part.strip() for part in line.split("=", 1))
+            try:  # npm's ini parser unquotes a quoted key or value
+                key, value = (ini_unquote(part.strip()) for part in line.split("=", 1))
+            except Unreadable as exc:
+                self.add("refused", f"{name}: Vesper cannot read it safely ({exc})", name)
+                continue
             if key in ("pnpmfile", "global-pnpmfile"):
                 self.add("refused", f"{name} names a hook file with {key}", name)
             elif key == "registry" or re.fullmatch(r"@[^:]+:registry", key):
-                settings[key] = value.strip("'\"")
+                settings[key] = value
         self.registries(name, settings)
 
     def yarnrc(self, name):
@@ -391,7 +426,11 @@ class Reader:
 
     def go_file(self, name):
         folder = posixpath.dirname(name)
-        entries = self.directives(self.text(name))
+        text = self.text(name)
+        if re.search(r'"[^"\n]*\\', text):  # Go unquotes it with strconv.Unquote
+            self.add("refused", f"{name}: Vesper cannot read it safely (an escape in a quoted path); write paths "
+                                "and module paths plainly", name)
+        entries = self.directives(text)
         for verb, words, _ in entries:
             if verb == "module" and words:
                 self.own[name] = words[0]
@@ -419,10 +458,15 @@ class Reader:
         return entries
 
     def go_requires(self, name, entries):
+        """After every go.mod and go.work is read (so the modules inside the candidate are known):
+        a direct require of another module, and a tool outside this file's own module."""
+        inside = {self.own[name]} if name in self.own else set()
+        inside |= self.internal
         for verb, words, indirect in entries:
-            if verb == "require" and words and not indirect:
+            if verb == "require" and words and not indirect and words[0] not in self.internal:
                 self.add("go", words[0], f"{name} require")
-            elif verb == "tool" and words:
+            elif verb == "tool" and words and not any(words[0] == module or words[0].startswith(module + "/")
+                                                       for module in inside):
                 self.add("tool", words[0], f"{name} tool")
 
     # all ------------------------------------------------------------------------------------------
@@ -445,13 +489,12 @@ class Reader:
                 self.yarnrc(name)
             elif base in ("go.mod", "go.work"):
                 go[name] = self.go_file(name)
+            elif base in OTHER_MANIFESTS:
+                self.add("refused", f"{name}: Vesper reads only package.json as a project manifest; write the "
+                                    "dependencies there", name)
         for name, entries in go.items():
             self.go_requires(name, entries)
-        own = set(self.own.values())
-        return [(kind, subject, where) for kind, subject, where in self.items
-                if not (kind == "go" and subject in self.internal)
-                and not (kind == "tool" and any(subject == module or subject.startswith(module + "/")
-                                                for module in own | self.internal))]
+        return list(self.items)
 
     @staticmethod
     def catalogs_for(name, catalogs):

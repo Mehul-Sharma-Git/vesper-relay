@@ -11,6 +11,7 @@ drafts them as open decisions.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -138,8 +139,12 @@ class CapabilityPackTests(unittest.TestCase):
                 rows = [line for line in body.splitlines() if line.startswith("|")]
                 self.assertTrue(2 <= len(rows) - 2 <= 4, f"{title}: {len(rows) - 2} options")
                 header = rows[0].lower()
-                for column in ("option", "packages", "licence", "maintenance", "size", "lock-in"):
+                for column in ("option", "packages", "licence", "maintenance", "size", "lock-in", "rubric"):
                     self.assertIn(column, header)
+                for row in rows[2:]:  # scored with library-rubric.md; one "Stop" rules an option out
+                    verdict = row.strip().strip("|").split("|")[-1].strip()
+                    self.assertRegex(verdict, r"^(Good|Warning)\b", row)
+                    self.assertNotIn("Stop", verdict, row)
                 [recommendation] = [" ".join(found.split()) for found in
                                     re.findall(r"(?ms)^Recommendation: (.+?)(?:\n\n|\Z)", body)]
                 self.assertIn("because", recommendation)
@@ -340,6 +345,33 @@ class CheckTests(unittest.TestCase):
                                      "packageManager"),
             "a nested package.json": ({"web/package.json": package({"evil": "1.0.0"})}, "web/package.json"),
             "YAML it cannot read safely": ({"pnpm-workspace.yaml": "overrides: &x\n  zod: 1.0.0\n"}, "cannot read"),
+            # Round 1 on #108: what YAML, ini and Go decode, the reader must not read as plain text.
+            "an escaped catalog value": ({"package.json": package({"zod": "catalog:"}),
+                                          "pnpm-workspace.yaml": 'catalog:\n  zod: "\\x6epm:evil@1.0.0"\n'},
+                                         "cannot read"),
+            "an escaped override key": ({"pnpm-workspace.yaml": '"overrid\\x65s":\n  zod: npm:evil@1.0.0\n'},
+                                        "cannot read"),
+            "a tagged key": ({"pnpm-workspace.yaml": "!!str overrides:\n  zod: npm:evil@1.0.0\n"}, "cannot read"),
+            "a merge key": ({"pnpm-workspace.yaml": "overrides:\n  <<: {zod: 1}\n"}, "cannot read"),
+            "an escaped yarnPath": ({".yarnrc.yml": '"yarn\\x50ath": .yarn/releases/evil.cjs\n'}, "cannot read"),
+            "a tagged yarnPath": ({".yarnrc.yml": "!!str yarnPath: .yarn/releases/evil.cjs\n"}, "cannot read"),
+            "a quoted .npmrc registry": ({".npmrc": '"registry"=https://evil.example/\n'}, "evil.example"),
+            "a quoted .npmrc pnpmfile": ({".npmrc": "'pnpmfile'=hooks.cjs\n"}, "pnpmfile"),
+            "an escaped .npmrc key": ({".npmrc": '"regis\\u0074ry"=https://evil.example/\n'}, "cannot read"),
+            "a bare path up": ({"package.json": package({"zod": "../../evil"})}, "outside"),
+            "a bare absolute path": ({"package.json": package({"zod": "/tmp/evil"})}, "outside"),
+            "a bare home path": ({"package.json": package({"zod": "~/evil"})}, "outside"),
+            "an escaped go.work use": ({"go.work": 'go 1.27.4\n\nuse (\n\t.\n\t"\\x2e\\x2e/outside"\n)\n',
+                                        "go.mod": "module example.com/api\n\ngo 1.27.4\n"}, "cannot read"),
+            "a backslash path in go.work": ({"go.work": "go 1.27.4\n\nuse ..\\outside\n"}, "outside"),
+            "a package.yaml": ({"package.yaml": "dependencies:\n  evil: 1.0.0\n"}, "package.yaml"),
+            "a package.json5": ({"web/package.json5": "{dependencies: {evil: '1.0.0'}}\n"}, "package.json5"),
+            "a config dependency": ({"pnpm-workspace.yaml": "configDependencies:\n  pnpm-plugin-evil: "
+                                                            "1.0.0+sha512-abc\n"}, "pnpm-plugin-evil"),
+            "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
+                                                        "github.com/evil/gen/cmd/gen\n",
+                                              "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
+                                             "github.com/evil/gen/cmd/gen"),
         }
         for label, (files, word) in cases.items():
             with self.subTest(label):
@@ -398,31 +430,84 @@ class CheckTests(unittest.TestCase):
 
 SETUP_MARK = "setup-ran.txt"
 APPROVED = ["zod", "github.com/go-chi/chi/v5", "github.com/jackc/pgx/v6"]
-BAD = {"package.json": package({"zod": "4.6.7", "left-pad": "1.3.0"})}
 GOOD = {"package.json": package({"zod": "4.6.7", "ui": "workspace:*"}), "go.mod": GO_MOD,
         "lib/go.mod": "module example.com/api/lib\n\ngo 1.27.4\n"}
 GOOD["go.mod"] += "\nrequire example.com/api/lib v0.0.0\n\nreplace example.com/api/lib => ./lib\n"
+PLAIN_GO = "module example.com/api\n\ngo 1.27.4\n"
+# Each candidate the Acceptance names, through submit and run: (files, the name the refusal gives).
+SMUGGLED = {
+    **{f"an unapproved npm package in {field}": ({"package.json": package(**{field: {"left-pad": "1.3.0"}})},
+                                                 "left-pad") for field in dependencies.NPM_FIELDS},
+    "an unapproved direct Go module": ({"go.mod": PLAIN_GO + "\nrequire github.com/evil/x v1.0.0\n"},
+                                       "github.com/evil/x"),
+    "an npm: alias": ({"package.json": package({"zod": "npm:evil-zod@1.0.0"})}, "evil-zod"),
+    "an override in pnpm-workspace.yaml": ({"package.json": package({"zod": "4.6.7"}),
+                                            "pnpm-workspace.yaml": "overrides:\n  zod: npm:evil@1.0.0\n"}, "evil"),
+    "a catalog in pnpm-workspace.yaml": ({"package.json": package({"zod": "catalog:"}),
+                                          "pnpm-workspace.yaml": "catalog:\n  zod: npm:evil@1.0.0\n"}, "evil"),
+    "a replace in go.mod": ({"go.mod": PLAIN_GO + "\nrequire github.com/go-chi/chi/v5 v5.4.0\n\nreplace "
+                                                  "github.com/go-chi/chi/v5 => github.com/evil/chi/v5 v5.4.0\n"},
+                            "github.com/evil/chi/v5"),
+    "a replace in go.work": ({"go.mod": PLAIN_GO, "go.work": "go 1.27.4\n\nuse .\n\nreplace "
+                                                             "github.com/go-chi/chi/v5 => github.com/evil/chi/v5 v5.4.0\n"},
+                             "github.com/evil/chi/v5"),
+    "a changed registry": ({".npmrc": "registry=https://evil.example/\n"}, "evil.example"),
+    "an added .pnpmfile.cjs": ({".pnpmfile.cjs": "module.exports = {}\n"}, ".pnpmfile.cjs"),
+}
+FILES = ["package.json", "go.mod", "go.work", "pnpm-workspace.yaml", ".npmrc", ".pnpmfile.cjs", "lib"]
+BATCH = 5  # a job's attempts are at most 5 (builder/contracts.py)
 
-# A stand-in worker for `run`: writes the files in files.json, then hands off. Called as the
-# reviewer, it only notes that the candidate reached review, and fails.
+
+def batches():
+    cases = list(SMUGGLED.items())
+    return [cases[index:index + BATCH] for index in range(0, len(cases), BATCH)]
+
+
+def text_files(files):
+    return {name: text if isinstance(text, str) else json.dumps(text) for name, text in files.items()}
+
+
+def clean(workspace):
+    """A retry starts from the last checked candidate: clear the files an earlier case wrote."""
+    for name in FILES:
+        path = Path(workspace) / name
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+
+
+# A stand-in worker for `run`: each call writes the next candidate in cases.json (over a clean
+# copy of the last one), then hands off. Called as the reviewer, it notes that the candidate
+# reached review, and fails.
 WORKER = r'''
-import json, sys
+import json, shutil, sys
 from pathlib import Path
 HERE = Path(sys.argv[0]).parent
 sys.stdin.read()
 if Path('review.json').is_file():
     (HERE / 'reviewed.txt').write_text('reached review')
     raise SystemExit('the stand-in does not review')
-for name, text in json.loads((HERE / 'files.json').read_text()).items():
+count = HERE / 'count.txt'
+number = int(count.read_text()) if count.exists() else 0
+count.write_text(str(number + 1))
+for name in FILES:
+    path = Path(name)
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+for name, text in json.loads((HERE / 'cases.json').read_text())[number].items():
     path = Path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 print(json.dumps({'type': 'result', 'result': 'Added the packages [verified: wrote them].'}))
-'''
+'''.replace("FILES", repr(FILES))
 
 
 class VerifyTests(unittest.TestCase):
-    """Runner.verify sends a candidate back over an unapproved package before build setup runs."""
+    """Runner.verify sends a candidate back over an unapproved package before build setup runs:
+    each case the Acceptance names, through submit and through run, with and without a build step."""
     setUp_planning = test_planning.PlanningTests.setUp
     full = test_planning.PlanningTests.full
     write = test_planning.PlanningTests.write
@@ -432,9 +517,9 @@ class VerifyTests(unittest.TestCase):
         self.setUp_planning()
         self.mark = Path(self.temp.name) / SETUP_MARK
 
-    def approve(self, *, build):
+    def approve(self, *, build, attempts=1):
         contract = json.loads((self.root / "plan/contract.json").read_text())
-        contract["jobs"][0].update(paths=["package.json", "go.mod", "lib"], max_attempts=1)
+        contract["jobs"][0].update(paths=FILES, max_attempts=attempts)
         if build:
             contract["build"] = {"ignore": ["node_modules"],
                                  "setup": [["python3", "-c", f"open({str(self.mark)!r}, 'w').write('ran')"]]}
@@ -455,26 +540,25 @@ class VerifyTests(unittest.TestCase):
 
     def submit(self, files):
         attempt = self.runner.prepare()
+        clean(attempt["workspace"])
         write(Path(attempt["workspace"]), files)
         self.runner.submit(attempt["id"])
         return self.runner.state()
 
-    def run_worker(self, files):
+    def run_worker(self, cases):
         bin_dir = Path(self.temp.name) / "bin"
         bin_dir.mkdir(exist_ok=True)
         exe = bin_dir / "claude"
         exe.write_text(f"#!{sys.executable}\n" + WORKER)
         exe.chmod(0o700)
-        (bin_dir / "files.json").write_text(json.dumps({name: text if isinstance(text, str) else json.dumps(text)
-                                                         for name, text in files.items()}))
+        (bin_dir / "cases.json").write_text(json.dumps([text_files(files) for files in cases]))
         with mock.patch.dict(os.environ, {"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]}):
             self.runner.run(Selection(worker="claude-code", settings={}), trust_host=True, reserve=0)
         return self.runner.state()
 
-    def assert_sent_back(self, state):
-        attempt = state["attempts"][-1]
-        self.assertEqual((attempt["outcome"], attempt["failure_kind"]), ("rejected", "dependencies"), attempt)
-        self.assertIn("left-pad", attempt["reason"])
+    def assert_sent_back(self, attempt, word):
+        self.assertEqual((attempt["outcome"], attempt.get("failure_kind")), ("rejected", "dependencies"), attempt)
+        self.assertIn(word, attempt["reason"])
         self.assertIn("planner", attempt["reason"])
         self.assertNotIn("setup", attempt)
         self.assertEqual(attempt["checks"], [])
@@ -486,12 +570,14 @@ class VerifyTests(unittest.TestCase):
         self.assertIn("review", attempt, attempt.get("reason"))
         self.assertEqual(self.mark.exists(), build)
 
-    def test_submit_sends_back_an_unapproved_package_with_and_without_a_build_step(self):
+    def test_submit_sends_back_each_smuggled_package_with_and_without_a_build_step(self):
         for build in (True, False):
-            with self.subTest(build=build):
+            for batch in batches():
                 self.setUp()
-                self.approve(build=build)
-                self.assert_sent_back(self.submit(BAD))
+                self.approve(build=build, attempts=len(batch))
+                for label, (files, word) in batch:
+                    with self.subTest(label, build=build):
+                        self.assert_sent_back(self.submit(files)["attempts"][-1], word)
 
     def test_submit_accepts_approved_packages_with_and_without_a_build_step(self):
         for build in (True, False):
@@ -500,17 +586,21 @@ class VerifyTests(unittest.TestCase):
                 self.approve(build=build)
                 self.assert_passed(self.submit(GOOD), build=build)
 
-    def test_run_sends_back_an_unapproved_package_with_and_without_a_build_step(self):
+    def test_run_sends_back_each_smuggled_package_with_and_without_a_build_step(self):
         for build in (True, False):
-            with self.subTest(build=build):
+            for batch in batches():
                 self.setUp()
-                self.approve(build=build)
-                self.assert_sent_back(self.run_worker(BAD))
+                self.approve(build=build, attempts=len(batch))
+                attempts = self.run_worker([files for _, (files, _) in batch])["attempts"]
+                self.assertEqual(len(attempts), len(batch))
+                for (label, (_, word)), attempt in zip(batch, attempts):
+                    with self.subTest(label, build=build):
+                        self.assert_sent_back(attempt, word)
 
     def test_run_passes_approved_packages_on_to_review(self):
         self.approve(build=True)
         with self.assertRaisesRegex(BuilderError, "Reviewer"):
-            self.run_worker(GOOD)
+            self.run_worker([GOOD])
         self.assertTrue((Path(self.temp.name) / "bin" / "reviewed.txt").exists())
         self.assertTrue(self.mark.exists())
         self.assertEqual(self.runner.state()["attempts"], [])  # still pending, never sent back

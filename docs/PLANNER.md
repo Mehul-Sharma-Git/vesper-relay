@@ -163,7 +163,8 @@ lists every line).
 **Approved packages (P4-T14).** For every candidate, before build setup and the gates, the runner
 reads each `package.json` (the four dependency fields, `overrides`, `resolutions`,
 `pnpm.overrides`, `pnpm.packageExtensions`, `packageManager`), `pnpm-workspace.yaml` (`overrides`,
-`catalog`, `catalogs`), `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work`, outside the contract's
+`catalog`, `catalogs`, `configDependencies`), `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work`
+(a `package.yaml` or `package.json5` manifest is sent back: write `package.json`), outside the contract's
 ignored build directories. A direct dependency, alias, override, catalog entry or `replace` that
 points at a package no accepted decision's `packages` approves, a registry no decision names, or
 an added or changed `.pnpmfile.cjs` sends the candidate back (failure kind `dependencies`), naming
