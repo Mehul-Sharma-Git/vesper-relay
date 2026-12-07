@@ -159,6 +159,11 @@ class TimedOutReviewTests(RunResilienceBase):
         self.assertNotIn("verdict", status["active"]["review"])
         self.assertEqual(status["attempts"], [])
         self.assertEqual(len(self.reviewer_calls()), 2)
+        # A second run that times out twice again adds no new warnings to the same candidate.
+        (self.root / "reviews").write_text("0")
+        self.assertIn("timed out twice", command(*self.RUN, code=2))
+        warnings = command("status")["active"]["warnings"]
+        self.assertEqual(len([text for text in warnings if "timed out" in text]), 2, warnings)
         # The next run reviews the same candidate again and, the reviewer back, completes it.
         (self.root / "hang-reviews").write_text("0")
         self.assertEqual(command(*self.RUN)["status"], "complete")

@@ -1224,7 +1224,9 @@ class Runner:
         label = review_label(lens)
         note = f"{label} timed out after {review_timeout} s with no reply; it was launched once more"
         print(f"{attempt['job']} | warning: {note}", file=sys.stderr, flush=True)
-        attempt.setdefault("warnings", []).append(note)
+        warnings = attempt.setdefault("warnings", [])
+        if note not in warnings:  # a later run's timeouts on the same candidate add nothing new
+            warnings.append(note)
         self.save(state)
         try:
             return self.review_session(*arguments)
@@ -1232,7 +1234,8 @@ class Runner:
             pass
         reason = (f"{label} timed out twice with no reply (after {review_timeout} s, then again after "
                   f"{review_timeout} s). Tested candidate remains pending.")
-        attempt["warnings"].append(reason)
+        if reason not in warnings:
+            warnings.append(reason)
         self.save(state)
         raise BuilderError(reason)
 
