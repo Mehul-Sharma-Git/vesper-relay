@@ -42,6 +42,13 @@ CREDENTIALS = frozenset(name for adapter in ADAPTERS.values() for name in adapte
 RESERVED = ("manual", "operator")
 CHOICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 OPERATIONS = ("worker", "reviewer", "consult")
+# Agent turns per call. A reviewer or consultant reads and answers in REVIEW_MAX_TURNS by default
+# (`limits.review_max_turns`, at most 100). A writer (the designer's draft-design, QA's draft-checks,
+# a job's worker, an exploratory session or a spike) edits and runs commands for many more turns:
+# it gets WORKER_MAX_TURNS, and its wall-time limit bounds it (P4-G: Opus stopped mid-draft at 20).
+REVIEW_MAX_TURNS = 20
+WORKER_MAX_TURNS = 250
+WORKER_TURN_CEILING = 1000
 # The tools an operation gets when no role is named.
 DEFAULT_TOOLS = {"worker": WRITER_TOOLS, "reviewer": REVIEWER_TOOLS, "consult": CONSULT_TOOLS}
 READ_ONLY = frozenset({"edit", "write"})  # removed from every reviewer and consultant
@@ -186,7 +193,20 @@ def typed_handoff(brain, launcher):
     return isinstance(launcher, Sandbox) and brain.adapter.capabilities.typed_handoff
 
 
-def arguments(brain, operation, *, response=None, schema=None, max_turns=20, program=None, tools=None, mcp=()):
+def turn_limit(operation, max_turns=None):
+    """The call's agent turns: the operation's default when None, else the value checked against
+    its bound (a writer's WORKER_TURN_CEILING, a reviewer's or consultant's review limit)."""
+    from ..providers import review_limits
+    if operation != "worker":
+        return review_limits(max_turns=REVIEW_MAX_TURNS if max_turns is None else max_turns)[1]
+    if max_turns is None:
+        return WORKER_MAX_TURNS
+    require(type(max_turns) is int and 1 <= max_turns <= WORKER_TURN_CEILING,
+            f"Worker max turns must be 1 to {WORKER_TURN_CEILING}")
+    return max_turns
+
+
+def arguments(brain, operation, *, response=None, schema=None, max_turns=None, program=None, tools=None, mcp=()):
     """The brain's own command line for one operation, adapted to its capabilities. ``tools``
     are granted tool names; None means the host grant (no shell). ``mcp`` is the call's MCP
     servers: only ``job`` (a sandbox) passes any, so on the host a brain starts none."""
@@ -197,7 +217,8 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=20, pro
         selected -= READ_ONLY
     if not adapter.capabilities.run_shell:
         selected -= {"shell"}
-    choice = {"model": brain.model, "effort": brain.effort, "max_turns": max_turns, "program": program,
+    choice = {"model": brain.model, "effort": brain.effort, "max_turns": turn_limit(operation, max_turns),
+              "program": program,
               "tools": selected}
     if operation == "worker":
         return adapter.worker_command(**choice, mcp=mcp)
@@ -207,19 +228,18 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=20, pro
     return adapter.consult_command(response=response, **choice, mcp=mcp)
 
 
-def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=None, knowledge=None, mcp=(),
+def job(brain, operation, work, *, out=None, schema=None, max_turns=None, role=None, knowledge=None, mcp=(),
         handoff=None):
     """The sandbox job for one brain process: its CLI by bare name, the reply in /out, the
     role's tools with shell (a real sandbox backend runs every job), and the role's MCP servers,
     whose hosts join the proxy allowlist (P4-T2). ``handoff`` is the attempt's hand-off folder: a
     worker on a ``typed_handoff`` adapter also gets the hand-off server, which writes only there
     (P4-T9); every other call ignores it."""
-    from ..providers import review_limits
     from ..sandbox import agent_job
     from .mcp import HANDOFF
     from .mcp import hosts as server_hosts
-    review_limits(max_turns=max_turns)
     require(operation in OPERATIONS, f"Unknown brain operation {operation}")
+    max_turns = turn_limit(operation, max_turns)
     adapter = brain.adapter
     granted = servers(brain, operation, mcp)
     typed = handoff is not None and operation == "worker" and adapter.capabilities.typed_handoff
@@ -234,14 +254,14 @@ def job(brain, operation, work, *, out=None, schema=None, max_turns=20, role=Non
                      knowledge=knowledge, handoff=handoff if typed else None)
 
 
-def command(brain, operation, launcher, trust_host, *, response=None, schema=None, max_turns=20, role=None):
+def command(brain, operation, launcher, trust_host, *, response=None, schema=None, max_turns=None, role=None):
     """Check that the brain can start and return its argv: a launcher gets ``<operation> <cli>`` and
     builds the command itself (it finds the schema as review.schema.json), a sandbox backend gets
     a job (its login is checked here), and the host gets the CLI directly."""
-    from ..providers import check_launcher, review_limits
+    from ..providers import check_launcher
     from ..sandbox import Sandbox
-    review_limits(max_turns=max_turns)
     require(operation in OPERATIONS, f"Unknown brain operation {operation}")
+    max_turns = turn_limit(operation, max_turns)
     require(launcher or trust_host, "Select --launcher PATH or explicitly opt into --trust-host")
     if isinstance(launcher, Sandbox):
         prepared = job(brain, operation, Path("/"), max_turns=max_turns, role=role)
@@ -254,7 +274,7 @@ def command(brain, operation, launcher, trust_host, *, response=None, schema=Non
 
 
 def launch(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None, schema=None,
-           max_turns=20, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None):
+           max_turns=None, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None):
     """Run one brain process in ``work`` and return its exit status. A reply the brain writes to a
     file arrives at ``response``; a sandbox mounts ``knowledge`` (a frozen pack folder) at /knowledge. ``ledger`` ({run, job, role}) adds the call to the usage ledger
     (P2-T3) with its start, end and, when the adapter reports them, its tokens. ``mcp`` is the
@@ -316,7 +336,7 @@ def note_call(brain, ledger, start, response, log):
 
 
 def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None,
-              schema=None, max_turns=20, on_start=None, role=None, knowledge=None, mcp=(), handoff=None):
+              schema=None, max_turns=None, on_start=None, role=None, knowledge=None, mcp=(), handoff=None):
     from ..process import run_process
     from ..sandbox import Sandbox
     if not isinstance(launcher, Sandbox):
