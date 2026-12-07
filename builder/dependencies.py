@@ -205,7 +205,8 @@ def ini_unquote(text):
 class Reader:
     """Collects every item a candidate's package-manager files point at: (kind, subject, where).
 
-    kind is npm, go, tool, source or registry (approved by a decision) or refused (always sent back)."""
+    kind is npm, go, tool, source or registry (approved by a decision), refused (always sent back),
+    or unreadable (a file Vesper stopped reading; sent back, and in Git mode unless unchanged)."""
 
     def __init__(self, root, files):
         self.root, self.files, self.items = root, files, []
@@ -331,10 +332,10 @@ class Reader:
         try:
             data = json.loads(text)
         except ValueError:
-            self.add("refused", f"{name} is not valid JSON", name)
+            self.add("unreadable", f"{name} is not valid JSON", name)
             return
         if not isinstance(data, dict):
-            self.add("refused", f"{name} is not a JSON object", name)
+            self.add("unreadable", f"{name} is not a JSON object", name)
             return
         for field in NPM_FIELDS:
             table = data.get(field) or {}
@@ -366,7 +367,7 @@ class Reader:
             if not isinstance(data, dict):
                 raise Unreadable("the top level is not a mapping")
         except Unreadable as exc:
-            self.add("refused", f"{name}: Vesper cannot read it safely ({exc}); use plain block mappings", name)
+            self.add("unreadable", f"{name}: Vesper cannot read it safely ({exc}); use plain block mappings", name)
             return {}
         catalogs = {}
         if "catalog" in data:
@@ -434,7 +435,7 @@ class Reader:
             if not isinstance(data, dict):
                 raise Unreadable("the top level is not a mapping")
         except Unreadable as exc:
-            self.add("refused", f"{name}: Vesper cannot read it safely ({exc})", name)
+            self.add("unreadable", f"{name}: Vesper cannot read it safely ({exc})", name)
             return
         for key in ("yarnPath", "plugins"):
             if key in data:
@@ -552,7 +553,7 @@ class Reader:
         try:
             return read(name, *args)
         except (AttributeError, TypeError, ValueError, KeyError, IndexError, RecursionError) as exc:
-            self.add("refused", f"{name}: Vesper cannot read it safely ({type(exc).__name__})", name)
+            self.add("unreadable", f"{name}: Vesper cannot read it safely ({type(exc).__name__})", name)
             return fallback
 
     def read(self):
@@ -599,10 +600,15 @@ def approves(packages, kind, subject):
     return subject in packages
 
 
-def unapproved(items, packages, registries):
+def unapproved(items, packages, registries, files):
+    """(key, line) for each item no accepted decision approves. A file Vesper stopped reading
+    (unreadable) is keyed by its content too, so in Git mode an unchanged one matches the
+    baseline's while a changed one, which may hide anything added, never does."""
     for kind, subject, where in items:
         if kind == "refused":
             yield (kind, subject), subject
+        elif kind == "unreadable":
+            yield (kind, subject, files.get(where, [None])[0]), subject
         elif kind == "registry" and subject not in registries:
             yield (kind, subject), f"{where}: registry {subject} (only the public npm registry, or one a decision names)"
         elif kind in ("npm", "go", "source", "tool") and not approves(packages, kind, subject):
@@ -615,12 +621,13 @@ def check(root, files, packages, registries, *, baseline, git_mode=False):
     (root, inventory) of the accepted snapshot: a pnpmfile counts when it is added or changed, and
     in Git mode only what the candidate adds over it counts."""
     base_root, base_files = baseline
-    found = list(unapproved(Reader(root, files).read(), packages, registries))
+    found = list(unapproved(Reader(root, files).read(), packages, registries, files))
     for name, (digest, _) in sorted(files.items()):
         if digest is not None and basename(name) in PNPMFILES and base_files.get(name, [None])[0] != digest:
             found.append((("refused", name), f"{name} is added or changed; its hooks can rewrite any dependency"))
     if git_mode:
-        before = {key for key, _ in unapproved(Reader(base_root, base_files).read(), packages, registries)}
+        before = {key for key, _ in unapproved(Reader(base_root, base_files).read(), packages, registries,
+                                               base_files)}
         found = [(key, line) for key, line in found if key not in before]
     lines = []
     for _, line in found:

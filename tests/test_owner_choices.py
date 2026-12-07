@@ -492,6 +492,21 @@ class CheckTests(unittest.TestCase):
         self.setUp()
         self.assertEqual(len(self.refused(added, base=base)), 3)  # a build run checks every one
 
+    def test_git_mode_reads_a_changed_file_it_cannot_read_as_refused(self):
+        # Round 7 on #108: a file Vesper cannot read hides nothing the candidate adds to it.
+        cases = {"pnpm-workspace.yaml": ("packages: ['apps/*']\n", "overrides:\n  zod: npm:evil@1\n"),
+                 ".yarnrc.yml": ("yarnPath: .yarn/releases/yarn.cjs\nplugins:\n  - path: p.cjs\n    spec: s\n",
+                                 "npmRegistryServer: https://evil.example\n"),
+                 "package.json": ('{"dependencies": {"zod": "^3"},}\n', "\n")}
+        for name, (before, added) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                self.assertEqual(self.refused({name: before}, ["zod"], base={name: before}, git=True), [])
+                self.setUp()
+                problems = self.refused({name: before + added}, ["zod"], base={name: before}, git=True)
+                self.assertTrue(problems, name)
+                self.assertIn(name, " ".join(problems))
+
     def test_go_runs_with_the_image_s_toolchain(self):
         from builder.runner import gate_environment
         from builder.sandbox import gate_environment as sandbox_environment
