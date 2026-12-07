@@ -64,8 +64,9 @@ from .review_gate import merge as merge_lenses
 from .review_gate import prompt as review_prompt
 from .sandbox import Sandbox, check_job, command_job
 
-# VESPER_REGRESSION runs Vesper's whole baseline suite; 300 s stopped fitting on a Mac at P1-G.
-REGRESSION_TIMEOUT = 900
+# VESPER_REGRESSION runs Vesper's whole baseline suite; 300 s stopped fitting on a Mac at P1-G
+# (finding 40), and 900 s by P4-T13 (finding 82). 1800 s is the most a check may set.
+REGRESSION_TIMEOUT = 1800
 # The reviewer's copy of each gate's log and of what gates saved (P2-T1).
 REVIEW_LOG_LIMIT = 256_000
 REVIEW_ARTIFACTS_LIMIT = 20_000_000
