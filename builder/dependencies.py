@@ -38,7 +38,9 @@ READ = {"package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", "go.mod"
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*")
 GO_MODULE = re.compile(r"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[A-Za-z0-9._~+-]+)*")
 # A source outside a registry: approved only when a decision lists the spec itself.
-SOURCE = re.compile(r"(?:git\+[a-z]+|git|github|gitlab|bitbucket|gist|jsr|https?):\S+|git@\S+")
+# Any scheme (git+ssh:, ssh:, github:, sourcehut:, https:, jsr: ..., in any case) or an scp-style
+# user@host:path. workspace:, file:, link:, npm: and catalog: are read before this.
+SOURCE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:\S*|[^/@\s:]+@[^/:\s]+:\S*")
 GITHUB_SHORTHAND = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:#\S*)?")
 PACKAGE_MANAGER = re.compile(r"(?:npm|pnpm|yarn|bun)@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+sha\d+\.[0-9a-f]+)?")
 REGISTRY = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/\S*)?")
@@ -195,7 +197,9 @@ class Reader:
 
     def __init__(self, root, files):
         self.root, self.files, self.items = root, files, []
-        self.internal, self.own = set(), {}  # Go modules inside the candidate; a go.mod's own module
+        # Go: each go.mod's own module; each file's local replaces as (module, version or None);
+        # each go.work's used folders.
+        self.own, self.replaces, self.uses = {}, {}, {}
 
     def add(self, kind, subject, where):
         self.items.append((kind, subject, where))
@@ -238,7 +242,7 @@ class Reader:
             if name not in entry:
                 self.add("refused", f"{where}: {name} names catalog {catalog}, which has no entry for it", where)
             return  # each catalog entry is itself checked where the catalog is read
-        if SOURCE.fullmatch(spec) or GITHUB_SHORTHAND.fullmatch(spec):
+        if SOURCE.match(spec) or GITHUB_SHORTHAND.fullmatch(spec):
             self.add("source", spec, f"{where} ({name})")
             return
         self.add("npm", name, where)
@@ -435,12 +439,14 @@ class Reader:
             if verb == "module" and words:
                 self.own[name] = words[0]
             elif verb == "replace" and "=>" in words:
-                old, new = words[0], words[words.index("=>") + 1:]
+                arrow = words.index("=>")
+                old, new = words[0], words[arrow + 1:]
                 if not new:
                     continue
                 if new[0].startswith(("./", "../", "/")) or new[0] in (".", ".."):
                     if self.inside(folder, new[0]):
-                        self.internal.add(old)
+                        version = words[1] if arrow == 2 else None  # replace X v1 => ./x: that version only
+                        self.replaces.setdefault(name, set()).add((old, version))
                     else:
                         self.add("refused", f"{name}: replace {old} points outside the candidate ({new[0]})", name)
                 else:
@@ -449,21 +455,37 @@ class Reader:
                 if not self.inside(folder, words[0]):
                     self.add("refused", f"{name}: use points outside the candidate ({words[0]})", name)
                     continue
-                used = posixpath.normpath(posixpath.join(folder, words[0], "go.mod"))
-                if used in self.files and self.files[used][0] is not None:
-                    module = next((w[0] for v, w, _ in self.directives(self.text(used)) if v == "module" and w),
-                                  None)
-                    if module:
-                        self.internal.add(module)
+                self.uses.setdefault(name, set()).add(posixpath.normpath(posixpath.join(folder, words[0])))
         return entries
+
+    def module_in(self, folder):
+        """The module path the go.mod in folder declares, or None."""
+        path = posixpath.normpath(posixpath.join(folder, "go.mod"))
+        if path not in self.files or self.files[path][0] is None:
+            return None
+        return next((words[0] for verb, words, _ in self.directives(self.text(path)) if verb == "module" and words),
+                    None)
+
+    def covered(self, name):
+        """The modules inside the candidate for a go.mod, as Go resolves them: its own local
+        replaces (for the version each names), and, from each go.work that uses its folder, that
+        file's local replaces and the modules of the folders it uses."""
+        found = set(self.replaces.get(name, ()))
+        folder = posixpath.normpath(posixpath.dirname(name) or ".")
+        for work, folders in self.uses.items():
+            if folder in folders:
+                found |= self.replaces.get(work, set())
+                found |= {(module, None) for module in map(self.module_in, folders) if module}
+        return found
 
     def go_requires(self, name, entries):
         """After every go.mod and go.work is read (so the modules inside the candidate are known):
         a direct require of another module, and a tool outside this file's own module."""
-        inside = {self.own[name]} if name in self.own else set()
-        inside |= self.internal
+        covered = self.covered(name)
+        inside = {module for module, _ in covered} | ({self.own[name]} if name in self.own else set())
         for verb, words, indirect in entries:
-            if verb == "require" and words and not indirect and words[0] not in self.internal:
+            if verb == "require" and words and not indirect and not (
+                    (words[0], None) in covered or (words[0], words[1] if len(words) > 1 else None) in covered):
                 self.add("go", words[0], f"{name} require")
             elif verb == "tool" and words and not any(words[0] == module or words[0].startswith(module + "/")
                                                        for module in inside):

@@ -368,6 +368,27 @@ class CheckTests(unittest.TestCase):
             "a package.json5": ({"web/package.json5": "{dependencies: {evil: '1.0.0'}}\n"}, "package.json5"),
             "a config dependency": ({"pnpm-workspace.yaml": "configDependencies:\n  pnpm-plugin-evil: "
                                                             "1.0.0+sha512-abc\n"}, "pnpm-plugin-evil"),
+            # Round 2 on #108: any git or URL scheme, in any case, points at a source.
+            "an ssh spec": ({"package.json": package({"zod": "ssh://git@evil.example/evil/zod.git"})}, "ssh://"),
+            "a sourcehut spec": ({"package.json": package({"zod": "sourcehut:~evil/zod"})}, "sourcehut:"),
+            "an upper-case git spec": ({"package.json": package({"zod": "GIT+SSH://git@evil.example/zod.git"})},
+                                       "GIT+SSH://"),
+            "an scp-style git spec": ({"package.json": package({"zod": "git@evil.example:evil/zod.git"})},
+                                      "git@evil.example"),
+            "a git spec in a catalog": ({"package.json": package({"zod": "catalog:"}),
+                                         "pnpm-workspace.yaml": "catalog:\n  zod: ssh://git@evil.example/zod.git\n"},
+                                        "ssh://"),
+            # Go applies a replace only to the version it names, and only in its own go.mod (or a go.work
+            # that uses that module).
+            "a replace of another version": ({"go.mod": "module example.com/app\n\ngo 1.27.4\n\nrequire "
+                                                        "evil.example/x v1.3.0\n\nreplace evil.example/x v0.0.1 => ./x\n",
+                                              "x/go.mod": "module evil.example/x\n\ngo 1.27.4\n"}, "evil.example/x"),
+            "a replace in another module": ({"go.mod": "module example.com/app\n\ngo 1.27.4\n\nrequire "
+                                                       "evil.example/x v1.3.0\n",
+                                             "tools/go.mod": "module example.com/tools\n\ngo 1.27.4\n\nreplace "
+                                                             "evil.example/x => ./x\n",
+                                             "tools/x/go.mod": "module evil.example/x\n\ngo 1.27.4\n"},
+                                            "evil.example/x"),
             "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
                                                         "github.com/evil/gen/cmd/gen\n",
                                               "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
@@ -392,6 +413,14 @@ class CheckTests(unittest.TestCase):
                  "go.work": "go 1.27.4\n\nuse (\n\t.\n\t./lib\n)\n",
                  ".npmrc": "registry=https://registry.npmjs.org/\nauto-install-peers=true\n"}
         self.assertEqual(self.refused(files, ["zod"]), [])
+
+    def test_a_go_replace_counts_for_the_version_and_the_module_it_applies_to(self):
+        files = {"go.mod": "module example.com/app\n\ngo 1.27.4\n\nrequire (\n\texample.com/lib v0.1.0\n"
+                           "\texample.com/kit v0.0.0\n)\n\nreplace example.com/lib v0.1.0 => ./lib\n",
+                 "lib/go.mod": "module example.com/lib\n\ngo 1.27.4\n",
+                 "kit/go.mod": "module example.com/kit\n\ngo 1.27.4\n",
+                 "go.work": "go 1.27.4\n\nuse (\n\t.\n\t./kit\n)\n"}
+        self.assertEqual(self.refused(files), [])
 
     def test_an_approved_registry_and_an_unchanged_pnpmfile_pass(self):
         files = {".npmrc": "@acme:registry=https://npm.acme.example/\n", ".pnpmfile.cjs": "module.exports = {}\n"}
