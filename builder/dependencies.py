@@ -47,6 +47,12 @@ TARBALLS = (".tgz", ".tar.gz", ".tar", ".zip")
 REGISTRY = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/\S*)?")
 
 
+def basename(name):
+    """A file's name as a package manager looks for it: on macOS's case-insensitive file system
+    pnpm and Go open Package.json for package.json, so case is ignored."""
+    return PurePosixPath(name).name.lower()
+
+
 class DependenciesRefused(BuilderError):
     """A candidate with a package or source no accepted decision approves (failure kind `dependencies`)."""
 
@@ -225,7 +231,8 @@ class Reader:
         spec = spec.strip()
         if spec.startswith("workspace:"):
             return
-        if spec.startswith(("file:", "link:", ".", "/", "~", "\\")) or re.match(r"[A-Za-z]:[\\/]", spec):
+        # As npm-package-arg: ., ~/, / or \\ starts a path; ~1.2.3 is a tilde range, not a path.
+        if spec.startswith(("file:", "link:", ".", "/", "~/", "~\\", "\\")) or re.match(r"[A-Za-z]:[\\/]", spec):
             # npm and pnpm read a spec starting with ., / or ~ as a local path, like file:.
             path = spec.split(":", 1)[1] if spec.startswith(("file:", "link:")) else spec
             if not self.inside(folder, path):
@@ -523,14 +530,14 @@ class Reader:
 
     def read(self):
         names = sorted(name for name, (digest, _) in self.files.items()
-                       if digest is not None and PurePosixPath(name).name in READ)
+                       if digest is not None and basename(name) in READ)
         catalogs = {}
         for name in names:
-            if PurePosixPath(name).name == "pnpm-workspace.yaml":
+            if basename(name) == "pnpm-workspace.yaml":
                 catalogs[posixpath.dirname(name)] = self.guarded(name, self.workspace, fallback={})
         go = {}
         for name in names:
-            base = PurePosixPath(name).name
+            base = basename(name)
             if base == "package.json":
                 self.guarded(name, self.package_json, self.catalogs_for(name, catalogs))
             elif base == ".npmrc":
@@ -583,7 +590,7 @@ def check(root, files, packages, registries, *, baseline, git_mode=False):
     base_root, base_files = baseline
     found = list(unapproved(Reader(root, files).read(), packages, registries))
     for name, (digest, _) in sorted(files.items()):
-        if digest is not None and PurePosixPath(name).name in PNPMFILES and base_files.get(name, [None])[0] != digest:
+        if digest is not None and basename(name) in PNPMFILES and base_files.get(name, [None])[0] != digest:
             found.append((("refused", name), f"{name} is added or changed; its hooks can rewrite any dependency"))
     if git_mode:
         before = {key for key, _ in unapproved(Reader(base_root, base_files).read(), packages, registries)}

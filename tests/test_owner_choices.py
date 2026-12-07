@@ -61,6 +61,7 @@ def package(deps=None, **fields):
             "dependencies": deps or {}, **fields}
 
 
+PLAIN_GO_MOD = "module example.com/api\n\ngo 1.27.4\n"
 # A Go module whose approved dependency brings its own dependencies: `go get` and `go mod tidy`
 # write those as `// indirect` requires, which are never checked.
 GO_MOD = """module example.com/api
@@ -402,6 +403,11 @@ class CheckTests(unittest.TestCase):
                 "a": {"dependencies": ["x"]}}})}, "packageExtensions"),
             "overrides as a list": ({"package.json": package(overrides=["x"])}, "overrides"),
             "a catalog as a list": ({"pnpm-workspace.yaml": "catalogs:\n  web:\n    - a\n"}, "catalog"),
+            # Round 4 on #108: macOS opens package.json for Package.json, so case variants count.
+            "a Package.json": ({"Package.json": package({"evil": "1.0.0"})}, "evil"),
+            "a GO.MOD": ({"GO.MOD": PLAIN_GO_MOD + "\nrequire github.com/evil/x v1.0.0\n"}, "github.com/evil/x"),
+            "an added .PNPMFILE.CJS": ({".PNPMFILE.CJS": "module.exports = {}\n"}, ".PNPMFILE.CJS"),
+            "a .NPMRC registry": ({".NPMRC": "registry=https://evil.example/\n"}, "evil.example"),
             "a tool inside a decoy module": ({"go.mod": "module example.com/api\n\ngo 1.27.4\n\ntool "
                                                         "github.com/evil/gen/cmd/gen\n",
                                               "decoy/go.mod": "module github.com/evil/gen\n\ngo 1.27.4\n"},
@@ -415,7 +421,7 @@ class CheckTests(unittest.TestCase):
                 self.assertIn(word, " ".join(problems))
 
     def test_pointers_inside_the_candidate_are_fine(self):
-        files = {"package.json": package({"zod": "4.6.7", "ui": "workspace:*", "lib": "file:./packages/lib",
+        files = {"package.json": package({"zod": "~4.6.7", "ui": "workspace:*", "lib": "file:./packages/lib",
                                           "kit": "link:packages/kit"}),
                  "pnpm-workspace.yaml": "# pnpm settings\npackages:\n  - packages/*\nallowBuilds:\n  esbuild: false\n"
                                         "catalog:\n  zod: 4.6.7\n",
