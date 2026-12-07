@@ -604,7 +604,8 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   (`team/skills/vite-app/`, `astro-site/`, `storybook-components/`, `frontend-delivery/`),
   `team/knowledge/technical-lead/capabilities.md` (new), `team/knowledge/backend/dependencies.md`,
   `docs/PLANNER.md`, `docs/USAGE.md`, `builder/planning.py`, `builder/sheets.py`,
-  `builder/runner.py` (`verify`), `builder/contracts.py`, a new `builder/dependencies.py` for
+  `builder/runner.py` (`verify`, and its `gate_environment`), `builder/contracts.py`,
+  `builder/sandbox/__init__.py` (its own `gate_environment`, for `GOTOOLCHAIN=local`), a new `builder/dependencies.py` for
   item 4's check, `builder/seeds.py`, `vesper.py` (`start`), `seeds/*.json`, the fixture's
   `plan/planning.json` (`architecture.revision` and `decisions`), `verify-facts.sh` and tests:
   1. **Three levels, all the owner's.** The `owner-decisions` skill puts to the owner, besides
@@ -633,7 +634,8 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      its companion packages (`@types/*`, plugins, codegen), so those are not asked about
      separately; the components decision's `packages` covers the registry dependencies of
      every entry in the designer's `components.json` (shadcn's `@radix-ui/react-*`,
-     `lucide-react`, Kokonut's and Bklit's), so `J_COMPONENTS` is not sent back for a routine
+     `lucide-react`, Kokonut's and Bklit's, and `react-aria-components` for
+     `source: "react-aria"` entries): every entry's packages, so `J_COMPONENTS` is not sent back for a routine
      component. **For every candidate Vesper checks** (in `Runner.verify`, which both
      `submit` and automatic `run` call), whether or not the contract has a `build` step, and
      before build setup and the gates (so an unapproved package is never installed), Vesper
@@ -693,12 +695,14 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
      answer is recorded as usual, and the decision's `packages` become the owner's choice's
      (item 4 reads `packages`, never the seed's original list). The plan's first job then
      adapts the seed and removes the declined choice's packages: `J_COMPONENTS` for a
-     frontend seed, otherwise the first job. Every other job, frontend or not, depends on
-     that job, and `review` refuses a plan where one does not, since a job that ran first
-     would be sent back over the declined packages still in the tree. To drop the seed
-     altogether the owner starts a new run without `--seed`. a seed's packages pass item 4's check only while the
-     seed decision that brings them is accepted, and only the packages that decision now
-     lists.
+     frontend seed (`review` takes `J_COMPONENTS` when the plan has it, which P4-T4's
+     components-first rule requires of a plan with frontend jobs), otherwise the first job in
+     the contract, the job every other job depends on. Every other job, frontend or not,
+     depends on that job, directly or through another job, and `review` refuses a plan where
+     one does not, since a job that ran first would be sent back over the declined packages
+     still in the tree. `review` recognises a declined seed choice by the accepted decision's
+     `packages` differing from the seed manifest's. To drop the seed
+     altogether the owner starts a new run without `--seed`.
   6. **Revisions.** The new pack file and the changed `owner-decisions` skill change the tech
      lead's revision (its knowledge pack and core skills count toward it): update the
      fixture's `planning.json` `architecture.revision` in the same PR, as P4-T6 and P4-T7
@@ -719,6 +723,6 @@ Runs after P4-T7 (5 Dec 2026): its decision sheet uses P4-T7's decision-record t
   `workspace:` spec or a Go `replace` to a directory inside the candidate)
   even when `go.mod` gains `// indirect` requires for them (a fixture with a module that has
   dependencies of its own); each seed manifest lists its decisions and covers every direct dependency of its seed, `start --seed` drafts them
-  as open, `review` refuses a seed decision with no job once the plan has jobs, and a declined seed choice whose adapting job some other job does not depend on, and `approve`
+  as open, `review` refuses a seed decision with no job once the plan has jobs, and a plan with a declined seed choice where some other job does not depend on the adapting job (review refuses that plan), and `approve`
   refuses until they are recorded; a
   full-depth fixture plan's sheet shows the recommended set and each decision's alternatives.

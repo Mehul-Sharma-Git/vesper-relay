@@ -85,12 +85,24 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   files land in the run's `seed/`, and the draft `plan/contract.json` gets the seed's `build`
   step and its command gates, which pass on the seed as shipped, in the sandbox; assign them to
   jobs. Each seed's `.github/workflows/ci.yml` runs the same gate commands, plus Trivy on its
-  lockfiles. `--seed` is for build runs only.
+  lockfiles. `--seed` is for build runs only. The seed's choices (framework, state, styling and
+  so on, each with its packages; `"decisions"` in `seeds/<name>.json`) are proposals: `start`
+  drafts them as open decisions in `plan/planning.json`, and the owner accepts or changes each.
 - **Plan.** Read the committed seed when applicable. Fill in the planning
   packet and independent checks. Run `vesper --project PATH review` to print the
   plain-language approval sheet (`review --json` gives the raw bundle for tools). Run
   `vesper --project PATH approve --digest DIGEST` only after authorization; the owner
   then confirms it (see Approvals).
+- **Every material choice is the owner's (P4-T14).** The planner puts the stack (Go first), the
+  framework, the Go API style and the library for each capability the project needs
+  (`team/knowledge/technical-lead/capabilities.md`) to the owner as one recommended set, which the
+  owner accepts in one answer or changes line by line; the plan sheet shows each line with its
+  alternatives. A library decision lists the packages it approves (`"packages"` in its
+  `plan/planning.json` `decisions` entry). Before build setup and the gates, every candidate's
+  `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work` are read,
+  and a direct dependency, alias, override, catalog entry, `replace` or registry no accepted
+  decision approves sends the candidate back (failure kind `dependencies`); in Git mode only what
+  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`.
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it

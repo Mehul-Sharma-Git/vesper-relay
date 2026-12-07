@@ -45,6 +45,16 @@ pnpm, with the lockfile committed; scripts `dev`, `build`, `preview`,
 - Set the Content-Security-Policy and other security headers in the host's
   configuration, not in a `<meta>` tag that can't set `frame-ancestors`.
 
+## Dependencies
+
+Add only packages an accepted owner decision approves: the `packages` of the
+decisions in `plan/planning.json` (each capability's library with its
+companions, such as `@types/*` and plugins). The runner reads `package.json`,
+`pnpm-workspace.yaml` and `.npmrc` before the gates and sends back a
+candidate with any other direct dependency, alias, override, catalog entry
+or registry. A package the work needs and the decisions lack goes to the
+planner as a question, never into `package.json` or the lockfile on your own.
+
 ## Verify
 
 Run `pnpm build && pnpm preview` and exercise the built app, not only the

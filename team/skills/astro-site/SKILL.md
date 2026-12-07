@@ -18,7 +18,8 @@ subdomain (vite-app skill).
   and theme colour for every page from its front matter.
 - Content (posts, docs, case studies) goes in content collections with a
   Zod schema, so a missing title or date fails the build.
-- Add `@astrojs/sitemap` and a `robots.txt` for a public site; use
+- For a public site add a `robots.txt` and, when a decision's `packages`
+  approves it, `@astrojs/sitemap`; use
   Astro's `<Image />` for every raster image, with width, height and
   `alt`.
 - Static output by default. Use server rendering only for a page that
@@ -43,6 +44,16 @@ subdomain (vite-app skill).
   in any React code; static parts use the same Tailwind classes and
   tokens in `.astro` markup, so a section looks the same with or without
   JavaScript.
+
+## Dependencies
+
+Add only packages an accepted owner decision approves: the `packages` of the
+decisions in `plan/planning.json` (each capability's library with its
+companions, such as `@types/*` and plugins). The runner reads `package.json`,
+`pnpm-workspace.yaml` and `.npmrc` before the gates and sends back a
+candidate with any other direct dependency, alias, override, catalog entry
+or registry. A package the work needs and the decisions lack goes to the
+planner as a question, never into `package.json` or the lockfile on your own.
 
 ## Verify
 

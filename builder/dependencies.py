@@ -1,0 +1,508 @@
+"""Approved packages (P4-T14): a candidate adds only packages an accepted owner decision approves.
+
+A library decision in plan/planning.json lists the packages it approves (`"packages"`), and a
+decision may name a registry other than the public npm registry (`"registries"`). Before build
+setup and the gates (Runner.verify), the runner reads every file in the candidate that a package
+manager reads to decide what to fetch, outside the contract's ignored build directories:
+
+    package.json         the four dependency fields, overrides, resolutions, pnpm.overrides,
+                         pnpm.packageExtensions, packageManager
+    pnpm-workspace.yaml  overrides, catalog, catalogs, packageExtensions, registries and hooks
+    .npmrc, .yarnrc.yml  registries; hook files (pnpmfile, yarnPath, plugins) are sent back
+    .pnpmfile.cjs/.mjs   sent back when added or changed, since their hooks rewrite any dependency
+    go.mod, go.work      direct requires, tool directives, replace and use
+
+What a name points at counts, not the name: an npm: alias, a catalog: spec, an override or a Go
+replace adds the package it points at. Pointers inside the candidate (workspace:, a file: or link:
+path, a Go replace or use to a directory inside it) are fine. Transitive dependencies (lockfiles,
+`// indirect` requires) are never checked. Standard library only; YAML the small reader here
+cannot read safely is sent back rather than guessed at.
+"""
+import json
+import posixpath
+import re
+from pathlib import PurePosixPath
+
+from .contracts import BuilderError
+
+NPM_FIELDS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+PUBLIC_REGISTRY = "https://registry.npmjs.org"
+PNPMFILES = (".pnpmfile.cjs", ".pnpmfile.mjs")
+READ = {"package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", "go.mod", "go.work", *PNPMFILES}
+NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*")
+GO_MODULE = re.compile(r"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[A-Za-z0-9._~+-]+)*")
+# A source outside a registry: approved only when a decision lists the spec itself.
+SOURCE = re.compile(r"(?:git\+[a-z]+|git|github|gitlab|bitbucket|gist|jsr|https?):\S+|git@\S+")
+GITHUB_SHORTHAND = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:#\S*)?")
+PACKAGE_MANAGER = re.compile(r"(?:npm|pnpm|yarn|bun)@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+sha\d+\.[0-9a-f]+)?")
+REGISTRY = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/\S*)?")
+
+
+class DependenciesRefused(BuilderError):
+    """A candidate with a package or source no accepted decision approves (failure kind `dependencies`)."""
+
+
+def valid_package(name):
+    """A package a decision may approve: an npm name, a Go module path, or a source spec."""
+    return isinstance(name, str) and bool(NPM_NAME.fullmatch(name) or GO_MODULE.fullmatch(name)
+                                          or SOURCE.fullmatch(name))
+
+
+def normal_registry(url):
+    return url.rstrip("/").lower()
+
+
+def approved(manifest):
+    """(packages, registries) every accepted decision approves, or None for a run whose plan has no
+    version-2 manifest (legacy and pre-P2-T5 runs have no decisions, so they are not checked)."""
+    if not isinstance(manifest, dict) or manifest.get("version", 1) < 2:
+        return None
+    packages, registries = set(), set()
+    for item in manifest.get("decisions") or []:
+        if item.get("record") != "open":
+            packages.update(item.get("packages", ()))
+            registries.update(normal_registry(url) for url in item.get("registries", ()))
+    return packages, registries
+
+
+# ---- a small YAML reader -------------------------------------------------------------------------
+
+class Unreadable(ValueError):
+    pass
+
+
+def yaml_scalar(text):
+    text = text.strip()
+    if not text:
+        return None
+    if text[0] in "'\"":
+        quote = text[0]
+        end = text.find(quote, 1)
+        while quote == "'" and end != -1 and text[end + 1:end + 2] == "'":
+            end = text.find(quote, end + 2)
+        if end == -1 or text[end + 1:].strip():
+            raise Unreadable(f"an unclosed or trailing quote: {text}")
+        body = text[1:end]
+        return body.replace("''", "'") if quote == "'" else body
+    if text in ("{}", "[]"):
+        return {} if text == "{}" else []
+    if text[0] in "&*!|>[{%@`":
+        raise Unreadable(f"anchors, tags, flow and block scalars are not read: {text}")
+    return text
+
+
+def strip_comment(line):
+    """The line without a # comment (outside quotes)."""
+    quote = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (index == 0 or line[index - 1] in " \t"):
+            return line[:index]
+    return line
+
+
+def split_key(content):
+    if content[0] in "'\"":
+        quote = content[0]
+        end = content.find(quote, 1)
+        if end == -1 or content[end + 1:end + 2] != ":":
+            raise Unreadable(f"cannot read the key in: {content}")
+        return content[1:end], content[end + 2:]
+    match = re.match(r"([^:]+?):(?:\s+(.*)|$)", content)
+    if not match:
+        raise Unreadable(f"cannot read: {content}")
+    return match.group(1).strip(), match.group(2) or ""
+
+
+def read_yaml(text):
+    """Block mappings and sequences of plain or quoted scalars: what pnpm-workspace.yaml and
+    .yarnrc.yml hold. Anything else raises Unreadable."""
+    lines = []
+    for raw in text.splitlines():
+        if "\t" in raw[:len(raw) - len(raw.lstrip())]:
+            raise Unreadable("a tab in the indentation")
+        content = strip_comment(raw).rstrip()
+        if content.strip() and content.strip() != "---":
+            lines.append((len(content) - len(content.lstrip()), content.strip()))
+
+    def block(index, indent):
+        if index >= len(lines):
+            return None, index
+        if lines[index][1].startswith("- ") or lines[index][1] == "-":
+            items = []
+            while index < len(lines) and lines[index][0] == indent and lines[index][1][:1] == "-":
+                rest = lines[index][1][1:].strip()
+                if re.match(r"[^'\"]+?:(\s|$)", rest):
+                    raise Unreadable(f"a mapping inside a sequence: {rest}")
+                items.append(yaml_scalar(rest))
+                index += 1
+            return items, index
+        mapping = {}
+        while index < len(lines) and lines[index][0] == indent:
+            key, rest = split_key(lines[index][1])
+            if key in mapping:
+                raise Unreadable(f"{key} appears twice")
+            index += 1
+            if rest.strip():
+                mapping[key] = yaml_scalar(rest)
+            elif index < len(lines) and (lines[index][0] > indent
+                                         or (lines[index][0] == indent and lines[index][1][:1] == "-")):
+                mapping[key], index = block(index, lines[index][0])
+            else:
+                mapping[key] = None
+        return mapping, index
+
+    if not lines:
+        return {}
+    value, index = block(0, lines[0][0])
+    if index != len(lines):
+        raise Unreadable(f"cannot read the indentation near: {lines[index][1]}")
+    return value
+
+
+# ---- what each file points at --------------------------------------------------------------------
+
+class Reader:
+    """Collects every item a candidate's package-manager files point at: (kind, subject, where).
+
+    kind is npm, go, tool, source or registry (approved by a decision) or refused (always sent back)."""
+
+    def __init__(self, root, files):
+        self.root, self.files, self.items = root, files, []
+        self.internal, self.own = set(), {}  # Go modules inside the candidate; a go.mod's own module
+
+    def add(self, kind, subject, where):
+        self.items.append((kind, subject, where))
+
+    def text(self, name):
+        return (self.root / name).read_bytes().decode("utf-8", errors="replace")
+
+    def inside(self, folder, path):
+        """True when path, relative to folder (both relative to the candidate), stays inside it."""
+        if path.startswith("/") or re.match(r"[A-Za-z]:[\\/]", path):
+            return False
+        joined = posixpath.normpath(posixpath.join(folder, path.replace("\\", "/")))
+        return joined != ".." and not joined.startswith("../")
+
+    # npm ------------------------------------------------------------------------------------------
+
+    def spec(self, name, spec, folder, where, catalogs):
+        if not isinstance(spec, str):
+            self.add("refused", f"{where}: {name} has a version spec that is not text", where)
+            return
+        spec = spec.strip()
+        if spec.startswith("workspace:"):
+            return
+        if spec.startswith(("file:", "link:")):
+            if not self.inside(folder, spec.split(":", 1)[1]):
+                self.add("refused", f"{where}: {name} points outside the candidate ({spec})", where)
+            return
+        if spec.startswith("npm:"):
+            target = spec[4:]
+            at = target.rfind("@")
+            self.spec(target[:at] if at > 0 else target, target[at + 1:] if at > 0 else "*", folder,
+                      f"{where} ({name} is an alias of {spec})", catalogs)
+            return
+        if spec.startswith("catalog:"):
+            catalog = spec[len("catalog:"):] or "default"
+            entry = catalogs.get(catalog, {}) if isinstance(catalogs.get(catalog), dict) else {}
+            if name not in entry:
+                self.add("refused", f"{where}: {name} names catalog {catalog}, which has no entry for it", where)
+            return  # each catalog entry is itself checked where the catalog is read
+        if SOURCE.fullmatch(spec) or GITHUB_SHORTHAND.fullmatch(spec):
+            self.add("source", spec, f"{where} ({name})")
+            return
+        self.add("npm", name, where)
+
+    def target(self, selector):
+        """The package an override selector names: the last one in `a>b`, `**/b`, `a/b`, `b@1`."""
+        last = selector.split(">")[-1].strip()
+        parts, names = [part for part in last.split("/") if part and part != "**"], []
+        while parts:
+            part = parts.pop(0)
+            names.append(f"{part}/{parts.pop(0)}" if part.startswith("@") and parts else part)
+        name = names[-1] if names else last
+        at = name.rfind("@")
+        return name[:at] if at > 0 else name
+
+    def overrides(self, table, folder, where, catalogs, nested=False):
+        if not isinstance(table, dict):
+            self.add("refused", f"{where} is not a table", where)
+            return
+        for key, value in table.items():
+            name = self.target(key) if key != "." else None
+            if isinstance(value, dict) and nested:
+                if "." in value:
+                    self.spec(name, value["."], folder, f"{where} {key}", catalogs)
+                self.overrides({k: v for k, v in value.items() if k != "."}, folder, f"{where} {key}", catalogs,
+                               nested)
+            elif value == "-":
+                continue  # pnpm: removes the dependency
+            else:
+                self.spec(name, value, folder, f"{where} {key}", catalogs)
+
+    def extensions(self, table, folder, where, catalogs):
+        if not isinstance(table, dict):
+            self.add("refused", f"{where} is not a table", where)
+            return
+        for key, extension in table.items():
+            if not isinstance(extension, dict):
+                self.add("refused", f"{where} {key} is not a table", where)
+                continue
+            for field in NPM_FIELDS:
+                for name, spec in (extension.get(field) or {}).items():
+                    self.spec(name, spec, folder, f"{where} {key} {field}", catalogs)
+
+    def package_json(self, name, catalogs):
+        folder = posixpath.dirname(name)
+        try:
+            data = json.loads(self.text(name))
+        except ValueError:
+            self.add("refused", f"{name} is not valid JSON", name)
+            return
+        if not isinstance(data, dict):
+            self.add("refused", f"{name} is not a JSON object", name)
+            return
+        for field in NPM_FIELDS:
+            table = data.get(field) or {}
+            if not isinstance(table, dict):
+                self.add("refused", f"{name} {field} is not a table", name)
+                continue
+            for package, spec in table.items():
+                self.spec(package, spec, folder, f"{name} {field}", catalogs)
+        if "overrides" in data:
+            self.overrides(data["overrides"], folder, f"{name} overrides", catalogs, nested=True)
+        if "resolutions" in data:
+            self.overrides(data["resolutions"], folder, f"{name} resolutions", catalogs)
+        pnpm = data.get("pnpm") or {}
+        if isinstance(pnpm, dict):
+            if "overrides" in pnpm:
+                self.overrides(pnpm["overrides"], folder, f"{name} pnpm.overrides", catalogs)
+            if "packageExtensions" in pnpm:
+                self.extensions(pnpm["packageExtensions"], folder, f"{name} pnpm.packageExtensions", catalogs)
+        manager = data.get("packageManager")
+        if manager is not None and not (isinstance(manager, str) and PACKAGE_MANAGER.fullmatch(manager)):
+            self.add("refused", f"{name} packageManager must name a plain name@version, like the seeds' "
+                                f"(pnpm@12.21.0): {manager!r}", name)
+
+    def workspace(self, name):
+        """pnpm-workspace.yaml: its catalogs, and the overrides and settings it holds."""
+        folder = posixpath.dirname(name)
+        try:
+            data = read_yaml(self.text(name)) or {}
+            if not isinstance(data, dict):
+                raise Unreadable("the top level is not a mapping")
+        except Unreadable as exc:
+            self.add("refused", f"{name}: Vesper cannot read it safely ({exc}); use plain block mappings", name)
+            return {}
+        catalogs = {}
+        if "catalog" in data:
+            catalogs["default"] = data["catalog"] or {}
+        for key, value in (data.get("catalogs") or {}).items():
+            if key == "default" and "catalog" in data:
+                self.add("refused", f"{name} defines the default catalog twice", name)
+            catalogs[key] = value or {}
+        for catalog, entries in catalogs.items():
+            if not isinstance(entries, dict):
+                self.add("refused", f"{name} catalog {catalog} is not a mapping", name)
+                continue
+            for package, spec in entries.items():
+                self.spec(package, spec, folder, f"{name} catalog {catalog}", {})
+        if "overrides" in data:
+            self.overrides(data["overrides"] or {}, folder, f"{name} overrides", catalogs)
+        if "packageExtensions" in data:
+            self.extensions(data["packageExtensions"] or {}, folder, f"{name} packageExtensions", catalogs)
+        for key in ("pnpmfile", "globalPnpmfile"):
+            if key in data:
+                self.add("refused", f"{name} names a hook file with {key}", name)
+        self.registries(name, {key: value for key, value in data.items()
+                               if key == "registry" or (key.startswith("@") and key.endswith(":registry"))})
+        if isinstance(data.get("registries"), dict):
+            self.registries(name, data["registries"])
+        return catalogs
+
+    def registries(self, name, settings):
+        for key, url in settings.items():
+            if not isinstance(url, str):
+                self.add("refused", f"{name} {key} is not a URL", name)
+            elif normal_registry(url) != PUBLIC_REGISTRY:
+                self.add("registry", normal_registry(url), f"{name} {key}")
+
+    def npmrc(self, name):
+        settings = {}
+        for line in self.text(name).splitlines():
+            line = line.strip()
+            if not line or line[0] in "#;" or "=" not in line:
+                continue
+            key, value = (part.strip() for part in line.split("=", 1))
+            if key in ("pnpmfile", "global-pnpmfile"):
+                self.add("refused", f"{name} names a hook file with {key}", name)
+            elif key == "registry" or re.fullmatch(r"@[^:]+:registry", key):
+                settings[key] = value.strip("'\"")
+        self.registries(name, settings)
+
+    def yarnrc(self, name):
+        try:
+            data = read_yaml(self.text(name)) or {}
+            if not isinstance(data, dict):
+                raise Unreadable("the top level is not a mapping")
+        except Unreadable as exc:
+            self.add("refused", f"{name}: Vesper cannot read it safely ({exc})", name)
+            return
+        for key in ("yarnPath", "plugins"):
+            if key in data:
+                self.add("refused", f"{name} sets {key}, which runs code Vesper has not approved", name)
+        if "npmRegistryServer" in data:
+            self.registries(name, {"npmRegistryServer": data["npmRegistryServer"]})
+        for scope, settings in (data.get("npmScopes") or {}).items():
+            if isinstance(settings, dict) and "npmRegistryServer" in settings:
+                self.registries(name, {f"npmScopes.{scope}.npmRegistryServer": settings["npmRegistryServer"]})
+        if "packageExtensions" in data:
+            self.extensions(data["packageExtensions"] or {}, posixpath.dirname(name), f"{name} packageExtensions",
+                            {})
+
+    # Go -------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def directives(text):
+        """[(verb, words, indirect)] of a go.mod or go.work, blocks unfolded."""
+        found, verb = [], None
+        for raw in text.splitlines():
+            line, _, comment = raw.partition("//")
+            indirect = comment.strip() == "indirect" or comment.strip().startswith("indirect;")
+            # Go's lexer reads ( and ) as tokens of their own: `require(` opens a block too.
+            words = [word.strip('"`') for word in line.replace("(", " ( ").replace(")", " ) ").split()]
+            if not words:
+                continue
+            if verb:
+                if words == [")"]:
+                    verb = None
+                else:
+                    found.append((verb, words, indirect))
+            elif words[-1] == "(" and len(words) == 2:
+                verb = words[0]
+            else:
+                found.append((words[0], words[1:], indirect))
+        return found
+
+    def go_file(self, name):
+        folder = posixpath.dirname(name)
+        entries = self.directives(self.text(name))
+        for verb, words, _ in entries:
+            if verb == "module" and words:
+                self.own[name] = words[0]
+            elif verb == "replace" and "=>" in words:
+                old, new = words[0], words[words.index("=>") + 1:]
+                if not new:
+                    continue
+                if new[0].startswith(("./", "../", "/")) or new[0] in (".", ".."):
+                    if self.inside(folder, new[0]):
+                        self.internal.add(old)
+                    else:
+                        self.add("refused", f"{name}: replace {old} points outside the candidate ({new[0]})", name)
+                else:
+                    self.add("go", new[0], f"{name} replace {old}")
+            elif verb == "use" and words:
+                if not self.inside(folder, words[0]):
+                    self.add("refused", f"{name}: use points outside the candidate ({words[0]})", name)
+                    continue
+                used = posixpath.normpath(posixpath.join(folder, words[0], "go.mod"))
+                if used in self.files and self.files[used][0] is not None:
+                    module = next((w[0] for v, w, _ in self.directives(self.text(used)) if v == "module" and w),
+                                  None)
+                    if module:
+                        self.internal.add(module)
+        return entries
+
+    def go_requires(self, name, entries):
+        for verb, words, indirect in entries:
+            if verb == "require" and words and not indirect:
+                self.add("go", words[0], f"{name} require")
+            elif verb == "tool" and words:
+                self.add("tool", words[0], f"{name} tool")
+
+    # all ------------------------------------------------------------------------------------------
+
+    def read(self):
+        names = sorted(name for name, (digest, _) in self.files.items()
+                       if digest is not None and PurePosixPath(name).name in READ)
+        catalogs = {}
+        for name in names:
+            if PurePosixPath(name).name == "pnpm-workspace.yaml":
+                catalogs[posixpath.dirname(name)] = self.workspace(name)
+        go = {}
+        for name in names:
+            base = PurePosixPath(name).name
+            if base == "package.json":
+                self.package_json(name, self.catalogs_for(name, catalogs))
+            elif base == ".npmrc":
+                self.npmrc(name)
+            elif base == ".yarnrc.yml":
+                self.yarnrc(name)
+            elif base in ("go.mod", "go.work"):
+                go[name] = self.go_file(name)
+        for name, entries in go.items():
+            self.go_requires(name, entries)
+        own = set(self.own.values())
+        return [(kind, subject, where) for kind, subject, where in self.items
+                if not (kind == "go" and subject in self.internal)
+                and not (kind == "tool" and any(subject == module or subject.startswith(module + "/")
+                                                for module in own | self.internal))]
+
+    @staticmethod
+    def catalogs_for(name, catalogs):
+        """The catalogs of the nearest pnpm-workspace.yaml at or above the package.json."""
+        folder = posixpath.dirname(name)
+        while True:
+            if folder in catalogs:
+                return catalogs[folder]
+            if not folder:
+                return {}
+            folder = posixpath.dirname(folder)
+
+
+def approves(packages, kind, subject):
+    """A tool directive names a package path: approved when it is an approved module or inside one."""
+    if kind == "tool":
+        return any(subject == module or subject.startswith(module + "/") for module in packages)
+    return subject in packages
+
+
+def unapproved(items, packages, registries):
+    for kind, subject, where in items:
+        if kind == "refused":
+            yield (kind, subject), subject
+        elif kind == "registry" and subject not in registries:
+            yield (kind, subject), f"{where}: registry {subject} (only the public npm registry, or one a decision names)"
+        elif kind in ("npm", "go", "source", "tool") and not approves(packages, kind, subject):
+            yield (kind, subject), f"{where}: {subject}"
+
+
+def check(root, files, packages, registries, *, baseline, git_mode=False):
+    """Every problem with the candidate at root (its inventory `files`, ignored build directories
+    already left out), as plain-language lines; [] when it adds nothing unapproved. baseline is
+    (root, inventory) of the accepted snapshot: a pnpmfile counts when it is added or changed, and
+    in Git mode only what the candidate adds over it counts."""
+    base_root, base_files = baseline
+    found = list(unapproved(Reader(root, files).read(), packages, registries))
+    for name, (digest, _) in sorted(files.items()):
+        if digest is not None and PurePosixPath(name).name in PNPMFILES and base_files.get(name, [None])[0] != digest:
+            found.append((("refused", name), f"{name} is added or changed; its hooks can rewrite any dependency"))
+    if git_mode:
+        before = {key for key, _ in unapproved(Reader(base_root, base_files).read(), packages, registries)}
+        found = [(key, line) for key, line in found if key not in before]
+    lines = []
+    for _, line in found:
+        if line not in lines:
+            lines.append(line)
+    return lines
+
+
+def refusal(problems):
+    return ("Packages no accepted owner decision approves (P4-T14): " + "; ".join(problems)
+            + ". Ask the planner: the owner approves a package through a decision's packages in "
+              "plan/planning.json (team/skills/owner-decisions/SKILL.md); never add one on your own.")
