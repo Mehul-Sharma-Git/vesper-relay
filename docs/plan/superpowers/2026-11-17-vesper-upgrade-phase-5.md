@@ -77,7 +77,7 @@ Depends on: P2-T2, P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-rele
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T4: Evaluation bench and scorecard
-Depends on: P5-T1, P5-T2, P5-T9 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
+Depends on: P5-T1, P5-T2, P5-T9, P5-T10 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T4 and every file under its "Read first"
