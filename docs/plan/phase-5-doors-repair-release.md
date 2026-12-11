@@ -60,7 +60,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   `next_reset`, `record_reading`), `builder/sandbox/__init__.py` (`HOME` is a tmpfs: the CLI's
   session transcript is gone with the container), `builder/design.py` (`draft_design`),
   `builder/qa.py` (`draft_checks`), `builder/planning.py` (the critique), `builder/exploratory.py`,
-  `builder/spike.py`, `builder/process.py` (`kept_awake`), P4-T0 and P4-T13 in the phase 4 file.
+  `builder/spike.py`, `builder/process.py` (`kept_awake`), `builder/doctor.py` (each brain's checks),
+  P4-T0 and P4-T13 in the phase 4 file.
 - **Change:**
   1. **Detect.** Each adapter declares how its CLI reports a plan limit (its `limit_hit(text)`
      returns the limit, session or weekly, and the reset time when the text gives one, else None).
@@ -152,7 +153,9 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      critique, `review`, `run` (resuming any kept call), the exploratory session, `export`; or, when
      the next step is the owner's (the recommended set, approval, a decision, a design pick, a
      rating, where to export) or the planner's, which the host assistant does (write or revise the
-     plan after `start`, answer a critique's blockers, write the note for a design round), prints
+     plan after `start`, revise the plan for a critique's blockers, write the note for a design round;
+     for a critique blocker it names both ways on: the planner revises the plan, or the owner runs
+     `decide F_ID --fix` or `--accept-risk`), prints
      exactly what to do, says whose step it is, and stops. `export` runs only with the destination
      the owner gave (`--to DIR`); without one it is the owner's step. It is safe to run any number of
      times, takes `--wait` (P5-T9) and says what it did in one line per step.
