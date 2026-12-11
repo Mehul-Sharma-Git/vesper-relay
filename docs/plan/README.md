@@ -228,10 +228,13 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | done |
 | P4-T14 | Every framework and library choice put to the owner (a recommended set; owner, 6 Dec 2026) | P4-T6, P4-T7, P4-T8 | L | done |
 | P4-G | Phase 4 gate | P4-T0..T14 | M | todo |
-| P5-T1 | Local connector (MCP server) | P2-T2, P4-G | M | todo |
+| P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G | L | todo |
+| P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
+| P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
+| P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11 | M | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
-| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2 | L | todo |
+| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10 | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |

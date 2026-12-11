@@ -28,6 +28,159 @@ criteria agreed before it runs.
 
 ---
 
+## Runs across plan limits (P5-T9, P5-T10, P5-T11; first in phase 5)
+
+**Owner, 11 Dec 2026 (during P4-G):** a real project, planning to production, crosses the plan's
+5-hour and weekly limits many times. Vesper must carry it across them: a limit is a pause, work
+done before it is kept, and the run continues from where it stopped, with the owner needed only
+for the owner's own steps. P4-G lost five planning rounds to limits and timeouts (appendix B,
+findings 84 to 88). These three tasks come first in phase 5: P5-T1's connector calls `vesper
+continue` (P5-T11) instead of re-implementing resumption, and P5-T4's bench, the heaviest user of
+the plan, runs on P5-T9 and measures the planning flow P5-T10 fixes.
+
+What the agent CLIs offer (official docs, read 11 Dec 2026): a limit hit is reported as text only
+("You've hit your session limit · resets 3:45pm"; seen in P4-G as "You've hit your 5-hour limit ·
+resets 6:10pm (UTC)"), with no documented JSON code or timestamp; a headless session resumes with
+its whole conversation (`claude -p --resume <session_id>`, the id in `--output-format json`; the
+tool flags passed again; transcripts in the CLI's config folder for 30 days; Codex: `codex exec
+resume <id>`, never with `--ephemeral`); neither `claude -p` nor `codex exec` waits out a limit (only
+interactive Claude Code does), so Vesper owns the wait; the only documented machine-readable plan
+usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
+(`used_percentage`, `resets_at`) for Pro and Max, not documented for `-p` runs.
+
+## P5-T9 — A limit is a pause: keep the work, resume, wait
+
+- **Why:** today a worker that hits the limit inside an attempt fails it ("the worker failed",
+  kind `provider`), using one of the job's attempts and losing its edits; the planning-stage writers
+  (`draft-design`, `draft-checks`, `review-plan`, `explore`, `spike`) lose the whole round; and
+  nobody resumes until the owner reruns by hand.
+- **Read first:** `builder/brains/__init__.py` (`launch`, `run_brain`, `note_call`), each adapter in
+  `builder/brains/` (`summary`, the worker command), `builder/runner.py` (`run_jobs`, `finish`,
+  `FAILURE_LABELS`, the `paused_for_limits` status), `builder/usage.py` (the reserve guard,
+  `next_reset`, `record_reading`), `builder/sandbox/__init__.py` (`HOME` is a tmpfs: the CLI's
+  session transcript is gone with the container), `builder/design.py` (`draft_design`),
+  `builder/qa.py` (`draft_checks`), `builder/planning.py` (the critique), `builder/exploratory.py`,
+  `builder/spike.py`, `builder/process.py` (`kept_awake`), `builder/doctor.py` (each brain's checks),
+  P4-T0 and P4-T13 in the phase 4 file.
+- **Change:**
+  1. **Detect.** Each adapter declares how its CLI reports a plan limit (its `limit_hit(text)`
+     returns the limit, session or weekly, and the reset time when the text gives one, else None).
+     Claude Code: the "You've hit your … limit · resets …" result text, with or without a time
+     zone (none means local time). Codex and Gemini CLI: their observed texts, from a recorded
+     sample each; an adapter with none declares `limit_hit = None` and keeps today's behaviour,
+     and `vesper doctor` says so for each configured brain on it (Codex is the owner's intended
+     reviewer, 00-context: record its sample the first time it is seen).
+  2. **A limit is a pause, never a failure.** A call that stopped on a limit gets outcome `limit`:
+     in `run` the attempt is not counted, not failed and not reviewed; the run is
+     `paused_for_limits` with `resets_at` (the parsed time, else the guard's `next_reset`, else
+     unknown) and `resume`, as the guard's pause is. The hit is recorded in the usage ledger as a
+     reading of 100 % for that limit at that time (it calibrates the guard).
+  3. **Keep the work.** The stopped call's workspace is kept under the run's control folder with
+     its log and, for an adapter that can resume, its session: Claude Code runs with a per-call
+     session folder mounted into the sandbox (`CLAUDE_CONFIG_DIR` or the transcripts folder) and
+     its `session_id` is read from the JSON reply; Codex keeps its rollout files the same way.
+  4. **Resume where it stopped.** The next `run` (or the same planning command run again) resumes
+     the kept call: the same session (`--resume <id>`, the same tool flags, a short "the limit has
+     reset; continue the task" prompt) when the transcript is small enough to be cheaper than a fresh
+     start, else a fresh session given the kept workspace, its diff against the attempt's start and
+     the last summary. A resumed call is still a call of the same attempt or round: the gates, scope
+     checks, dependency check and independent review run on what it finally hands off, as before.
+  5. **Wait.** `run --wait` (and the planning commands' `--wait`) sleep until `resets_at` plus two
+     minutes, keeping the Mac awake (`kept_awake`), then continue; with no reset time they wait for
+     a fresh reading (`vesper usage record`). They stop for every owner step (an approval, a
+     decision, a design pick) and say what it is; on macOS they post a notification.
+  6. **Planning-stage writers keep what they wrote.** A `draft-design` or `draft-checks` round that
+     stops on a limit or its time limit keeps its workspace for the next round to resume (step 4)
+     instead of discarding it (findings 84 and 87's timeout).
+  7. `docs/USAGE.md` explains pausing, `--wait` and resuming.
+- **Do not:** stop an attempt that is running (the guard acts only between attempts, owner 4 Dec
+  2026); count a limit as an attempt or as a reviewer's verdict; skip any gate, scope check,
+  dependency check or review for resumed work; resume a session across a changed plan digest;
+  retry in a loop with no reset time; read or copy the user's own interactive session files.
+- **Acceptance:** tests with a stand-in CLI that prints each adapter's limit text and exits 1:
+  the attempt is not counted and the run is `paused_for_limits` with the parsed reset; the
+  workspace and session are kept; the next `run` resumes the same session (argv carries `--resume`
+  and the same tool flags) and the candidate then goes through gates and review; a planning round
+  stopped on a limit or its time limit keeps its work and the next round resumes it; `run --wait`
+  waits until the reset (an injected clock) and continues, and stops at an owner step; an adapter
+  with no `limit_hit` behaves as today.
+
+## P5-T10 — Planning-stage writers: guarded, told their shapes, scoped safely
+
+- **Why:** P4-G's designer and QA rounds were unguarded (finding 84), were discarded whole for one
+  out-of-scope file (85), were not told the shapes `review` checks (86) or the plan's depth (87),
+  and round 1 built three hi-fi mocks where the role asks for sketches first (88).
+- **Read first:** `builder/design.py` (`DRAFT_TASK`, `draft_design`, `check_artifacts`),
+  `builder/team.py` (`validate_design`), `builder/qa.py` (`DRAFT_TASK`, `draft_checks`),
+  `builder/usage.py` (the guard, `project_attempt`), `builder/planning.py` (depth),
+  `team/roles/designer.md`, `team/roles/qa.md`, appendix B findings 84 to 88.
+- **Change:**
+  1. **Guard.** `draft-design`, `draft-checks`, `review-plan`, `explore` and `spike` are estimated
+     and checked by the reserve guard before they start, like an attempt, and pause the same way.
+  2. **Scope.** A round that also changed files outside its scope copies the in-scope changes,
+     refuses only the others (named in the result, kept in the round's folder for the owner), and
+     never loses the rest. The task text names which plan files are read-only.
+  3. **Shapes.** `DRAFT_TASK` states the exact shapes `review` checks (`design.json`'s keys,
+     `brief.json`'s string lists, W3C colour and dimension values, `components.json`'s name lists,
+     `motion.json`'s timed entries), and `draft-design` runs `validate_design` and the artifact
+     checks at the end of the round and, when they fail, resumes the designer's session (P5-T9) with
+     the errors to fix within the same round, before anything is copied;
+     only folders under `directions/` count as directions.
+  4. **Depth and notes for QA.** `draft-checks` tells QA the plan's depth and takes `--task`, like
+     `draft-design`.
+  5. **Sketch first.** Round 1 is sketches only (`kit/sketch.py`), rendered at 375 and 1280 px in
+     light; hi-fi, dark and the state matrix are for the chosen direction. Before the pick the
+     designer gets the behaviour contract (ids, labels, states), not layout rules; `validate_design`
+     refuses directions whose sketches place their regions nearly alike (or that name the same
+     interaction model).
+- **Do not:** widen what a planning writer may change; copy out-of-scope edits; weaken
+  `validate_design`.
+- **Acceptance:** tests: each planning writer pauses before it starts when the guard projects past
+  the reserve; a round that edited `plan/design.md` keeps its `plan/design/` work and names the
+  refused file; a draft that breaks a shape is told the error in the same round (a stand-in designer
+  fixes it when resumed with the errors); `draft-checks` passes the depth and the note; round 1 with hi-fi
+  mocks or three look-alike sketches is refused.
+
+## P5-T11 — `vesper continue` and automatic usage readings
+
+- **Why:** across many windows the owner (or the host assistant) must know which command comes
+  next; today that lives in a chat session (`/next-task`, `/phase-gate`), not in Vesper. And the
+  guard sees only readings the owner pastes, never the host assistant's own use.
+- **Read first:** `vesper.py` (the commands), `builder/runner.py` (`status`), `builder/usage.py`
+  (`record_reading`), `builder/wizard.py` (`vesper setup`), P5-T9, P5-T1 (which will call this).
+- **Change:**
+  1. **`vesper continue`** reads the run's state and does the next safe step: a planning round, the
+     critique, `review`, `run` (resuming any kept call), the exploratory session, `export`; or, when
+     the next step is the owner's (the recommended set, approval, a decision, a design pick, a
+     rating, where to export) or the planner's, which the host assistant does (write or revise the
+     plan after `start`, revise the plan for a critique's blockers, write the note for a design round;
+     for a critique blocker it names both ways on: the planner revises the plan, or the owner runs
+     `decide F_ID --fix` or `--accept-risk`), prints
+     exactly what to do, says whose step it is, and stops. `export` runs only with the destination
+     the owner gave (`--to DIR`); without one it is the owner's step. It is safe to run any number of
+     times, takes `--wait` (P5-T9) and says what it did in one line per step.
+  2. **Readings without pasting.** `vesper setup` offers to install a status-line hook for the
+     owner's interactive Claude Code that records `rate_limits` (five-hour and seven-day
+     `used_percentage` and `resets_at`) into the usage ledger, at most once a minute (an existing
+     `statusLine` setting is shown to the owner and kept: the hook runs it and passes its output
+     through, never replacing it silently); the guard
+     uses the newest reading from it or from `vesper usage record`. First check in a spike whether
+     the status line's data reaches `-p` runs; if it does, the sandboxed calls record too.
+  3. **Whole-project schedule.** `review` shows the plan's estimate as windows and days at the
+     owner's reserve (for example "about 6 five-hour windows over 2 to 3 days").
+  4. `docs/USAGE.md` explains `continue` and the hook; `SETUP-draft.md` the hook's setup.
+- **Do not:** take an owner step (approve, decide, accept a risk, pick, rate) or answer a
+  confirmation; install the hook without asking; read anything from the status line but the
+  rate-limit fields.
+- **Acceptance:** tests: `continue` from each run state does the right next step, or prints the
+  owner's or the planner's step (naming whose) and stops, including a run just started, a critique
+  with blockers and an export with no destination; run twice in a row it does no step twice; the
+  hook script turns a sample status-line JSON into one ledger reading, ignores JSON without
+  `rate_limits`, and keeps an existing status line's output; the plan sheet shows the estimate in
+  windows and days.
+
+---
+
 ## P5-T1 — Local connector (MCP server)
 
 - **Why:** makes Vesper usable from any AI app that supports MCP connectors, not only
@@ -35,14 +188,17 @@ criteria agreed before it runs.
 - **Change:** `vesper mcp` runs a standard-library MCP server over stdio (implement the
   JSON-RPC framing directly; no SDK, to keep the runner dependency-free). Tools:
   `start_run`, `list_runs`, `show_plan` (returns plan files and wireframe paths),
-  `review_plan` (digest + estimate), `request_approval`, `run_next`, `status`,
+  `review_plan` (digest + estimate), `request_approval`, `run_next` (it calls `vesper continue`,
+  P5-T11, and returns its step line, or the owner's or the planner's step it stopped at), `status`,
   `show_backlog`, `export`. Approval tools only *request* approval; confirmation happens
   through the human confirmer (P2-T2, `mcp-elicitation` or `macos-dialog`), and the
   elicitation shows the action's plain-language approval sheet (P2-T2 item 4). Long runs return
   immediately with a run ID; `status` polls.
 - **Do not:** expose any tool that confirms an approval, applies a patch or accepts a risk
   without the human confirmer; expose raw file writes.
-- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; approval
+- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
+  returns what `vesper continue` did or the step it stopped at, and continues a run paused for
+  limits after its reset (P5-T9); approval
   tools refuse without a confirmer result; an elicitation carries the action's approval
   sheet; setup instructions for Claude Code and the Claude
   desktop app in `docs/SETUP.md`.
