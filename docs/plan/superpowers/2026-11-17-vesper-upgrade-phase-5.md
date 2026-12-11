@@ -10,8 +10,41 @@
 ## Global constraints
 No third-party imports in the runner; never weaken plan digests, scope checks, read-only review copies, independent review, human-only approvals or the Git bridge; one task per session on its own branch; stop and ask on any conflict with `docs/plan/00-context.md`.
 
+## Task P5-T9: A limit is a pause: keep the work, resume, wait
+Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T9
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T9 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t9`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
+## Task P5-T10: Planning-stage writers: guarded, told their shapes, scoped safely
+Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T10
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T10 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t10`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
+## Task P5-T11: `vesper continue` and automatic usage readings
+Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T11
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T11 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t11`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T1: Local connector (MCP server)
-Depends on: P2-T2, P4-G · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T1
+Depends on: P2-T2, P4-G, P5-T11 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T1
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T1 and every file under its "Read first"
@@ -44,7 +77,7 @@ Depends on: P2-T2, P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-rele
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T4: Evaluation bench and scorecard
-Depends on: P5-T1, P5-T2 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
+Depends on: P5-T1, P5-T2, P5-T9 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T4 and every file under its "Read first"
