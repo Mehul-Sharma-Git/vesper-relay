@@ -36,7 +36,7 @@ done before it is kept, and the run continues from where it stopped, with the ow
 for the owner's own steps. P4-G lost five planning rounds to limits and timeouts (appendix B,
 findings 84 to 88). These three tasks come first in phase 5: P5-T1's connector calls `vesper
 continue` (P5-T11) instead of re-implementing resumption, and P5-T4's bench, the heaviest user of
-the plan, runs on P5-T9.
+the plan, runs on P5-T9 and measures the planning flow P5-T10 fixes.
 
 What the agent CLIs offer (official docs, read 11 Dec 2026): a limit hit is reported as text only
 ("You've hit your session limit · resets 3:45pm"; seen in P4-G as "You've hit your 5-hour limit ·
@@ -66,7 +66,9 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      returns the limit, session or weekly, and the reset time when the text gives one, else None).
      Claude Code: the "You've hit your … limit · resets …" result text, with or without a time
      zone (none means local time). Codex and Gemini CLI: their observed texts, from a recorded
-     sample each; an adapter with none declares `limit_hit = None` and keeps today's behaviour.
+     sample each; an adapter with none declares `limit_hit = None` and keeps today's behaviour,
+     and `vesper doctor` says so for each configured brain on it (Codex is the owner's intended
+     reviewer, 00-context: record its sample the first time it is seen).
   2. **A limit is a pause, never a failure.** A call that stopped on a limit gets outcome `limit`:
      in `run` the attempt is not counted, not failed and not reviewed; the run is
      `paused_for_limits` with `resets_at` (the parsed time, else the guard's `next_reset`, else
@@ -120,7 +122,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   3. **Shapes.** `DRAFT_TASK` states the exact shapes `review` checks (`design.json`'s keys,
      `brief.json`'s string lists, W3C colour and dimension values, `components.json`'s name lists,
      `motion.json`'s timed entries), and `draft-design` runs `validate_design` and the artifact
-     checks at the end of the round, giving the designer the errors to fix in the same call;
+     checks at the end of the round and, when they fail, resumes the designer's session (P5-T9) with
+     the errors to fix within the same round, before anything is copied;
      only folders under `directions/` count as directions.
   4. **Depth and notes for QA.** `draft-checks` tells QA the plan's depth and takes `--task`, like
      `draft-design`.
@@ -134,7 +137,7 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 - **Acceptance:** tests: each planning writer pauses before it starts when the guard projects past
   the reserve; a round that edited `plan/design.md` keeps its `plan/design/` work and names the
   refused file; a draft that breaks a shape is told the error in the same round (a stand-in designer
-  fixes it on the second turn); `draft-checks` passes the depth and the note; round 1 with hi-fi
+  fixes it when resumed with the errors); `draft-checks` passes the depth and the note; round 1 with hi-fi
   mocks or three look-alike sketches is refused.
 
 ## P5-T11 — `vesper continue` and automatic usage readings
@@ -148,11 +151,16 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   1. **`vesper continue`** reads the run's state and does the next safe step: a planning round, the
      critique, `review`, `run` (resuming any kept call), the exploratory session, `export`; or, when
      the next step is the owner's (the recommended set, approval, a decision, a design pick, a
-     rating), prints exactly what to do and stops. It is safe to run any number of times, takes
-     `--wait` (P5-T9) and says what it did in one line per step.
+     rating, where to export) or the planner's, which the host assistant does (write or revise the
+     plan after `start`, answer a critique's blockers, write the note for a design round), prints
+     exactly what to do, says whose step it is, and stops. `export` runs only with the destination
+     the owner gave (`--to DIR`); without one it is the owner's step. It is safe to run any number of
+     times, takes `--wait` (P5-T9) and says what it did in one line per step.
   2. **Readings without pasting.** `vesper setup` offers to install a status-line hook for the
      owner's interactive Claude Code that records `rate_limits` (five-hour and seven-day
-     `used_percentage` and `resets_at`) into the usage ledger, at most once a minute; the guard
+     `used_percentage` and `resets_at`) into the usage ledger, at most once a minute (an existing
+     `statusLine` setting is shown to the owner and kept: the hook runs it and passes its output
+     through, never replacing it silently); the guard
      uses the newest reading from it or from `vesper usage record`. First check in a spike whether
      the status line's data reaches `-p` runs; if it does, the sandboxed calls record too.
   3. **Whole-project schedule.** `review` shows the plan's estimate as windows and days at the
@@ -161,10 +169,12 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 - **Do not:** take an owner step (approve, decide, accept a risk, pick, rate) or answer a
   confirmation; install the hook without asking; read anything from the status line but the
   rate-limit fields.
-- **Acceptance:** tests: `continue` from each run state does the right next step or prints the
-  owner's step and stops; run twice in a row it does no step twice; the hook script turns a sample
-  status-line JSON into one ledger reading and ignores JSON without `rate_limits`; the plan sheet
-  shows the estimate in windows and days.
+- **Acceptance:** tests: `continue` from each run state does the right next step, or prints the
+  owner's or the planner's step (naming whose) and stops, including a run just started, a critique
+  with blockers and an export with no destination; run twice in a row it does no step twice; the
+  hook script turns a sample status-line JSON into one ledger reading, ignores JSON without
+  `rate_limits`, and keeps an existing status line's output; the plan sheet shows the estimate in
+  windows and days.
 
 ---
 
@@ -175,14 +185,17 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 - **Change:** `vesper mcp` runs a standard-library MCP server over stdio (implement the
   JSON-RPC framing directly; no SDK, to keep the runner dependency-free). Tools:
   `start_run`, `list_runs`, `show_plan` (returns plan files and wireframe paths),
-  `review_plan` (digest + estimate), `request_approval`, `run_next`, `status`,
+  `review_plan` (digest + estimate), `request_approval`, `run_next` (it calls `vesper continue`,
+  P5-T11, and returns its step line, or the owner's or the planner's step it stopped at), `status`,
   `show_backlog`, `export`. Approval tools only *request* approval; confirmation happens
   through the human confirmer (P2-T2, `mcp-elicitation` or `macos-dialog`), and the
   elicitation shows the action's plain-language approval sheet (P2-T2 item 4). Long runs return
   immediately with a run ID; `status` polls.
 - **Do not:** expose any tool that confirms an approval, applies a patch or accepts a risk
   without the human confirmer; expose raw file writes.
-- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; approval
+- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
+  returns what `vesper continue` did or the step it stopped at, and continues a run paused for
+  limits after its reset (P5-T9); approval
   tools refuse without a confirmer result; an elicitation carries the action's approval
   sheet; setup instructions for Claude Code and the Claude
   desktop app in `docs/SETUP.md`.

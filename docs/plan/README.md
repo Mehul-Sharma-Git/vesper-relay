@@ -234,7 +234,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11 | M | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
-| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9 | L | todo |
+| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10 | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
