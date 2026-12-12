@@ -94,7 +94,7 @@ Dates are 2026. "Owner" is the repository owner.
 | --- | --- |
 | No dollar estimates | Users on subscription plans (the owner: Claude Pro, ChatGPT) pay a fixed fee and have session and weekly limits. Estimates are in % of session and week per account, plus wall time |
 | Reserve | Vesper must leave a user-set reserve of plan usage (suggested 25%) |
-| Guard between attempts | The reserve guard checks before every attempt of a job and may pause between attempts; it never stops during an attempt (owner, 4 Dec 2026, after P3-G finding 74; P4-T0) |
+| Guard between attempts | The reserve guard checks before every attempt of a job and may pause between attempts; it never stops during an attempt (owner, 4 Dec 2026, after P3-G finding 74; P4-T0). An attempt projected above what a window allows over the reserve, which no wait could bring under, starts while the usage so far is below the reserve, with a warning that it may reach the limit (owner, 12 Dec 2026, P4-G finding 93) |
 | Runs across plan limits | A real project crosses the 5-hour and weekly limits many times. A limit hit is a pause, never a failed attempt; the work done before it is kept and the run resumes where it stopped, waiting for the reset on request; the owner is needed only for owner steps; one `vesper continue` does the next step (owner, 11 Dec 2026, during P4-G; P5-T9 to P5-T11, first in phase 5) |
 
 ### Sandbox, config, doors, approvals, self-repair
