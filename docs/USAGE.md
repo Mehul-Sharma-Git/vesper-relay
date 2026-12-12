@@ -245,7 +245,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   account's highest rate); the plan sheet's band stays lowest to highest. If the attempt
   could cross the reserve, `run` stops before it (never during one) with status
   `paused_for_limits` and exit code 3, says when the window should reset, and continues
-  with that attempt, from the accepted work, when you run it again.
+  with that attempt, from the accepted work, when you run it again. An attempt projected
+  above all your reserve leaves on its own, which no wait could bring under, starts while
+  the usage so far is below the reserve, with a note that it may reach the limit.
   `run --start-after HH:MM` waits for that local time first.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
