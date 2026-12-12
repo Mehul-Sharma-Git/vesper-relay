@@ -226,72 +226,95 @@ possible.
   can run planning end to end: the owner answers questions and approves, and nothing reaches an
   engineer before that approval. Today `start` hands the plan to the host assistant, and P4-G's
   critique loop had no end rule (finding 92).
-- **Read first:** `vesper.py` (`start`, `draft-design`, `draft-checks`, `review-plan`),
-  `builder/design.py` (`draft_design`: the planning-stage writer pattern), `builder/qa.py`
-  (`draft_checks`), `builder/planning.py` (`validate_planning`, `review_plan`, depth),
-  `builder/decisions.py` (blockers and `decide`), `builder/approvals.py` (the human-only
-  confirmer), `builder/team.py` (`PROFILES`), `builder/usage.py` (the guard), P5-T9, P5-T10,
-  P5-T11, P5-T12, P4-T14 (the recommended set), P2-T2 (confirmations).
+- **Read first:** `vesper.py` (`start`, `draft-design`, `draft-checks`, `review-plan`, `continue`
+  from P5-T11), `builder/design.py` (`draft_design`: a consult role launched as a worker for one
+  planning round), `builder/qa.py` (`draft_checks`), `builder/planning.py` (`validate_planning`,
+  `review_plan`, depth, the recommended set on the plan sheet), `builder/decisions.py` (blockers and
+  `decide`), `builder/approvals.py` (the human-only confirmer), `builder/team.py` (`PROFILES`,
+  `freeze_team`), `builder/knowledge.py` (`pack`), `builder/usage.py` (the guard), P5-T9, P5-T10,
+  P5-T11, P5-T12, P4-T14 (the recommended set), P2-T2 (confirmations), AGENTS.md.
 - **Change:**
-  1. **Planning-stage writers.** The planner and the tech lead become writers like the designer
-     and QA (`PROFILES`: writer access, run in the sandbox over a copy of `plan/`, `seed/` and
-     `checks/` read-only, the role's pack mounted at `/knowledge`). Each owns named files and, in
-     `plan/planning.json`, named sections:
+  1. **Planning rounds, not new permissions.** The planner and the tech lead keep `consult` access in
+     `PROFILES`, so `freeze_team` still refuses them as job roles. Like `draft_design` and
+     `draft_checks`, a planning round launches the role as a worker for that one call, in the sandbox,
+     over a copy of `plan/` (`seed/` and `checks/` read-only). The planner's round mounts its own pack
+     and the tech lead's (`capabilities.md`, `hosting.md` and the records template are what its
+     owner-decisions skill reads); the tech lead's mounts its own.
+  2. **Who writes what.** Each round may change only what its role owns; a round that also changes
+     something else keeps its own changes, refuses only the others and names them (P5-T10):
 
-     | Role | Files | `planning.json` sections |
+     | Writer | Files | `planning.json` sections |
      | --- | --- | --- |
-     | Planner | `product.md`, `decisions.md`, `questions.json`, `contract.json` (title, delivery, requirements, jobs) | `problem`, `assumptions`, `risks`, `stack`, `threat_model`, `phases`, `decisions`, `impact`, `rationale` |
-     | Tech lead | `architecture.md`, `api-contract.md`, `adr/` | `architecture`, `handoff`, `options`, `components`, `reachability`, `concurrency` |
-     | Designer | `design/`, `design.json`, `design.md` | none |
-     | QA | `acceptance.md`, the checks in `checks/` | `failure_paths`; the contract's `checks` and their job assignments |
+     | Planner | `product.md`, `decisions.md`, `contract.json` (title, delivery, requirements, jobs), `adr/` records decided by the owner, `questions/planner.json` | `problem`, `assumptions`, `risks`, `stack`, `threat_model`, `phases`, `decisions`, `impact`, `rationale` |
+     | Tech lead | `architecture.md`, `api-contract.md`, `adr/` records decided by the technical lead, `questions/technical-lead.json`, `proposals.json` (the stack, framework, API style and library lines it recommends, with alternatives, limits and packages) | `architecture` (except `author` and `revision`), `handoff`, `options`, `components`, `reachability`, `concurrency` |
+     | Designer | `design/`, `design.json`, `design.md`, `questions/designer.json` | none |
+     | QA | `acceptance.md`, the checks in `checks/`, `questions/qa.json` | `failure_paths`; the contract's `checks` and their job assignments |
+     | Vesper | `answers.json`, `estimate` | `version`, `authors` (each round's session id), `architecture.author` and `architecture.revision` (the tech lead's round and role revision), `existing_design` at skip depth |
 
-     A round that changes another role's file or section keeps its own changes, refuses only the
-     others and names them (P5-T10). Vesper writes `estimate` itself (`vesper estimate`).
-  2. **Questions, carried by Vesper.** A writer that needs the owner writes `plan/questions.json`:
-     at most three questions per round, each `{id, kind: decision | fact | preference |
-     confirmation, question, why, options: [{label, limits, consequences}], recommended,
-     decision_id}`. Vesper checks the shape and puts the questions to the owner: in a terminal it
-     asks them one by one; otherwise it prints them, and the owner answers with `vesper answer
-     Q_ID --choice LABEL | --text "…"`. P5-T1's connector asks them through MCP elicitation. Every
-     answer is recorded in `plan/answers.json` with the owner's words and the time. An answer to a
-     `decision` question goes through the human-only confirmer (P2-T2), like an approval: the host
-     assistant can never answer for the owner. "You decide" is recorded as the owner accepting the
-     recommendation in their own words, never as silence.
-  3. **`vesper plan`, one planning round.** From the run's state it runs the next writer: the
-     planner (until it marks the brief ready, with no open questions), then the tech lead (the
-     architecture and records), then the designer (`draft-design`, with its owner rounds), then QA
-     (`draft-checks`), then the critique (`review-plan`). Each writer gets the answers so far and
-     the findings addressed to its files. It stops whenever questions are waiting and says what the
-     owner must do. It is safe to run any number of times, and P5-T11's `vesper continue` calls it.
-     It runs under the reserve guard and keeps stopped rounds (P5-T9, P5-T10).
-  4. **The critique loop has an end.** After a blocking critique, Vesper sends each blocker to the
-     role that owns its path, for at most two fix rounds. After that, or as soon as a blocker can
-     only be settled by the owner, the remaining blockers go to the owner, who decides each with
-     `decide` (fix, or accept the risk). From the second critique on, the critique is told which
-     earlier findings were fixed, so it judges the plan against the same bar instead of a moving one.
-  5. **Recorded answers become records.** The planner drafts each owner decision as an ADR with the
-     options shown and the owner's recorded words (`Status: accepted` only from a recorded
-     answer), and points `planning.json` `decisions` at it.
-  6. **Supervised planning stays.** The host assistant can still write the plan by hand
+     An ADR's `Decided by:` line says whose it is; a record that says the owner decided is accepted
+     only with the confirmed answer it cites (item 4).
+  3. **Questions, carried by Vesper.** Any writer that needs the owner writes its own
+     `questions/<role>.json`: at most three questions per round per writer, each `{id, kind:
+     decision | recommended_set | fact | preference | confirmation, question, why, options:
+     [{label, limits, consequences}], recommended, decision_id}`. A `recommended_set` question is the
+     owner's recommended set (P4-T14): its `lines` are `[{decision_id, recommended, alternatives,
+     limits, packages}]`, it counts as one question, and the owner accepts it whole (`vesper answer
+     Q_ID --accept`) or changes any line (`--line DECISION_ID=LABEL`, repeatable); each line is
+     recorded as the owner's answer. Vesper refuses a question that names a `decision_id`, or whose
+     subject is an owner decision kind (stack, framework, API style, a library, database, hosting,
+     auth, deployment, scope, a risk), unless its kind is `decision` or `recommended_set`. Vesper
+     puts the questions to the owner: in a terminal it asks them one by one; otherwise it prints them
+     and the owner answers with `vesper answer`; P5-T1's connector asks them through MCP elicitation.
+  4. **Every answer is the owner's, and the program checks it.** Every answer, whatever its kind, is
+     confirmed through the human-only confirmer (P2-T2): the terminal prompt the owner types, the
+     macOS dialog showing the question and the answer, or the connector's elicitation. The host
+     assistant can never record one. Vesper alone writes `plan/answers.json` (each answer with the
+     owner's words, the time and the confirmation); a round that changes it is refused. `review`
+     refuses an ADR with `Status: accepted` and `Decided by: the owner` unless it cites a confirmed
+     answer that matches it. "You decide" is recorded as the owner accepting the recommendation in
+     their own words, never as silence.
+  5. **`vesper plan`, one planning round.** From the run's state it runs the next step, in this order:
+     the planner drafts the problem, journey and scope and asks its questions; the tech lead writes the
+     options memo and the components, and proposes the stack, framework, API style and library lines
+     (`proposals.json`); the planner assembles them with its own lines (database, hosting, auth,
+     deployment, build or buy) into one `recommended_set` question and records the answers as
+     decisions and records; the tech lead completes the architecture with those answers; then the
+     designer (`draft-design`, with its owner rounds), QA (`draft-checks`), Vesper's estimate and the
+     critique (`review-plan`). Each round gets the answers so far and the findings addressed to its
+     files. It stops whenever questions are waiting and says what the owner must do; it is safe to run
+     any number of times; it runs under the reserve guard and keeps stopped rounds (P5-T9, P5-T10).
+  6. **The critique loop has an end.** After a blocking critique, Vesper sends each blocker to the role
+     that owns its path, for at most two fix rounds. After that, or as soon as a blocker can only be
+     settled by the owner, the remaining blockers go to the owner, who decides each with `decide`
+     (fix, or accept the risk). From the second critique on, the critique is told which earlier
+     findings were fixed and how, so it judges against the same bar.
+  7. **`continue` runs it.** In a run planned by Vesper, P5-T11's `vesper continue` runs `vesper plan`
+     for every planning step and stops at the owner's steps; in a supervised run it keeps printing the
+     planner's step for the host assistant.
+  8. **Supervised planning stays.** The host assistant can still write the plan by hand
      (`docs/PLANNER.md`); `vesper plan` is the default for a new run.
-  7. **Pinned facts.** Writer access changes the planner's and the tech lead's profiles: update the
-     `verify-facts.sh` line for P4-T6 (it pins the planner's consult profile) and the Pocket Todo
-     fixture's `architecture.revision` if the tech lead's revision changes.
-  8. `docs/USAGE.md` and `docs/WORKFLOWS.md` explain the loop; the entry skill tells the host
-     assistant to run `vesper plan` (or `continue`) and relay the questions, not to plan itself.
-- **Do not:** let any AI answer a question meant for the owner, take silence or a delegated default
-  as an owner decision, or approve; let a writer change another role's file or section; start any
-  job before approval; remove supervised planning; weaken `review`, the critique, `prove-checks` or
-  `approve`.
+  9. **Pinned facts.** Update the Pocket Todo fixture's `architecture.revision` if the tech lead's
+     revision changes, and any `verify-facts.sh` line whose pinned text changes.
+  10. `docs/USAGE.md` and `docs/WORKFLOWS.md` explain the loop; the entry skill tells the host
+     assistant to run `vesper plan` (or `continue`) and relay the questions, never to answer them or
+     plan itself.
+- **Do not:** give the planner or the tech lead `write` access in `PROFILES` or let them take a job;
+  let any AI answer a question meant for the owner, or record an answer outside the confirmer; take
+  silence or a delegated default as an owner decision; approve; let a writer change another role's
+  file or section, or `answers.json`; start any job before approval; remove supervised planning;
+  weaken `review`, the critique, `prove-checks` or `approve`.
 - **Acceptance:** tests with stand-in brains: a stand-in planner writes `product.md` and two
   questions, Vesper asks them in a terminal and records `answers.json` with the owner's words, and
-  the next round's prompt carries the answers; a `decision` answer needs the confirmer and the
-  host assistant cannot record one; a round that also edits another role's file keeps its own
-  changes and names the refused path; the round order runs planner, tech lead, designer, QA and
-  critique, and stops at waiting questions; a blocking critique routes each blocker to its owner's
-  role, and after two fix rounds the rest reach the owner as `decide` items; a stand-in run from
-  `start` to an approvable full-depth plan passes `review` with no hand-written plan file; `vesper
-  continue` runs `vesper plan` for planning steps.
+  the next round's prompt carries the answers; an answer of each kind needs the confirmer, and an
+  attempt to record one without it is refused; a question that names a `decision_id` with kind
+  `preference` is refused; a `recommended_set` question accepted whole records every line, and one
+  changed with `--line` records the changed line; a round that edits `answers.json` or another role's
+  file keeps its own changes and names the refused path; `review` refuses an owner-decided ADR with
+  no matching confirmed answer; the planner and the tech lead still cannot be a job's role; the round
+  order is as item 5 and stops at waiting questions; a blocking critique routes each blocker to its
+  owner's role, and after two fix rounds the rest reach the owner as `decide` items; a stand-in run
+  from `start` to an approvable full-depth plan passes `review` with no hand-written plan file;
+  `vesper continue` runs `vesper plan` for planning steps in a Vesper-planned run.
 
 ## P5-T11 — `vesper continue` and automatic usage readings
 
@@ -299,18 +322,15 @@ possible.
   next; today that lives in a chat session (`/next-task`, `/phase-gate`), not in Vesper. And the
   guard sees only readings the owner pastes, never the host assistant's own use.
 - **Read first:** `vesper.py` (the commands), `builder/runner.py` (`status`), `builder/usage.py`
-  (`record_reading`), `builder/wizard.py` (`vesper setup`), P5-T9, P5-T13 (the planning loop it
-  runs), P5-T1 (which will call this).
+  (`record_reading`), `builder/wizard.py` (`vesper setup`), P5-T9, P5-T1 (which will call this).
 - **Change:**
   1. **`vesper continue`** reads the run's state and does the next safe step: a planning round, the
      critique, `review`, `run` (resuming any kept call), the exploratory session, `export`; or, when
      the next step is the owner's (the recommended set, approval, a decision, a design pick, a
-     rating, where to export, the answers to waiting questions) or, in a supervised run, the
-     planner's, which the host assistant does (write or revise the plan after `start`, revise the plan
+     rating, where to export, the answers to waiting questions) or the planner's, which the host assistant does (write or revise the plan after `start`, revise the plan
      for a critique's blockers, write the note for a design round; for a critique blocker it names
      both ways on: the planner revises the plan, or the owner runs `decide F_ID --fix` or
-     `--accept-risk`); in a run planned by Vesper, every planning step is `vesper plan` (P5-T13). It
-     prints
+     `--accept-risk`). It prints
      exactly what to do, says whose step it is, and stops. `export` runs only with the destination
      the owner gave (`--to DIR`); without one it is the owner's step. It is safe to run any number of
      times, takes `--wait` (P5-T9) and says what it did in one line per step.
@@ -336,6 +356,65 @@ possible.
 
 ---
 
+## P5-T14 — The owner's page: plan, questions, risks and progress in one browser page
+
+- **Owner, 12 Dec 2026 (during P4-G):** one page shows the owner everything a run needs from them,
+  instead of terminal output and files spread across a run folder.
+- **Why:** P5-T2's `vesper open` is a static index of plan files, wireframes and check results. In
+  P4-G the owner compared directions on a hand-built page, read the recommended sets as long
+  messages and could not see at a glance what was waiting for them, what it would cost or what they
+  were accepting.
+- **Read first:** P5-T2 (`vesper open`), P5-T13 (`questions.json`, `answers.json`), P5-T11
+  (`continue`), `builder/sheets.py` (the plan sheet), `builder/usage.py` (the estimate),
+  `builder/runner.py` (`status`), `builder/decisions.py` (the backlog).
+- **Change:** `vesper open` grows into the owner's page, still a static HTML file the runner writes
+  (no server, no JavaScript dependency, works offline), rewritten after every command that changes
+  the run:
+  1. **Waiting for you:** the questions, the recommended set (each line, its alternatives and their
+     limits), the design directions side by side (phone and laptop, light and dark), the findings
+     awaiting a decision, and the approval; each with the exact command to run, which the page shows
+     and never runs.
+  2. **The plan in brief:** the problem, the journey, scope and exclusions, the requirements with
+     their gates, the jobs and their order, and the risks the owner accepts by approving, in plain
+     words.
+  3. **Progress and cost:** each job's state and attempts, the gates, the reviews, the plan-limit
+     estimate in windows and days, the readings so far, and whether the run is paused for limits and
+     until when.
+  4. **History:** the owner's answers and decisions with their dates and words.
+- **Do not:** add a server, a login or a write action to the page (approvals stay in the terminal or
+  dialog); load anything from the internet; show a secret.
+- **Acceptance:** tests: the page lists waiting questions, the recommended set, directions and
+  findings for a stand-in run in each state; every command it shows is the one `continue` would ask
+  for; it loads with no network request; it is rewritten after `answer`, `decide`, `approve` and
+  `run`.
+
+## P5-T15 — Tell the owner when Vesper waits
+
+- **Owner, 12 Dec 2026 (during P4-G):** a run that waits for the owner (a question, a pick, a
+  decision, an approval, a limit reset) says so where the owner will see it.
+- **Why:** P4-G's runs sat waiting for hours: overnight on a sleeping Mac, and for answers nobody
+  knew were needed. A multi-day run (P5-T9's `--wait`) only works if the owner hears when it needs
+  them.
+- **Read first:** P5-T9 (`--wait`, pauses), P5-T11 (`continue`), P5-T13 (questions), P5-T14 (the
+  owner's page), `builder/approvals.py` (the macOS dialog), `builder/config.py` (the personal
+  config).
+- **Change:**
+  1. **On the Mac:** a notification (`osascript display notification`, standard library only) when a
+     run starts waiting for the owner, finishes, or pauses for limits (with the reset time), naming
+     the run and what is waiting; clicking it is not required to act.
+  2. **On the phone, opt-in:** `[notify]` in the personal config may name a push service the owner
+     sets up (for example a self-hosted ntfy topic or Pushover; set up by `vesper setup`, the token in
+     the Keychain). The message carries only the run's name and the kind of wait, never plan content,
+     code or secrets.
+  3. **No repeats:** one message per new wait; a reminder at most once a day while it lasts.
+  4. A wait for the Mac to wake (P4-T13) or power (`pmset` says battery is low) is reported once.
+- **Do not:** send plan content, code, findings' text or secrets anywhere; enable phone notifications
+  without the owner's setup; act on a reply (answers stay in Vesper's channels).
+- **Acceptance:** tests with stand-in notifiers: a run that reaches a question, a decision, an
+  approval, a limit pause and completion sends one message each with only the run name and the kind
+  of wait; no message for the same wait twice within a day; the phone notifier is off without
+  config; no message contains plan text.
+
 ## P5-T1 — Local connector (MCP server)
 
 - **Why:** makes Vesper usable from any AI app that supports MCP connectors, not only
@@ -345,13 +424,13 @@ possible.
   `start_run`, `list_runs`, `show_plan` (returns plan files and wireframe paths),
   `review_plan` (digest + estimate), `request_approval`, `run_next` (it calls `vesper continue`,
   P5-T11, and returns its step line, or the owner's or the planner's step it stopped at), `status`,
-  `show_backlog`, `export`. Approval tools only *request* approval; confirmation happens
+  `show_backlog`, `export`, `show_questions` and `answer_questions` (P5-T13: the questions waiting for the owner, asked through MCP elicitation, each answer recorded only as the owner's confirmed answer). Approval tools only *request* approval; confirmation happens
   through the human confirmer (P2-T2, `mcp-elicitation` or `macos-dialog`), and the
   elicitation shows the action's plain-language approval sheet (P2-T2 item 4). Long runs return
   immediately with a run ID; `status` polls.
 - **Do not:** expose any tool that confirms an approval, applies a patch or accepts a risk
   without the human confirmer; expose raw file writes.
-- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
+- **Acceptance:** `answer_questions` records an answer only from the owner's elicitation response (a stand-in client that answers without one is refused); a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
   returns what `vesper continue` did or the step it stopped at, and continues a run paused for
   limits after its reset (P5-T9); approval
   tools refuse without a confirmer result; an elicitation carries the action's approval
