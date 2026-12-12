@@ -281,7 +281,8 @@ possible.
      decisions and records; the tech lead completes the architecture with those answers; then the
      designer (`draft-design`, with its owner rounds), QA (`draft-checks`), Vesper's estimate and the
      critique (`review-plan`). Each round gets the answers so far and the findings addressed to its
-     files. It stops whenever questions are waiting and says what the owner must do; it is safe to run
+     files. It stops whenever questions are waiting and says what the owner must do (P5-T19 later holds
+     questions and keeps running the rounds that do not depend on them); it is safe to run
      any number of times; it runs under the reserve guard and keeps stopped rounds (P5-T9, P5-T10).
   6. **The critique loop has an end.** After a blocking critique, Vesper sends each blocker to the role
      that owns its path, for at most two fix rounds. After that, or as soon as a blocker can only be
@@ -374,9 +375,9 @@ possible.
      limits), the design directions side by side (phone and laptop, light and dark), the findings
      awaiting a decision, and the approval; each with the exact command to run, which the page shows
      and never runs.
-  2. **The plan in brief:** the problem, the journey, scope and exclusions, the requirements with
-     their gates, the jobs and their order, and the risks the owner accepts by approving, in plain
-     words.
+  2. **The plan in brief:** the problem, the journey, scope and exclusions, the ceremony level and what
+     it includes and leaves out (P5-T16), the requirements with their gates, the jobs and their order,
+     and the risks the owner accepts by approving, in plain words.
   3. **Progress and cost:** each job's state and attempts, the gates, the reviews, the plan-limit
      estimate in windows and days, the readings so far, and whether the run is paused for limits and
      until when.
@@ -435,24 +436,26 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   P5-T13 (the recommended set), 00-context.md (planning decisions).
 - **Change:**
   1. **Three levels**, put to the owner on the recommended set (a line `ceremony`):
-     `prototype` (prove an idea: the smallest plan, skip depth's sections, one combined review, the
-     seed's gates and one journey check), `product` (today's `focused` depth: the plan sections,
-     a combined review plus the security lens where `impact.security` is true, the gates for each
-     requirement), `production` (today's `full`: everything, the four lenses, the full-depth QA
-     extras). The planner recommends one from the product type and the impact (data, money, other
+     `prototype` (prove an idea: today's `skip` depth sections, no plan critique, the seed's gates and
+     one journey check, and the independent review of every job's candidate, which no level drops),
+     `product` (today's `focused` depth: its plan sections and the plan critique, a combined job review
+     plus the security lens where `impact.security` is true, the gates for each requirement),
+     `production` (today's `full`: every section, the plan critique, the four lenses on every job,
+     the full-depth QA extras). The planner recommends one from the product type and the impact (data, money, other
      people's information, the internet), with a reason.
-  2. **Depth follows the level**, raised but never lowered by impact: a `prototype` with
-     `impact.security` or `impact.data` true is planned as `product` at least, and the sheet says why.
-  3. **Lenses by risk:** at `production`, each job gets the lenses its risk needs (the security lens
-     for a job touching auth, input or data; the design lens for a frontend job), not every lens on
-     every job.
-  4. **The bar is shown:** the plan sheet and the owner's page (P5-T14) show the level and what it
-     includes and leaves out, so the owner accepts the risks of a lower level knowingly.
-- **Do not:** pick the level for the owner; lower the level below what the impact requires; skip the
-  independent review at any level; weaken digests, scope checks or read-only review copies.
-- **Acceptance:** tests: each level drives the sections `review` requires, the lenses per job and the
-  QA extras as listed; impact raises a level and the sheet says why; a run with no recorded `ceremony`
-  answer cannot be approved.
+  2. **Depth follows the level**, raised but never lowered by impact: a project with material data,
+     security, integration or deployment impact is planned at `production` whatever level was chosen
+     (00-context, "Process proportional to risk"), and the sheet says why.
+  3. **The bar is shown:** the plan sheet shows the level and what it includes and leaves out, so the
+     owner accepts the risks of a lower level knowingly (P5-T14's page shows it too).
+- **Do not:** pick the level for the owner; lower the level below what the impact requires; drop the
+  independent review of a job's candidate at any level, or the plan critique at `product` and
+  `production`; reduce the lenses at `production`; weaken digests, scope checks or read-only review
+  copies.
+- **Acceptance:** tests: each level drives the sections `review` requires, whether the plan critique
+  runs, the lenses per job and the QA extras as listed; every job's candidate is independently reviewed
+  at every level; material impact raises a project to `production` and the sheet says why; a run with
+  no recorded `ceremony` answer cannot be approved.
 
 ## P5-T17 — Slices: a walking skeleton first, then plan the next slice with evidence
 
@@ -484,7 +487,8 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   requests without restarting the project.
 - **Read first:** `builder/planning.py` (`review_plan`, the critique record), `builder/qa.py`
   (`prove_tree`, the proof record), `builder/contracts.py` (`review_bundle`, the packet digest),
-  `builder/runner.py` (`approve`, `add-check`), P5-T13.
+  `builder/runner.py` (`approve`, `add-check`), `builder/amendments.py` (P2-T6: additive amendments
+  whose digests chain to the approval digest), P5-T13.
 - **Change:**
   1. **Incremental proofs.** The proof record keeps each check's result with the digests of what it
      depends on (the check's files, its broken variant, the base). After a change, `prove-checks`
@@ -493,15 +497,21 @@ controlled change, a delivery manager, retrospectives and facilities checks.
      how each was addressed, and the diff; it judges the diff and any earlier finding, and may raise
      a new blocker only for the changed parts or for a defect the change caused.
   3. **Amendments after approval.** A small change to an approved plan (a check fix, a wording or a
-     requirement detail) is an amendment: the owner approves it on its own sheet showing the diff;
-     only the affected checks are re-proven and only the diff is critiqued; jobs not touched keep
-     their accepted results.
+     requirement detail) is an amendment, built on `builder/amendments.py`: the amendment records the
+     diff, its digest chains to the previous amendment's (the first one's to the approval digest),
+     and the run's state keeps the chain, so a changed, removed or reordered amendment is refused like
+     a changed approval; `run`, `export` and the Git patch verify the chain. The owner confirms it on
+     its own sheet showing the diff (a protected action, P2-T2); only the affected checks are
+     re-proven and only the diff is critiqued. A job whose frozen inputs (its paths, goal, checks and
+     the plan files it reads) the amendment does not change keeps its accepted result, bound to the
+     same frozen digest; any other unfinished job runs against the amended plan.
 - **Do not:** reuse a proof whose inputs changed; let an amendment widen scope, permissions or a
   job's paths without the owner seeing it on the sheet; skip the independent review of a changed job.
 - **Acceptance:** tests: a change to one check reruns only that check's proof; a diff-only critique
   is given the earlier findings and the diff and cannot block on an unchanged part; an amendment to an
-  approved plan needs the owner's confirmation, reruns only affected proofs and keeps untouched jobs
-  accepted.
+  approved plan needs the owner's confirmation, chains its digest to the approval's, is refused when
+  changed or reordered afterwards, reruns only affected proofs and keeps untouched jobs accepted;
+  `export` refuses a run whose amendment chain does not verify.
 
 ## P5-T19 — The delivery manager: budgets, triage, colleagues' questions and one sitting for the owner
 
@@ -521,10 +531,15 @@ controlled change, a delivery manager, retrospectives and facilities checks.
      recorded with its reason.
   3. **Colleagues ask colleagues.** A role's question about another role's work (QA to the tech lead,
      the frontend to the designer) goes to that role's next round through Vesper, with the answer
-     recorded; only questions that are the owner's reach the owner.
-  4. **One sitting per phase.** Owner questions are collected and asked together at the phase's end
-     (planning, design pick, approval, the build's decisions), not one by one as they arise, unless a
-     job is blocked waiting.
+     recorded. P5-T13's rule applies first: a question that names a `decision_id` or concerns an owner
+     decision kind (stack, framework, API style, a library, database, hosting, auth, deployment,
+     scope, a risk) always goes to the owner, never to a colleague, and Vesper refuses an agent's
+     answer to one.
+  4. **Fewest sittings.** This changes P5-T13 item 5: `vesper plan` (and `run`) hold an owner question
+     and keep running every round that does not depend on it; the owner is asked only when no round
+     can proceed without an answer, and then every held question is asked in that one sitting. A
+     planning run therefore asks the owner at most once per step that needs them (the brief's
+     questions, the recommended set, the design pick, the approval).
   5. A `delivery-manager` role file (no brain of its own unless triage needs judgement, then the
      reviewer brain) holds the triage rules and the escalation wording.
 - **Do not:** let triage drop a blocker silently or accept a risk (only the owner accepts); spend over
@@ -532,7 +547,9 @@ controlled change, a delivery manager, retrospectives and facilities checks.
 - **Acceptance:** tests: an overrun pauses with the numbers and the three choices; triage sends a
   below-bar advisory to the backlog and an above-cap blocker to the owner, each with a recorded
   reason; a QA question for the tech lead reaches the tech lead's next round and its answer comes back;
-  owner questions raised during planning are asked in one sitting.
+  a colleague question about an owner decision kind goes to the owner and an agent's answer to it is
+  refused; a planning run with questions from the planner and the designer that do not block each
+  other asks them in one sitting, and rounds that do not depend on a held question keep running.
 
 ## P5-T20 — Retrospectives: the company learns from each run
 
@@ -547,15 +564,23 @@ controlled change, a delivery manager, retrospectives and facilities checks.
      gate failures, sent-back attempts, critique findings, owner decisions) each role's brain proposes
      at most three changes to its own knowledge pack or skills, each with the evidence that motivates
      it.
-  2. **The owner approves each proposal** on a sheet showing the diff; approved ones are written to the
-     pack with `last_checked` and the run as the source; rejected ones are recorded so they are not
-     proposed again.
-  3. `vesper learn` lists pending and applied proposals.
-- **Do not:** apply a proposal without the owner's confirmation; change a role's permissions or the
-  runner from a retrospective; copy project code or secrets into a pack.
+  2. **The owner approves each proposal** on a sheet showing the diff, confirmed through the human-only
+     confirmer (P2-T2). Approved ones land in a local overlay, `knowledge/<role>/` under Vesper's state
+     folder (beside `learning.json`), never in Vesper's shipped `team/knowledge/`: `knowledge.pack()`
+     merges the overlay after the shipped pack, the overlay counts toward the role's revision (so a
+     frozen run keeps the version it had), and each overlay file carries `last_checked` and the run as
+     its source. Rejected ones are recorded so they are not proposed again.
+  3. **Upstream only by review.** The owner may send approved overlay files to Vesper itself as a pull
+     request through P5-T3's repair route (independent review, the owner merges); nothing is written
+     to the shipped source otherwise.
+  4. `vesper learn` lists pending and applied proposals.
+- **Do not:** apply a proposal without the owner's confirmation; write a proposal into Vesper's shipped
+  `team/knowledge/` or skills; change a role's permissions or the runner from a retrospective; copy
+  project code or secrets into a pack.
 - **Acceptance:** tests: a stand-in run's retrospective produces proposals with evidence; nothing is
-  written before the owner confirms; an approved proposal lands in the pack with valid front matter;
-  a rejected one is not proposed again.
+  written before the owner confirms through the confirmer; an approved proposal lands in the local
+  overlay with valid front matter, `pack()` returns it after the shipped files, the role's revision
+  changes, and `team/knowledge/` is unchanged; a rejected one is not proposed again.
 
 ## P5-T21 — Facilities checks: the office is ready before long work
 
@@ -571,9 +596,10 @@ controlled change, a delivery manager, retrospectives and facilities checks.
      quick checks and retries Docker readiness once before failing, naming the fix.
   2. **Power.** On macOS, a step expected to take longer than ten minutes on battery warns, and below
      20 % charge waits for power, saying so (and notifying, P5-T15).
-  3. **Toolchain advisories.** The doctor checks the image's and the host's Go (and Node) against the
-     vulnerability database build setup already fetches and names a version with a known advisory,
-     with the version that fixes it.
+  3. **Toolchain advisories.** The doctor checks the image's and the host's Go against the Go
+     vulnerability database that build setup already fetches (`GO_BUILD`), when a copy is present, and
+     names a version with a known standard-library advisory with the version that fixes it. Node has no
+     advisory source in Vesper yet; a later task may add one.
 - **Do not:** start work on a broken sandbox; keep the Mac awake past what `caffeinate` allows; send
   anything off the machine to check advisories beyond the database fetch build setup already makes.
 - **Acceptance:** tests: a stand-in Docker that fails its first readiness probe passes on the retry;
