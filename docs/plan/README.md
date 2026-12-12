@@ -230,7 +230,9 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-G | Phase 4 gate | P4-T0..T14 | M | todo |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
-| P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
+| P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T12 | L | todo |
+| P5-T11 | `vesper continue` and automatic usage readings | P5-T9, P5-T13 | M | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11 | M | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
