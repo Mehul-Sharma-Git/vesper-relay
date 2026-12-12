@@ -131,7 +131,7 @@ Depends on: P5-T13 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.m
 - [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
-## Task P5-T19: The delivery manager: budgets, triage, colleagues' questions, one sitting for the owner
+## Task P5-T19: The delivery manager: budgets, triage, colleagues' questions, fewest sittings for the owner
 Depends on: P5-T11, P5-T13, P5-T16 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T19
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
@@ -143,7 +143,7 @@ Depends on: P5-T11, P5-T13, P5-T16 · Size: L · Spec: `docs/plan/phase-5-doors-
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T20: Retrospectives: the company learns from each run
-Depends on: P5-T12 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T20
+Depends on: P5-T3, P5-T12 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T20
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T20 and every file under its "Read first"

@@ -239,8 +239,8 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T16 | Ceremony levels: the care a project gets is the owner's choice | P5-T13 | M | todo |
 | P5-T17 | Slices: a walking skeleton first, then plan the next slice with evidence | P5-T16 | L | todo |
 | P5-T18 | Controlled change: amendments, diff-only critiques and incremental proofs | P5-T13 | L | todo |
-| P5-T19 | The delivery manager: budgets, triage, colleagues' questions, one sitting for the owner | P5-T11, P5-T13, P5-T16 | L | todo |
-| P5-T20 | Retrospectives: the company learns from each run | P5-T12 | M | todo |
+| P5-T19 | The delivery manager: budgets, triage, colleagues' questions, fewest sittings for the owner | P5-T11, P5-T13, P5-T16 | L | todo |
+| P5-T20 | Retrospectives: the company learns from each run | P5-T3, P5-T12 | M | todo |
 | P5-T21 | Facilities checks: the office is ready before long work | P5-T9, P5-T15 | S | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
