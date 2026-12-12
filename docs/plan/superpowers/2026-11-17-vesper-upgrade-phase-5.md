@@ -77,7 +77,7 @@ Depends on: P2-T2, P4-G, P5-T11, P5-T13 · Size: M · Spec: `docs/plan/phase-5-d
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T14: The owner's page: plan, questions, risks and progress in one browser page
-Depends on: P5-T2, P5-T13 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T14
+Depends on: P5-T2, P5-T13, P5-T16 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T14
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T14 and every file under its "Read first"
