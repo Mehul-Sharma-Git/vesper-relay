@@ -282,6 +282,19 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
         self.assertEqual(self.calls(), [])
 
+    def test_a_failed_dependency_step_ends_the_attempt_without_starting_the_worker(self):
+        # P4-G finding 94: Vesper prepares a worker's dependencies first; when that fails the AI never runs.
+        failed = {"ok": False, "steps": [], "cache": None, "skipped": "",
+                  "reason": "Preparing J1's dependencies: pnpm install exited 1"}
+        with mock.patch("builder.worker_dependencies.prepare", return_value=failed) as prepare:
+            result = self.run_jobs()
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(prepare.called)
+        attempts = self.runner.state()["attempts"]
+        self.assertTrue(attempts and all(item["job"] == "J1" for item in attempts))
+        self.assertIn("pnpm install exited 1", attempts[0]["reason"])
+        self.assertNotEqual(result["status"], "complete")
+
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
         ledger.write_text("".join(json.dumps(row) + "\n" for row in usage.entries() if row["kind"] == "call"))

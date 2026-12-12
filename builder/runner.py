@@ -1644,13 +1644,17 @@ class Runner:
                 attempt["child_pid"] = pid
                 self.save(state)
 
-            # P4-G finding 94: Vesper (no AI) installs the job's dependencies in its copy first, with network
-            # to the registries only; the worker then works offline with them.
+            # P4-G finding 94: in a sandbox Vesper (no AI) installs the job's dependencies in its copy first,
+            # reaching the package registries only; the worker then works offline with them.
             from .worker_dependencies import prepare as prepare_dependencies
-            prepared = prepare_dependencies(state["bundle"], contract, job, workspace, launcher=launcher,
-                                            directory=self.attempt_dir(attempt), cache=self.control / "cache")
+            prepared = prepare_dependencies(
+                state["bundle"], contract, job, workspace, launcher=launcher, directory=self.attempt_dir(attempt),
+                cache=self.control / "cache", baseline=(self.snapshot(state), self.check_snapshot(state)),
+                git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
             attempt["dependencies"] = [{**step, "log": str(Path(step["log"]).relative_to(self.root))}
                                        for step in prepared["steps"]]
+            if prepared["skipped"]:
+                attempt.setdefault("warnings", []).append(f"Dependencies not prepared: {prepared['skipped']}")
             self.save(state)
             if not prepared["ok"]:
                 self.finish(state, "worker_failed", prepared["reason"], "environment")

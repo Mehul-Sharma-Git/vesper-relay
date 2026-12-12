@@ -103,13 +103,16 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   and a direct dependency, alias, override, catalog entry, `replace` or registry no accepted
   decision approves sends the candidate back (failure kind `dependencies`); in Git mode only what
   the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`. Workers have no
-  network, so before each worker attempt Vesper (no AI) prepares its dependencies in the worker's
-  copy, with network to the package registries only: a job that owns `package.json` has the direct
-  packages no accepted decision approves removed and the approved packages of the decisions it
-  depends on added (`pnpm remove`, `pnpm add`, then `pnpm install`, so the lockfile changes in the
-  candidate); any other job gets `pnpm install --frozen-lockfile`; the approved Go modules of its
-  decisions are fetched into the run's module cache, which the worker reads offline as its module
-  proxy. The attempt's `dependencies` lists each command and its log.
+  network, so before each worker attempt in a sandbox Vesper (no AI) prepares its dependencies in
+  the worker's copy with `dependencies` jobs that reach only the package registries (the public npm
+  registry and any a decision names, the Go module proxy and checksum database): for a pnpm build
+  whose copy has `pnpm-lock.yaml` and ignores `node_modules`, a job that owns `package.json` and the
+  lockfile has what the dependency check refuses as a plain direct dependency removed and the
+  approved packages of the decisions it depends on added, then installs; any other job installs
+  from the lockfile; the copy's Go modules and the approved Go modules of its decisions are fetched
+  into the run's module cache, which the worker reads offline as its module proxy. A copy the check
+  refuses for anything more than a direct package is not read with network. The attempt's
+  `dependencies` lists each command and its log.
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
