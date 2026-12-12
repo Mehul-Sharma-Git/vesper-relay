@@ -32,8 +32,30 @@ Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md
 - [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P5-T12: Product manager: role, knowledge pack and skills
+Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T12
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T12 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t12`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
+## Task P5-T13: The planning loop: Vesper plans, asks and stops before implementation
+Depends on: P5-T10, P5-T12 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T13 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t13`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T11: `vesper continue` and automatic usage readings
-Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T11
+Depends on: P5-T9, P5-T13 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T11
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T11 and every file under its "Read first"
