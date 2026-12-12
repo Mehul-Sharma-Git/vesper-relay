@@ -252,6 +252,36 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
         self.assertEqual(self.calls(), [])
 
+    def oversized(self, points=100.7):
+        """One attempt projected above what a whole window allows over the reserve (P4-G, finding 93:
+        Opus uncalibrated, at the account's highest rate)."""
+        real = usage.project_attempt
+
+        def project(*args, **kwargs):
+            projection, notes = real(*args, **kwargs)
+            projection["claude"]["session"] = points
+            return projection, notes
+        return mock.patch("builder.usage.project_attempt", side_effect=project)
+
+    def test_an_attempt_larger_than_the_window_starts_when_usage_is_below_the_reserve(self):
+        # Owner, 12 Dec 2026: waiting cannot bring a 100.7% attempt under 75%, so it starts while the
+        # window still has room below the reserve, and says it may reach the limit.
+        self.reading(session=18)
+        with self.oversized():
+            result = self.run_jobs()
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J2"])
+        notes = " ".join(result.get("limit_notes", []))
+        self.assertIn("waiting would not bring it under", notes)
+        self.assertIn("may reach the limit", notes)
+
+    def test_an_attempt_larger_than_the_window_still_pauses_once_usage_reaches_the_reserve(self):
+        self.reading(session=76)
+        with self.oversized():
+            result = self.run_jobs()
+        self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
+        self.assertEqual(self.calls(), [])
+
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
         ledger.write_text("".join(json.dumps(row) + "\n" for row in usage.entries() if row["kind"] == "call"))
