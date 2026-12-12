@@ -141,6 +141,182 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   fixes it when resumed with the errors); `draft-checks` passes the depth and the note; round 1 with hi-fi
   mocks or three look-alike sketches is refused.
 
+## Planning inside Vesper (P5-T12, P5-T13)
+
+**Owner, 12 Dec 2026 (during P4-G):** the planner becomes an agent inside Vesper, a product manager
+like the tech lead, the designer, QA and the engineers, so that everything from the first idea to the
+approved plan resides in Vesper. Today the planner role is instructions the host assistant follows by
+hand: its interview, its edits to the plan and its cost are outside Vesper (the usage ledger and the
+reserve guard never see them), and when the critique blocks, the host assistant patches the plan and
+even QA's checks itself. P4-G showed the cost: 13 and 10 critique rounds on two plans, each fixed by
+hand, with no end rule (appendix B, finding 92).
+
+The model stays the one P4 built for the designer and QA: Vesper launches each planning-stage role
+as a writer in the sandbox over a copy of `plan/`, with its role, skills and knowledge pack, and
+checks what it wrote. What is new is that the roles can ask the owner questions, and that Vesper, not
+an AI, carries the questions and the answers. P5-T12 is the content (the product manager's pack and
+skills), P5-T13 the tools (the planning loop). Supervised planning by the host assistant stays
+possible.
+
+## P5-T12 — Product manager: role, knowledge pack and skills (content)
+
+- **Why:** the planner role (`team/roles/planner.md`) and its two skills (`discovery`,
+  `owner-decisions`) are a good outline, but the planner has no knowledge pack. Every other role
+  that works at senior level got one in phases 3 and 4 (designer, tech lead, QA, backend,
+  reviewer). Without one, a planner brain falls back to generic habits: feature lists instead of a
+  person's journey, vague acceptance ("fast", "easy"), questions about routine details, silent
+  defaults, and scope that grows.
+- **Read first:** `team/roles/planner.md`, `team/skills/discovery/SKILL.md`,
+  `team/skills/owner-decisions/SKILL.md`, `docs/PLANNER.md`, `builder/knowledge.py` (the pack
+  format, P3-T2), `builder/team.py` (`PROFILES`, role revisions), the designer and tech-lead packs
+  (`team/knowledge/designer/`, `team/knowledge/technical-lead/`) for the house style, P4-T1, P4-T6
+  and P4-T7 in the phase 4 file, appendix B findings 84 to 92.
+- **Change:**
+  1. **The role.** `team/roles/planner.md` becomes "Product manager (planner)". The role id stays
+     `planner`, so frozen runs and the board keep their names. It owns: the conversation with the
+     owner (through Vesper's questions, P5-T13), the problem, the product brief, the scope and its
+     exclusions, the acceptance criteria and their failure paths with QA, the decision log and the
+     owner's recommended set, the phases and the job list with the tech lead. The tech lead keeps
+     the architecture, QA the checks, the designer the design. Add how it works with each of them:
+     what it hands over, what it waits for, and what it never decides for them.
+  2. **The knowledge pack** `team/knowledge/planner/` (format from P3-T2: front matter `title`,
+     `tags`, `last_checked`, `sources`, `licence`; one flat folder of `*.md`). Research at
+     implementation time from the sources named, write in our own words, and record the date read.
+
+     | File | Contents |
+     | --- | --- |
+     | `problem-framing.md` | Why before what: the problem statement, who has it and when, the success measure, non-goals; build, buy or don't build; the working-backwards press release and FAQ (Amazon) as a short exercise; jobs to be done (the job, the trigger, the hiring criteria) |
+     | `discovery-interview.md` | The question bank by depth (skip 2–3, focused 5–8, full 10–15 over rounds); asking about past behaviour, not hypotheticals (The Mom Test); one example person and journey first; follow-ups that find the edge cases; when to stop asking |
+     | `question-design.md` | How to write a question the owner can answer in seconds: plain words, why it matters, two to four real options with their limits and the date checked, the recommendation first, the consequence of each, no leading wording, never a silent default; kinds of question (an owner decision, a fact, a preference, a confirmation); at most three per round; batching related ones into one recommended set |
+     | `product-brief.md` | The template for `plan/product.md`: the user and journey, scope, exclusions, content, delivery target, success measures, open questions, what is carried over from earlier runs; a filled example for an app and one for a site |
+     | `acceptance-criteria.md` | Turning a need into a checkable claim (precondition, action, observable result, who checks it); Given/When/Then; INVEST for jobs; user story mapping (backbone, walking skeleton, slices; Jeff Patton); the failure-path taxonomy (empty, loading, partial, error, retry, offline, permissions, limits, two actors at once, time and time zones, long and hostile content, accessibility) and how each becomes a row with a gate |
+     | `scope-and-slicing.md` | The smallest slice that delivers a complete observable outcome; appetite and fixed time with variable scope, rabbit holes and no-gos (Shape Up); MoSCoW, RICE and Kano for when the owner must choose; cutting scope without cutting quality; phases and jobs of about 400 changed lines |
+     | `metrics.md` | Success measures a project can actually observe; leading and lagging measures and guardrails; the HEART framework (Google); a north-star measure for a product, a single checkable outcome for a small build |
+     | `risks-and-assumptions.md` | The four big risks (value, usability, feasibility, viability; SVPG); the pre-mortem (Gary Klein); the assumption log (the assumption, how it is confirmed, when) and assumption mapping; which risks are the owner's to accept, put in plain words |
+     | `product-types.md` | Short playbooks by kind of project (landing page or local business site, content site, CRUD web app, dashboard, internal tool, SaaS with sign-in, API or service, Git change to an existing product): typical journeys, the capabilities that usually apply (from `capabilities.md`), the questions that usually matter, and the traps |
+     | `privacy-and-compliance.md` | What the owner must hear about early: personal data and where it lives, cookies and analytics consent, accessibility expectations (WCAG 2.2 AA), commercial terms of free tiers, licences of content and fonts; plain-language prompts, never legal advice |
+     | `anti-patterns.md` | Planning mistakes, each with how to spot it in a plan: solution first, a feature list with no journey, acceptance that cannot be checked, asking routine questions, a silent default, a hidden risk, gold-plating, scope that grew without a decision, a plan the critique keeps patching without a decision from the owner |
+
+     Licences: the sources above are read for ideas only and written up in our own words; quote
+     nothing longer than a short phrase, and name each source in the file's `sources`. GOV.UK's
+     Service Manual (user needs, discovery, plain language) is under the Open Government Licence and
+     may be adapted with attribution.
+  3. **Skills.** Keep `discovery` and `owner-decisions` as core skills and tighten them to the pack.
+     Add three: `product-brief` (writing `product.md` and `decisions.md` from the interview),
+     `acceptance-criteria` (requirements, failure paths and the hand-off to QA), and
+     `scope-and-slicing` (phases and jobs with the tech lead). Each skill names the pack files it
+     uses.
+  4. **Revisions.** The new pack and skills change the planner's revision (its knowledge pack and core
+     skills count toward it); update the tests that pin the planner's skills
+     (`tests/test_planner_role.py`) and the `verify-facts.sh` line for P4-T6 if its pinned text
+     changes.
+- **Do not:** give the planner the tech lead's, QA's or the designer's decisions; let any text
+  suggest the planner may answer for the owner or take silence as a choice; copy text from the
+  sources.
+- **Acceptance:** every pack file has valid front matter and names its sources and date;
+  `vesper kb search --role planner "landing page questions"` returns `product-types.md` and
+  `discovery-interview.md`; `vesper kb search --role planner "acceptance criteria"` returns
+  `acceptance-criteria.md`; each `anti-patterns.md` entry says how to spot it in a plan; the role
+  file names what the planner owns and what it hands to each other role; the planner's revision
+  changes; the pinned tests and `verify-facts.sh` are updated.
+
+## P5-T13 — The planning loop: Vesper plans, asks and stops before implementation
+
+- **Why:** with a product manager, a tech lead, a designer and QA all able to write the plan, Vesper
+  can run planning end to end: the owner answers questions and approves, and nothing reaches an
+  engineer before that approval. Today `start` hands the plan to the host assistant, and P4-G's
+  critique loop had no end rule (finding 92).
+- **Read first:** `vesper.py` (`start`, `draft-design`, `draft-checks`, `review-plan`, `continue`
+  from P5-T11), `builder/design.py` (`draft_design`: a consult role launched as a worker for one
+  planning round), `builder/qa.py` (`draft_checks`), `builder/planning.py` (`validate_planning`,
+  `review_plan`, depth, the recommended set on the plan sheet), `builder/decisions.py` (blockers and
+  `decide`), `builder/approvals.py` (the human-only confirmer), `builder/team.py` (`PROFILES`,
+  `freeze_team`), `builder/knowledge.py` (`pack`), `builder/usage.py` (the guard), P5-T9, P5-T10,
+  P5-T11, P5-T12, P4-T14 (the recommended set), P2-T2 (confirmations), AGENTS.md.
+- **Change:**
+  1. **Planning rounds, not new permissions.** The planner and the tech lead keep `consult` access in
+     `PROFILES`, so `freeze_team` still refuses them as job roles. Like `draft_design` and
+     `draft_checks`, a planning round launches the role as a worker for that one call, in the sandbox,
+     over a copy of `plan/` (`seed/` and `checks/` read-only). The planner's round mounts its own pack
+     and the tech lead's (`capabilities.md`, `hosting.md` and the records template are what its
+     owner-decisions skill reads); the tech lead's mounts its own.
+  2. **Who writes what.** Each round may change only what its role owns; a round that also changes
+     something else keeps its own changes, refuses only the others and names them (P5-T10):
+
+     | Writer | Files | `planning.json` sections |
+     | --- | --- | --- |
+     | Planner | `product.md`, `decisions.md`, `contract.json` (title, delivery, requirements, jobs), `adr/` records decided by the owner, `questions/planner.json` | `problem`, `assumptions`, `risks`, `stack`, `threat_model`, `phases`, `decisions`, `impact`, `rationale` |
+     | Tech lead | `architecture.md`, `api-contract.md`, `adr/` records decided by the technical lead, `questions/technical-lead.json`, `proposals.json` (the stack, framework, API style and library lines it recommends, with alternatives, limits and packages) | `architecture` (except `author` and `revision`), `handoff`, `options`, `components`, `reachability`, `concurrency` |
+     | Designer | `design/`, `design.json`, `design.md`, `questions/designer.json` | none |
+     | QA | `acceptance.md`, the checks in `checks/`, `questions/qa.json` | `failure_paths`; the contract's `checks` and their job assignments |
+     | Vesper | `answers.json`, `estimate` | `version`, `authors` (each round's session id), `architecture.author` and `architecture.revision` (the tech lead's round and role revision), `existing_design` at skip depth |
+
+     An ADR's `Decided by:` line says whose it is; a record that says the owner decided is accepted
+     only with the confirmed answer it cites (item 4).
+  3. **Questions, carried by Vesper.** Any writer that needs the owner writes its own
+     `questions/<role>.json`: at most three questions per round per writer, each `{id, kind:
+     decision | recommended_set | fact | preference | confirmation, question, why, options:
+     [{label, limits, consequences}], recommended, decision_id}`. A `recommended_set` question is the
+     owner's recommended set (P4-T14): its `lines` are `[{decision_id, recommended, alternatives,
+     limits, packages}]`, it counts as one question, and the owner accepts it whole (`vesper answer
+     Q_ID --accept`) or changes any line (`--line DECISION_ID=LABEL`, repeatable); each line is
+     recorded as the owner's answer. Vesper refuses a question that names a `decision_id`, or whose
+     subject is an owner decision kind (stack, framework, API style, a library, database, hosting,
+     auth, deployment, scope, a risk), unless its kind is `decision` or `recommended_set`. Vesper
+     puts the questions to the owner: in a terminal it asks them one by one; otherwise it prints them
+     and the owner answers with `vesper answer`; P5-T1's connector asks them through MCP elicitation.
+  4. **Every answer is the owner's, and the program checks it.** Every answer, whatever its kind, is
+     confirmed through the human-only confirmer (P2-T2): the terminal prompt the owner types, the
+     macOS dialog showing the question and the answer, or the connector's elicitation. The host
+     assistant can never record one. Vesper alone writes `plan/answers.json` (each answer with the
+     owner's words, the time and the confirmation); a round that changes it is refused. `review`
+     refuses an ADR with `Status: accepted` and `Decided by: the owner` unless it cites a confirmed
+     answer that matches it. "You decide" is recorded as the owner accepting the recommendation in
+     their own words, never as silence.
+  5. **`vesper plan`, one planning round.** From the run's state it runs the next step, in this order:
+     the planner drafts the problem, journey and scope and asks its questions; the tech lead writes the
+     options memo and the components, and proposes the stack, framework, API style and library lines
+     (`proposals.json`); the planner assembles them with its own lines (database, hosting, auth,
+     deployment, build or buy) into one `recommended_set` question and records the answers as
+     decisions and records; the tech lead completes the architecture with those answers; then the
+     designer (`draft-design`, with its owner rounds), QA (`draft-checks`), Vesper's estimate and the
+     critique (`review-plan`). Each round gets the answers so far and the findings addressed to its
+     files. It stops whenever questions are waiting and says what the owner must do (P5-T19 later holds
+     questions and keeps running the rounds that do not depend on them); it is safe to run
+     any number of times; it runs under the reserve guard and keeps stopped rounds (P5-T9, P5-T10).
+  6. **The critique loop has an end.** After a blocking critique, Vesper sends each blocker to the role
+     that owns its path, for at most two fix rounds. After that, or as soon as a blocker can only be
+     settled by the owner, the remaining blockers go to the owner, who decides each with `decide`
+     (fix, or accept the risk). From the second critique on, the critique is told which earlier
+     findings were fixed and how, so it judges against the same bar.
+  7. **`continue` runs it.** In a run planned by Vesper, P5-T11's `vesper continue` runs `vesper plan`
+     for every planning step and stops at the owner's steps; in a supervised run it keeps printing the
+     planner's step for the host assistant.
+  8. **Supervised planning stays.** The host assistant can still write the plan by hand
+     (`docs/PLANNER.md`); `vesper plan` is the default for a new run.
+  9. **Pinned facts.** Update the Pocket Todo fixture's `architecture.revision` if the tech lead's
+     revision changes, and any `verify-facts.sh` line whose pinned text changes.
+  10. `docs/USAGE.md` and `docs/WORKFLOWS.md` explain the loop; the entry skill tells the host
+     assistant to run `vesper plan` (or `continue`) and relay the questions, never to answer them or
+     plan itself.
+- **Do not:** give the planner or the tech lead `write` access in `PROFILES` or let them take a job;
+  let any AI answer a question meant for the owner, or record an answer outside the confirmer; take
+  silence or a delegated default as an owner decision; approve; let a writer change another role's
+  file or section, or `answers.json`; start any job before approval; remove supervised planning;
+  weaken `review`, the critique, `prove-checks` or `approve`.
+- **Acceptance:** tests with stand-in brains: a stand-in planner writes `product.md` and two
+  questions, Vesper asks them in a terminal and records `answers.json` with the owner's words, and
+  the next round's prompt carries the answers; an answer of each kind needs the confirmer, and an
+  attempt to record one without it is refused; a question that names a `decision_id` with kind
+  `preference` is refused; a `recommended_set` question accepted whole records every line, and one
+  changed with `--line` records the changed line; a round that edits `answers.json` or another role's
+  file keeps its own changes and names the refused path; `review` refuses an owner-decided ADR with
+  no matching confirmed answer; the planner and the tech lead still cannot be a job's role; the round
+  order is as item 5 and stops at waiting questions; a blocking critique routes each blocker to its
+  owner's role, and after two fix rounds the rest reach the owner as `decide` items; a stand-in run
+  from `start` to an approvable full-depth plan passes `review` with no hand-written plan file;
+  `vesper continue` runs `vesper plan` for planning steps in a Vesper-planned run.
+
 ## P5-T11 — `vesper continue` and automatic usage readings
 
 - **Why:** across many windows the owner (or the host assistant) must know which command comes
@@ -152,10 +328,10 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   1. **`vesper continue`** reads the run's state and does the next safe step: a planning round, the
      critique, `review`, `run` (resuming any kept call), the exploratory session, `export`; or, when
      the next step is the owner's (the recommended set, approval, a decision, a design pick, a
-     rating, where to export) or the planner's, which the host assistant does (write or revise the
-     plan after `start`, revise the plan for a critique's blockers, write the note for a design round;
-     for a critique blocker it names both ways on: the planner revises the plan, or the owner runs
-     `decide F_ID --fix` or `--accept-risk`), prints
+     rating, where to export, the answers to waiting questions) or the planner's, which the host assistant does (write or revise the plan after `start`, revise the plan
+     for a critique's blockers, write the note for a design round; for a critique blocker it names
+     both ways on: the planner revises the plan, or the owner runs `decide F_ID --fix` or
+     `--accept-risk`). It prints
      exactly what to do, says whose step it is, and stops. `export` runs only with the destination
      the owner gave (`--to DIR`); without one it is the owner's step. It is safe to run any number of
      times, takes `--wait` (P5-T9) and says what it did in one line per step.
@@ -181,6 +357,260 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 
 ---
 
+## P5-T14 — The owner's page: plan, questions, risks and progress in one browser page
+
+- **Owner, 12 Dec 2026 (during P4-G):** one page shows the owner everything a run needs from them,
+  instead of terminal output and files spread across a run folder.
+- **Why:** P5-T2's `vesper open` is a static index of plan files, wireframes and check results. In
+  P4-G the owner compared directions on a hand-built page, read the recommended sets as long
+  messages and could not see at a glance what was waiting for them, what it would cost or what they
+  were accepting.
+- **Read first:** P5-T2 (`vesper open`), P5-T13 (`questions.json`, `answers.json`), P5-T11
+  (`continue`), `builder/sheets.py` (the plan sheet), `builder/usage.py` (the estimate),
+  `builder/runner.py` (`status`), `builder/decisions.py` (the backlog).
+- **Change:** `vesper open` grows into the owner's page, still a static HTML file the runner writes
+  (no server, no JavaScript dependency, works offline), rewritten after every command that changes
+  the run:
+  1. **Waiting for you:** the questions, the recommended set (each line, its alternatives and their
+     limits), the design directions side by side (phone and laptop, light and dark), the findings
+     awaiting a decision, and the approval; each with the exact command to run, which the page shows
+     and never runs.
+  2. **The plan in brief:** the problem, the journey, scope and exclusions, the ceremony level and what
+     it includes and leaves out (P5-T16), the requirements with their gates, the jobs and their order,
+     and the risks the owner accepts by approving, in plain words.
+  3. **Progress and cost:** each job's state and attempts, the gates, the reviews, the plan-limit
+     estimate in windows and days, the readings so far, and whether the run is paused for limits and
+     until when.
+  4. **History:** the owner's answers and decisions with their dates and words.
+- **Do not:** add a server, a login or a write action to the page (approvals stay in the terminal or
+  dialog); load anything from the internet; show a secret.
+- **Acceptance:** tests: the page lists waiting questions, the recommended set, directions and
+  findings for a stand-in run in each state; every command it shows is the one `continue` would ask
+  for; it loads with no network request; it is rewritten after `answer`, `decide`, `approve` and
+  `run`.
+
+## P5-T15 — Tell the owner when Vesper waits
+
+- **Owner, 12 Dec 2026 (during P4-G):** a run that waits for the owner (a question, a pick, a
+  decision, an approval, a limit reset) says so where the owner will see it.
+- **Why:** P4-G's runs sat waiting for hours: overnight on a sleeping Mac, and for answers nobody
+  knew were needed. A multi-day run (P5-T9's `--wait`) only works if the owner hears when it needs
+  them.
+- **Read first:** P5-T9 (`--wait`, pauses), P5-T11 (`continue`), P5-T13 (questions), P5-T14 (the
+  owner's page), `builder/approvals.py` (the macOS dialog), `builder/config.py` (the personal
+  config).
+- **Change:**
+  1. **On the Mac:** a notification (`osascript display notification`, standard library only) when a
+     run starts waiting for the owner, finishes, or pauses for limits (with the reset time), naming
+     the run and what is waiting; clicking it is not required to act.
+  2. **On the phone, opt-in:** `[notify]` in the personal config may name a push service the owner
+     sets up (for example a self-hosted ntfy topic or Pushover; set up by `vesper setup`, the token in
+     the Keychain). The message carries only the run's name and the kind of wait, never plan content,
+     code or secrets.
+  3. **No repeats:** one message per new wait; a reminder at most once a day while it lasts.
+  4. A wait for the Mac to wake (P4-T13) or power (`pmset` says battery is low) is reported once.
+- **Do not:** send plan content, code, findings' text or secrets anywhere; enable phone notifications
+  without the owner's setup; act on a reply (answers stay in Vesper's channels).
+- **Acceptance:** tests with stand-in notifiers: a run that reaches a question, a decision, an
+  approval, a limit pause and completion sends one message each with only the run name and the kind
+  of wait; no message for the same wait twice within a day; the phone notifier is off without
+  config; no message contains plan text.
+
+## Working like a company (P5-T16 to P5-T21)
+
+**Owner, 12 Dec 2026 (after P4-G's planning stage):** Vesper's agents should work like employees of a
+real company, not only follow a fixed process. P4-G spent four days planning two small apps: every
+build ran at the highest depth; any change after a critique restarted the critique and the proofs;
+nobody decided "good enough"; colleagues could not ask each other; the lessons stayed in the gate
+report; and the Mac's battery, Docker and a new Go advisory stopped work unannounced. These six
+tasks give Vesper what a company has: a level of care chosen per project, delivery in slices,
+controlled change, a delivery manager, retrospectives and facilities checks.
+
+## P5-T16 — Ceremony levels: the care a project gets is the owner's choice
+
+- **Why:** every build runs at `full` depth today (`builder/planning.py`: a build is `full`), so a
+  landing page got four review lenses, 23 gates and an 81-row failure matrix, the same as a product
+  that holds people's data. Depth should follow risk and the owner's intent.
+- **Read first:** `builder/planning.py` (depth), `builder/runner.py` (`LENSES`, the review per job),
+  `builder/qa.py` (the full-depth extras), `team/roles/qa.md`, `team/skills/discovery/SKILL.md`,
+  P5-T13 (the recommended set), 00-context.md (planning decisions).
+- **Change:**
+  1. **Three levels**, put to the owner on the recommended set (a line `ceremony`):
+     `prototype` (prove an idea: today's `skip` depth sections, no plan critique, the seed's gates and
+     one journey check, and the independent review of every job's candidate, which no level drops),
+     `product` (today's `focused` depth: its plan sections and the plan critique, a combined job review,
+     the gates for each requirement),
+     `production` (today's `full`: every section, the plan critique, the four lenses on every job,
+     the full-depth QA extras). The planner recommends one from the product type and the impact (data, money, other
+     people's information, the internet), with a reason.
+  2. **Depth follows the level**, raised but never lowered by impact: a project with material data,
+     security, integration or deployment impact is planned at `production` whatever level was chosen
+     (00-context, "Process proportional to risk"), and the sheet says why.
+  3. **The bar is shown:** the plan sheet shows the level and what it includes and leaves out, so the
+     owner accepts the risks of a lower level knowingly (P5-T14's page shows it too).
+- **Do not:** pick the level for the owner; lower the level below what the impact requires; drop the
+  independent review of a job's candidate at any level, or the plan critique at `product` and
+  `production`; reduce the lenses at `production`; weaken digests, scope checks or read-only review
+  copies.
+- **Acceptance:** tests: each level drives the sections `review` requires, whether the plan critique
+  runs, the lenses per job and the QA extras as listed; every job's candidate is independently reviewed
+  at every level; material impact raises a project to `production` and the sheet says why; a run with
+  no recorded `ceremony` answer cannot be approved (builds only: a Git change, a repair and the
+  replays keep today's depth rules).
+
+## P5-T17 — Slices: a walking skeleton first, then plan the next slice with evidence
+
+- **Why:** Vesper plans the whole product up front and locks it before any code. A company builds a
+  thin, working slice early and learns from it. P4-G planned every state of two apps before a single
+  page existed, and the critique kept finding gaps that a running skeleton would have shown.
+- **Read first:** `builder/contracts.py` (the contract, jobs), `builder/runner.py` (`approve`, `run`,
+  `export`), `builder/planning.py` (`phases`), P5-T13, P5-T16.
+- **Change:**
+  1. **Slices in the plan.** `planning.json` `phases` becomes the slice plan: slice 1 is a walking
+     skeleton (one complete journey end to end, deployable or exportable), later slices add scope.
+     The owner approves slice 1's jobs, gates and risks; later slices stay drafts.
+  2. **One run, several approvals.** After slice 1 is accepted, `vesper plan` plans slice 2 with the
+     built code as the seed's baseline and what the reviews and gates found; the owner approves it the
+     same way. Each slice has its own digest; an approved slice is never changed by a later one
+     except through the next slice's own jobs.
+  3. **Export per slice.** Each accepted slice can be exported or applied, so the owner can use or
+     show the skeleton early.
+- **Do not:** start a slice's jobs before its own approval; let a later slice change an earlier
+  slice's approved plan; drop the independent review or the gates for any slice.
+- **Acceptance:** tests: a two-slice stand-in run approves and builds slice 1, then plans and approves
+  slice 2 against slice 1's accepted code; slice 2 cannot start before its own approval; slice 1's
+  digest and records are unchanged; each slice exports.
+
+## P5-T18 — Controlled change: amendments, diff-only critiques and incremental proofs
+
+- **Why:** any change to a check or plan file after a critique invalidates the critique and every
+  proof (P4-G: six proof runs of about an hour, 23 critiques). A company handles small change
+  requests without restarting the project.
+- **Read first:** `builder/planning.py` (`review_plan`, the critique record), `builder/qa.py`
+  (`prove_tree`, the proof record), `builder/contracts.py` (`review_bundle`, the packet digest),
+  `builder/runner.py` (`approve`, `add-check`), `builder/amendments.py` (P2-T6: additive amendments
+  whose digests chain to the approval digest), P5-T13.
+- **Change:**
+  1. **Incremental proofs.** The proof record keeps each check's result with the digests of what it
+     depends on (the check's files, its broken variant, the base). After a change, `prove-checks`
+     reruns only the checks whose inputs changed and reuses the rest.
+  2. **Diff-only critiques.** A critique after a revision gets the earlier critique, the findings and
+     how each was addressed, and the diff; it judges the diff and any earlier finding, and may raise
+     a new blocker only for the changed parts or for a defect the change caused.
+  3. **Amendments after approval.** A small change to an approved plan (a check fix, a wording or a
+     requirement detail) is an amendment, built on `builder/amendments.py`: the amendment records the
+     diff, its digest chains to the previous amendment's (the first one's to the approval digest),
+     and the run's state keeps the chain, so a changed, removed or reordered amendment is refused like
+     a changed approval; `run`, `export` and the Git patch verify the chain. The owner confirms it on
+     its own sheet showing the diff (a protected action, P2-T2); only the affected checks are
+     re-proven and only the diff is critiqued. This lifts `builder/amendments.py`'s additive-only rule
+     for owner-confirmed amendments only; `add-check` stays additive. A job whose frozen inputs (its
+     paths, goal, checks and the plan files it reads) the amendment does not change keeps its accepted
+     result, bound to the same frozen digest; an accepted job whose inputs it changes is re-gated and
+     independently reviewed again before the run can export; any other unfinished job runs against the
+     amended plan.
+- **Do not:** reuse a proof whose inputs changed; let an amendment widen scope, permissions or a
+  job's paths without the owner seeing it on the sheet; skip the independent review of a changed job.
+- **Acceptance:** tests: a change to one check reruns only that check's proof; a diff-only critique
+  is given the earlier findings and the diff and cannot block on an unchanged part; an amendment to an
+  approved plan needs the owner's confirmation, chains its digest to the approval's, is refused when
+  changed or reordered afterwards, reruns only affected proofs and keeps untouched jobs accepted;
+  `export` refuses a run whose amendment chain does not verify.
+
+## P5-T19 — The delivery manager: budgets, triage, colleagues' questions and fewest sittings for the owner
+
+- **Why:** nobody in Vesper decides "good enough" or owns the schedule. In P4-G reviewers and the
+  critique raised findings without end, QA could not ask the tech lead what a rule meant, and the
+  owner was asked something many times over four days.
+- **Read first:** `builder/decisions.py` (the backlog, `decide`), `builder/usage.py` (estimates, the
+  guard), `builder/runner.py` (attempts, reviews), P5-T11, P5-T13, P5-T14, P5-T16.
+- **Change:**
+  1. **Budgets.** Each job and each planning round gets a budget (weighted tokens and wall time) from
+     the estimate at the project's level (P5-T16). An overrun pauses the work and asks the owner to
+     extend, simplify or stop, with the numbers.
+  2. **Triage.** Every finding (critique, review, exploratory) is triaged by rules against the level:
+     a blocker under the level's bar is fixed by its owning role; above the fix-round cap, or a choice
+     only the owner can make, it goes to the owner; an advisory below the bar goes to the backlog
+     without a fix round, except security and data advisories, which still wait for the owner's
+     decision as they do today (`awaiting_decision`). The rules are in the delivery manager's role file, and every triage is
+     recorded with its reason.
+  3. **Colleagues ask colleagues.** A role's question about another role's work (QA to the tech lead,
+     the frontend to the designer) goes to that role's next round through Vesper, with the answer
+     recorded. P5-T13's rule applies first: a question that names a `decision_id` or concerns an owner
+     decision kind (stack, framework, API style, a library, database, hosting, auth, deployment,
+     scope, a risk) always goes to the owner, never to a colleague, and Vesper refuses an agent's
+     answer to one.
+  4. **Fewest sittings.** This changes P5-T13 item 5: `vesper plan` (and `run`) hold an owner question
+     and keep running every round that does not depend on it; the owner is asked only when no round
+     can proceed without an answer, and then every held question is asked in that one sitting. A
+     planning run therefore asks the owner at most once per step that needs them (the brief's
+     questions, the recommended set, the design pick, the approval).
+  5. A `delivery-manager` role file (no brain of its own unless triage needs judgement, then the
+     reviewer brain) holds the triage rules and the escalation wording.
+- **Do not:** let triage drop a blocker silently or accept a risk (only the owner accepts); spend over
+  a budget without the owner's answer; route an owner's question to an agent.
+- **Acceptance:** tests: an overrun pauses with the numbers and the three choices; triage sends a
+  below-bar advisory to the backlog and an above-cap blocker to the owner, each with a recorded
+  reason; a QA question for the tech lead reaches the tech lead's next round and its answer comes back;
+  a colleague question about an owner decision kind goes to the owner and an agent's answer to it is
+  refused; a planning run with questions from the planner and the designer that do not block each
+  other asks them in one sitting, and rounds that do not depend on a held question keep running.
+
+## P5-T20 — Retrospectives: the company learns from each run
+
+- **Why:** P4-G taught lessons a senior team would keep (Go's HTTP parser answers 400 before a
+  handler runs; Radix primitives inject `<style>` elements that a strict CSP blocks; smooth scrolling
+  makes position checks lie; phones on plain http are not a secure context). Today they live in the
+  gate report, not in the knowledge packs the agents read.
+- **Read first:** `builder/learning.py` (`record`, `summary`, `promote`), `builder/playbook.py`,
+  `builder/knowledge.py` (packs), `vesper learn`, AGENTS.md (no automatic self-edits).
+- **Change:**
+  1. **A retrospective at the end of each run** (and each slice): from the run's evidence (reviews,
+     gate failures, sent-back attempts, critique findings, owner decisions) each role's brain proposes
+     at most three changes to its own knowledge pack or skills, each with the evidence that motivates
+     it.
+  2. **The owner approves each proposal** on a sheet showing the diff, confirmed through the human-only
+     confirmer (P2-T2). Approved ones land in a local overlay, `knowledge/<role>/` under Vesper's state
+     folder (beside `learning.json`), never in Vesper's shipped `team/knowledge/`: `knowledge.pack()`
+     merges the overlay after the shipped pack, the overlay counts toward the role's revision (so a
+     frozen run keeps the version it had), and each overlay file carries `last_checked` and the run as
+     its source. Rejected ones are recorded so they are not proposed again.
+  3. **Upstream only by review.** The owner may send approved overlay files to Vesper itself as a pull
+     request through P5-T3's repair route (independent review, the owner merges); nothing is written
+     to the shipped source otherwise.
+  4. `vesper learn` lists pending and applied proposals.
+- **Do not:** apply a proposal without the owner's confirmation; write a proposal into Vesper's shipped
+  `team/knowledge/` or skills; change a role's permissions or the runner from a retrospective; copy
+  project code or secrets into a pack.
+- **Acceptance:** tests: a stand-in run's retrospective produces proposals with evidence; nothing is
+  written before the owner confirms through the confirmer; an approved proposal lands in the local
+  overlay with valid front matter, `pack()` returns it after the shipped files, the role's revision
+  changes, and `team/knowledge/` is unchanged; a rejected one is not proposed again.
+
+## P5-T21 — Facilities checks: the office is ready before long work
+
+- **Why:** P4-G lost hours to the office, not the work: the Mac slept on 1 % battery mid-proof
+  (`caffeinate -i` does not stop low-battery sleep); the first `vesper doctor` after an idle spell
+  reports Docker not ready (findings 71, 91); and a new Go advisory made every Go gate fail until the
+  image's Go was bumped (finding 90).
+- **Read first:** `builder/doctor.py` (`doctor`, `check_adapter`), `builder/process.py`
+  (`kept_awake`), `builder/sandbox/__init__.py` (the image), `sandbox/Dockerfile`, P4-T13, P5-T9,
+  P5-T15.
+- **Change:**
+  1. **Before every long step** (`run`, `prove-checks`, a planning round), Vesper runs the doctor's
+     quick checks and retries Docker readiness once before failing, naming the fix.
+  2. **Power.** On macOS, a step expected to take longer than ten minutes on battery warns, and below
+     20 % charge waits for power, saying so (and notifying, P5-T15).
+  3. **Toolchain advisories.** The doctor checks the image's and the host's Go against the Go
+     vulnerability database that build setup already fetches (`GO_BUILD`), when a copy is present, and
+     names a version with a known standard-library advisory with the version that fixes it. Node has no
+     advisory source in Vesper yet; a later task may add one.
+- **Do not:** start work on a broken sandbox; keep the Mac awake past what `caffeinate` allows; send
+  anything off the machine to check advisories beyond the database fetch build setup already makes.
+- **Acceptance:** tests: a stand-in Docker that fails its first readiness probe passes on the retry;
+  a long step on battery warns and below 20 % waits; a toolchain version with a known advisory in a
+  stand-in database is named with its fix.
+
 ## P5-T1 — Local connector (MCP server)
 
 - **Why:** makes Vesper usable from any AI app that supports MCP connectors, not only
@@ -190,13 +620,13 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   `start_run`, `list_runs`, `show_plan` (returns plan files and wireframe paths),
   `review_plan` (digest + estimate), `request_approval`, `run_next` (it calls `vesper continue`,
   P5-T11, and returns its step line, or the owner's or the planner's step it stopped at), `status`,
-  `show_backlog`, `export`. Approval tools only *request* approval; confirmation happens
+  `show_backlog`, `export`, `show_questions` and `answer_questions` (P5-T13: the questions waiting for the owner, asked through MCP elicitation, each answer recorded only as the owner's confirmed answer). Approval tools only *request* approval; confirmation happens
   through the human confirmer (P2-T2, `mcp-elicitation` or `macos-dialog`), and the
   elicitation shows the action's plain-language approval sheet (P2-T2 item 4). Long runs return
   immediately with a run ID; `status` polls.
 - **Do not:** expose any tool that confirms an approval, applies a patch or accepts a risk
   without the human confirmer; expose raw file writes.
-- **Acceptance:** a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
+- **Acceptance:** `answer_questions` records an answer only from the owner's elicitation response (a stand-in client that answers without one is refused); a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
   returns what `vesper continue` did or the step it stopped at, and continues a run paused for
   limits after its reset (P5-T9); approval
   tools refuse without a confirmer result; an elicitation carries the action's approval
@@ -396,7 +826,11 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   3. **Doctor.** `vesper doctor` warns for a brain that names no model, with the line to add.
   4. Tests and replays that start brains name a model (or pass one), so nothing in the
      suite depends on the fallback.
-  5. `docs/USAGE.md` ("Choose brains") and `SETUP-draft.md` explain the choice.
+  5. **An independent reviewer where possible.** When brains on more than one AI are configured,
+     `vesper setup` recommends the reviewer brain on a different AI from the workers' (for the owner:
+     Codex reviewing Claude's work), and the plan sheet says when the reviewer and the workers share
+     an AI. The owner decides.
+  6. `docs/USAGE.md` ("Choose brains") and `SETUP-draft.md` explain the choice.
 - **Do not:** choose a model for the owner; rank models; change a model a brain names; add
   routing to a cheaper model (P5-T4); refuse supervised mode (the host assistant names no
   model through Vesper).
