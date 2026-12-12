@@ -282,6 +282,22 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
         self.assertEqual(self.calls(), [])
 
+    def test_a_failed_dependency_step_warns_and_the_worker_still_starts_and_is_told(self):
+        # P4-G finding 94: Vesper prepares a worker's dependencies first; a failure is never terminal,
+        # so a job can recover on its next attempt: the worker starts, told what failed.
+        failed = {"ok": False, "steps": [], "cache": None, "skipped": "",
+                  "reason": "Preparing J1's dependencies: pnpm install exited 1"}
+        with mock.patch("builder.worker_dependencies.prepare", return_value=failed) as prepare, \
+                mock.patch("builder.runner.launch", wraps=__import__("builder.runner", fromlist=["launch"]).launch) as launch:
+            result = self.run_jobs()
+        self.assertTrue(prepare.called)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J2"])
+        prompts = [call.kwargs["input_text"] for call in launch.call_args_list]
+        self.assertTrue(all("could not prepare this job's dependencies" in text for text in prompts))
+        attempts = self.runner.state()["attempts"]
+        self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
+
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
         ledger.write_text("".join(json.dumps(row) + "\n" for row in usage.entries() if row["kind"] == "call"))

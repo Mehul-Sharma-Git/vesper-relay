@@ -1644,13 +1644,32 @@ class Runner:
                 attempt["child_pid"] = pid
                 self.save(state)
 
+            # P4-G finding 94: in a sandbox Vesper (no AI) installs the job's dependencies in its copy first,
+            # reaching the package registries only; the worker then works offline with them.
+            from .worker_dependencies import prepare as prepare_dependencies
+            prepared = prepare_dependencies(
+                state["bundle"], contract, job, workspace, launcher=launcher, directory=self.attempt_dir(attempt),
+                cache=self.control / "cache", baseline=(self.snapshot(state), self.check_snapshot(state)),
+                git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
+            attempt["dependencies"] = [{**step, "log": str(Path(step["log"]).relative_to(self.root))}
+                                       for step in prepared["steps"]]
+            if prepared["skipped"]:
+                attempt.setdefault("warnings", []).append(f"Dependencies not prepared: {prepared['skipped']}")
+            if not prepared["ok"]:
+                # Never terminal: the worker starts without them and is told why; the gates' setup decides.
+                attempt.setdefault("warnings", []).append(prepared["reason"][:2000])
+                prompt += ("\n\nVesper could not prepare this job's dependencies before you started, so some "
+                           "packages may be missing from your copy; you have no network to install them. What "
+                           "failed:\n" + prepared["reason"][-1500:] + "\n")
+            self.save(state)
             # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
             servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
             code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                           timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
                           ledger={"run": self.root, "job": job["id"], "role": job["role"]},
                           knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
-                          handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None)
+                          handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
+                          dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))
