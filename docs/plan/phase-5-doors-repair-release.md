@@ -28,13 +28,87 @@ criteria agreed before it runs.
 
 ---
 
-## Runs across plan limits (P5-T9, P5-T10, P5-T11; first in phase 5)
+## P5-T22 — Stage smoke tests on frozen fixtures, and lighter gates (first in phase 5)
+
+- **Owner, 13 Dec 2026 (during P4-G):** Vesper's parts should be tested on their own, like the parts
+  of a product: design, frontend build, backend build, checks, review. P4-G ran the whole flow, idea
+  to export, for two apps with real brains on the top model, and spent days and several plan windows
+  before a single page was built. Its twelve findings (appendix B, 83 to 94) all came from real brains
+  and real tools meeting the runner, which the stand-in unit tests cannot show, but each would have
+  shown in a few minutes in a small test of that one stage: a writer capped at 20 turns (83), a
+  planning round discarded (84, 85), shapes and depth not given (86, 87), a design gate passing on a
+  missing story (89), a critique that fails silently or never ends (91, 92), the guard's deadlock (93),
+  a worker with no packages (94).
+- **Why:** three levels of testing are needed and only two exist. The runner's logic has unit tests
+  and replays with stand-in brains (free, minutes). The whole flow has the phase gate (days). Each
+  stage with a real brain, on a fixed input, has nothing: that is where the expensive surprises are,
+  and it is the cheap place to find them. P5-T4's bench measures quality over whole projects; this
+  task tests that each stage works, quickly and with a pass or fail.
+- **Read first:** `examples/replay_*.py` and `examples/specialist_evals/` (fixed inputs with stand-in
+  and real brains), `builder/design.py` (`draft_design`), `builder/qa.py` (`draft_checks`,
+  `prove_tree`), `builder/planning.py` (`review_plan`), `builder/runner.py` (`run`, `review_candidate`,
+  `export`), `builder/exploratory.py`, `builder/usage.py` (`record_call`, the guard),
+  `docs/plan/fixtures/pocket-todo/`, the P4-G section and findings 83 to 94 of appendix B, P5-T4,
+  `.claude/skills/phase-gate/SKILL.md`.
+- **Change:**
+  1. **Stage fixtures, frozen from P4-G.** `bench/fixtures/<project>/<stage>/` for Pocket Todo and
+     Crumb & Co.: the input a stage gets and what a good result looks like, taken from P4-G's approved
+     artifacts. A `manifest.json` per fixture names the stage, its inputs, the expected outcome and
+     the budget. The stages and their fixtures:
+
+     | Stage | Input (frozen) | Passes when (checked by the program) |
+     | --- | --- | --- |
+     | `design-round` | the product brief, the owner's brief answers and a picked direction | the round's files pass `validate_design` and the artifact checks |
+     | `qa-draft` | the approved plan and locked design | the contract validates and every new check is proven against the fixture's known-good tree |
+     | `critique` | a full plan packet with known gaps (from P4-G's blocked critiques), and the clean plan | every known gap is raised; no blocker on the clean plan; the critique ends with a verdict |
+     | `worker-components` | the approved plan and the seed, with an approved package to add | the candidate passes the job's gates and review, and the package arrived through Vesper (finding 94) |
+     | `worker-frontend` | the approved plan, the accepted components and a stand-in API from `api-contract.md` | the candidate passes the page gates and review |
+     | `worker-backend` | the approved plan and `api-contract.md` | the candidate passes G_API, the Go gates and review |
+     | `review` | a candidate with seeded defects, and its clean twin | every seeded defect is found; no blocker on the twin |
+     | `explore` | the reference app with a broken variant applied | the variant's bug is reported with its repro |
+     | `export-ci` | an accepted run's snapshot | `export` succeeds, and `vesper.ci` and `vesper.actionlint` pass on the exported CI file |
+
+     Once P5-T13 lands, add `planner` (an idea and scripted owner answers in, a plan that passes
+     `review` out). Fixtures hold no `node_modules`, secrets or owner data.
+  2. **`vesper smoke STAGE [--fixture NAME]`** runs one stage with the configured brain in the
+     sandbox on a throwaway copy of its fixture and reports pass or fail with the reason, the attempts,
+     turns, wall time, weighted tokens and plan usage, written to `smoke/<stage>-<time>.json`.
+     `vesper smoke --all` runs every stage once and prints the estimate first.
+  3. **Budgets.** Each fixture sets a budget (turns, wall time, weighted tokens); going over fails the
+     smoke with the numbers, so a stage that suddenly costs more is caught. The reserve guard checks
+     before each smoke.
+  4. **Calibration for free.** Smoke calls go to the usage ledger with their model, so a model gets
+     calibrated runs from cheap smokes instead of from a whole build (finding 93's cause: Opus had none).
+  5. **The same fixtures without AI.** Each stage fixture also runs through the runner with stand-in
+     brains in the unit suite, so the runner around every stage is regression-tested in step 6.
+  6. **Lighter gates.** README's rules for a phase gate become: (a) the smoke of every stage the
+     phase's tasks changed, on the frozen fixtures; (b) one end-to-end run of the smallest brief that
+     exercises the phase's flow; (c) the owner's judgements (picks, ratings) on stage outputs, which
+     can come from smokes. The full multi-app run moves to the release bench (P5-T4, P5-T6). The
+     `/phase-gate` skill follows the new rules.
+  7. **Each task runs its stage.** A task that changes how a brain is launched or what a stage writes
+     runs that stage's smoke before merge (the owner sees its usage estimate first) and pastes the
+     result in its PR, beside step 6.
+  8. **Fixtures stay true.** A change to a stage's contract (shapes, gates, prompts) updates its
+     fixture in the same PR; `verify-facts.sh` checks that every fixture manifest is valid.
+- **Do not:** run smokes in CI (no credentials there); let a smoke approve, decide or accept a risk;
+  weaken a gate, check, review or the dependency check to make a smoke pass; put secrets or owner data
+  in a fixture.
+- **Acceptance:** tests with stand-in brains: each stage's smoke passes with a good stand-in and fails
+  with a bad one (a designer writing the wrong shapes, a QA check that passes its broken variant, a
+  critique that misses a known gap or never gives a verdict, a worker over its budget, a worker whose
+  package never arrives, a reviewer that misses a seeded defect, an export whose CI drops a gate);
+  a budget overrun fails with the numbers; smoke calls land in the ledger with their model; each
+  fixture's stand-in run is in the unit suite; README's gate rules and the `/phase-gate` skill are
+  updated. Live, on the owner's brains: one smoke per stage, the results in the PR.
+
+## Runs across plan limits (P5-T9, P5-T10, P5-T11; early in phase 5)
 
 **Owner, 11 Dec 2026 (during P4-G):** a real project, planning to production, crosses the plan's
 5-hour and weekly limits many times. Vesper must carry it across them: a limit is a pause, work
 done before it is kept, and the run continues from where it stopped, with the owner needed only
 for the owner's own steps. P4-G lost five planning rounds to limits and timeouts (appendix B,
-findings 84 to 88). These three tasks come first in phase 5: P5-T1's connector calls `vesper
+findings 84 to 88). These three tasks come early in phase 5, right after P5-T22: P5-T1's connector calls `vesper
 continue` (P5-T11) instead of re-implementing resumption, and P5-T4's bench, the heaviest user of
 the plan, runs on P5-T9 and measures the planning flow P5-T10 fixes.
 
