@@ -438,8 +438,8 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   1. **Three levels**, put to the owner on the recommended set (a line `ceremony`):
      `prototype` (prove an idea: today's `skip` depth sections, no plan critique, the seed's gates and
      one journey check, and the independent review of every job's candidate, which no level drops),
-     `product` (today's `focused` depth: its plan sections and the plan critique, a combined job review
-     plus the security lens where `impact.security` is true, the gates for each requirement),
+     `product` (today's `focused` depth: its plan sections and the plan critique, a combined job review,
+     the gates for each requirement),
      `production` (today's `full`: every section, the plan critique, the four lenses on every job,
      the full-depth QA extras). The planner recommends one from the product type and the impact (data, money, other
      people's information, the internet), with a reason.
@@ -455,7 +455,8 @@ controlled change, a delivery manager, retrospectives and facilities checks.
 - **Acceptance:** tests: each level drives the sections `review` requires, whether the plan critique
   runs, the lenses per job and the QA extras as listed; every job's candidate is independently reviewed
   at every level; material impact raises a project to `production` and the sheet says why; a run with
-  no recorded `ceremony` answer cannot be approved.
+  no recorded `ceremony` answer cannot be approved (builds only: a Git change, a repair and the
+  replays keep today's depth rules).
 
 ## P5-T17 — Slices: a walking skeleton first, then plan the next slice with evidence
 
@@ -502,9 +503,12 @@ controlled change, a delivery manager, retrospectives and facilities checks.
      and the run's state keeps the chain, so a changed, removed or reordered amendment is refused like
      a changed approval; `run`, `export` and the Git patch verify the chain. The owner confirms it on
      its own sheet showing the diff (a protected action, P2-T2); only the affected checks are
-     re-proven and only the diff is critiqued. A job whose frozen inputs (its paths, goal, checks and
-     the plan files it reads) the amendment does not change keeps its accepted result, bound to the
-     same frozen digest; any other unfinished job runs against the amended plan.
+     re-proven and only the diff is critiqued. This lifts `builder/amendments.py`'s additive-only rule
+     for owner-confirmed amendments only; `add-check` stays additive. A job whose frozen inputs (its
+     paths, goal, checks and the plan files it reads) the amendment does not change keeps its accepted
+     result, bound to the same frozen digest; an accepted job whose inputs it changes is re-gated and
+     independently reviewed again before the run can export; any other unfinished job runs against the
+     amended plan.
 - **Do not:** reuse a proof whose inputs changed; let an amendment widen scope, permissions or a
   job's paths without the owner seeing it on the sheet; skip the independent review of a changed job.
 - **Acceptance:** tests: a change to one check reruns only that check's proof; a diff-only critique
@@ -513,7 +517,7 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   changed or reordered afterwards, reruns only affected proofs and keeps untouched jobs accepted;
   `export` refuses a run whose amendment chain does not verify.
 
-## P5-T19 — The delivery manager: budgets, triage, colleagues' questions and one sitting for the owner
+## P5-T19 — The delivery manager: budgets, triage, colleagues' questions and fewest sittings for the owner
 
 - **Why:** nobody in Vesper decides "good enough" or owns the schedule. In P4-G reviewers and the
   critique raised findings without end, QA could not ask the tech lead what a rule meant, and the
@@ -527,7 +531,8 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   2. **Triage.** Every finding (critique, review, exploratory) is triaged by rules against the level:
      a blocker under the level's bar is fixed by its owning role; above the fix-round cap, or a choice
      only the owner can make, it goes to the owner; an advisory below the bar goes to the backlog
-     without a fix round. The rules are in the delivery manager's role file, and every triage is
+     without a fix round, except security and data advisories, which still wait for the owner's
+     decision as they do today (`awaiting_decision`). The rules are in the delivery manager's role file, and every triage is
      recorded with its reason.
   3. **Colleagues ask colleagues.** A role's question about another role's work (QA to the tech lead,
      the frontend to the designer) goes to that role's next round through Vesper, with the answer
