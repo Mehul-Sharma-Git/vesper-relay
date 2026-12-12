@@ -10,6 +10,28 @@
 ## Global constraints
 No third-party imports in the runner; never weaken plan digests, scope checks, read-only review copies, independent review, human-only approvals or the Git bridge; one task per session on its own branch; stop and ask on any conflict with `docs/plan/00-context.md`.
 
+## Task P5-T22: Stage smoke tests on frozen fixtures
+Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T22
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T22 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t22`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
+## Task P5-T23: Lighter gates and each task's own smoke
+Depends on: P5-T22 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T23
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T23 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t23`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T9: A limit is a pause: keep the work, resume, wait
 Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T9
 
@@ -187,7 +209,7 @@ Depends on: P2-T2, P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-rele
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T4: Evaluation bench and scorecard
-Depends on: P5-T1, P5-T2, P5-T9, P5-T10 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
+Depends on: P5-T1, P5-T2, P5-T9, P5-T10, P5-T22 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T4
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T4 and every file under its "Read first"
@@ -230,8 +252,13 @@ Depends on: P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 · Size: L · Spec: `docs/plan/ph
 - [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P5-G: Phase 5 gate
+Depends on: P5-T1..T5, P5-T7..T23 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, "Phase gate (P5-G)"
+
+- [ ] Run `/phase-gate`: the stage smokes phase 5 changed, one end-to-end run of a one-screen brief, the owner's judgements (P5-T23's rules)
+
 ## Task P5-T6: Release candidates, permission ladder, SETUP.md, v1.0
-Depends on: P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
+Depends on: P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21, P5-G · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T6
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T6 and every file under its "Read first"
