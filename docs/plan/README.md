@@ -230,12 +230,22 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-G | Phase 4 gate | P4-T0..T14 | M | todo |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
+| P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
-| P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11 | M | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12 | L | todo |
+| P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
+| P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
+| P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P5-T13 | S | todo |
+| P5-T16 | Ceremony levels: the care a project gets is the owner's choice | P5-T13 | M | todo |
+| P5-T17 | Slices: a walking skeleton first, then plan the next slice with evidence | P5-T16 | L | todo |
+| P5-T18 | Controlled change: amendments, diff-only critiques and incremental proofs | P5-T13 | L | todo |
+| P5-T19 | The delivery manager: budgets, triage, colleagues' questions, fewest sittings for the owner | P5-T11, P5-T13, P5-T16 | L | todo |
+| P5-T20 | Retrospectives: the company learns from each run | P5-T3, P5-T12 | M | todo |
+| P5-T21 | Facilities checks: the office is ready before long work | P5-T9, P5-T15 | S | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
 | P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10 | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
-| P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8 | M | todo |
+| P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21 | M | todo |
