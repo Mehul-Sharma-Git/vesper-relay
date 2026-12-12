@@ -79,13 +79,20 @@ def image_tag():
 
 
 def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None,
-              handoff=None):
+              handoff=None, dependencies=None):
     """A brain process: the worker edits /work; reviewers and consultants read it and reply in /out.
     ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2).
     ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
-    hand-off server's script read-only beside it (P4-T9)."""
+    hand-off server's script read-only beside it (P4-T9). ``dependencies`` (a worker only) is the
+    run's dependency cache Vesper filled before the attempt, mounted read-only at /cache, with Go
+    reading its module cache offline as the module proxy (P4-G finding 94)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
+    if dependencies is not None:
+        from ..worker_dependencies import WORKER_CACHE_ENV
+        require(operation == "worker", "Only a worker gets the dependency cache")
+        mounts.append((Path(dependencies), "/cache", True))
+        env = tuple(env) + WORKER_CACHE_ENV
     if out is not None:
         mounts.append((Path(out), "/out", False))
     if knowledge is not None:

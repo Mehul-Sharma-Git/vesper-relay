@@ -102,7 +102,14 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work` are read,
   and a direct dependency, alias, override, catalog entry, `replace` or registry no accepted
   decision approves sends the candidate back (failure kind `dependencies`); in Git mode only what
-  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`.
+  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`. Workers have no
+  network, so before each worker attempt Vesper (no AI) prepares its dependencies in the worker's
+  copy, with network to the package registries only: a job that owns `package.json` has the direct
+  packages no accepted decision approves removed and the approved packages of the decisions it
+  depends on added (`pnpm remove`, `pnpm add`, then `pnpm install`, so the lockfile changes in the
+  candidate); any other job gets `pnpm install --frozen-lockfile`; the approved Go modules of its
+  decisions are fetched into the run's module cache, which the worker reads offline as its module
+  proxy. The attempt's `dependencies` lists each command and its log.
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it

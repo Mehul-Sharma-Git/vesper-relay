@@ -229,7 +229,7 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=None, p
 
 
 def job(brain, operation, work, *, out=None, schema=None, max_turns=None, role=None, knowledge=None, mcp=(),
-        handoff=None):
+        handoff=None, dependencies=None):
     """The sandbox job for one brain process: its CLI by bare name, the reply in /out, the
     role's tools with shell (a real sandbox backend runs every job), and the role's MCP servers,
     whose hosts join the proxy allowlist (P4-T2). ``handoff`` is the attempt's hand-off folder: a
@@ -251,7 +251,8 @@ def job(brain, operation, work, *, out=None, schema=None, max_turns=None, role=N
     hosts = tuple(dict.fromkeys((*adapter.sandbox_hosts, *server_hosts(granted))))
     return agent_job(operation, argv, work, out=out, login=adapter.capabilities.sandbox_login,
                      hosts=hosts, env=adapter.sandbox_env, login_help=adapter.login_help,
-                     knowledge=knowledge, handoff=handoff if typed else None)
+                     knowledge=knowledge, handoff=handoff if typed else None,
+                     dependencies=dependencies if operation == "worker" else None)
 
 
 def command(brain, operation, launcher, trust_host, *, response=None, schema=None, max_turns=None, role=None):
@@ -274,7 +275,8 @@ def command(brain, operation, launcher, trust_host, *, response=None, schema=Non
 
 
 def launch(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None, schema=None,
-           max_turns=None, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None):
+           max_turns=None, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None,
+           dependencies=None):
     """Run one brain process in ``work`` and return its exit status. A reply the brain writes to a
     file arrives at ``response``; a sandbox mounts ``knowledge`` (a frozen pack folder) at /knowledge. ``ledger`` ({run, job, role}) adds the call to the usage ledger
     (P2-T3) with its start, end and, when the adapter reports them, its tokens. ``mcp`` is the
@@ -284,7 +286,8 @@ def launch(brain, operation, launcher, trust_host, *, work, input_text, log, tim
     start = now()
     code = run_brain(brain, operation, launcher, trust_host, work=work, input_text=input_text, log=log,
                      timeout=timeout, response=response, schema=schema, max_turns=max_turns,
-                     on_start=on_start, role=role, knowledge=knowledge, mcp=mcp, handoff=handoff)
+                     on_start=on_start, role=role, knowledge=knowledge, mcp=mcp, handoff=handoff,
+                     dependencies=dependencies)
     # Only a process that ran and returned is a call: a launch refused before it started (no
     # login, no sandbox) raises above and leaves no row to skew later estimates.
     if ledger is not None:
@@ -336,7 +339,8 @@ def note_call(brain, ledger, start, response, log):
 
 
 def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None,
-              schema=None, max_turns=None, on_start=None, role=None, knowledge=None, mcp=(), handoff=None):
+              schema=None, max_turns=None, on_start=None, role=None, knowledge=None, mcp=(), handoff=None,
+              dependencies=None):
     from ..process import run_process
     from ..sandbox import Sandbox
     if not isinstance(launcher, Sandbox):
@@ -350,7 +354,7 @@ def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, 
         out.mkdir()
     try:
         code = launcher.run(job(brain, operation, work, out=out, schema=schema, max_turns=max_turns, role=role,
-                                knowledge=knowledge, mcp=mcp, handoff=handoff),
+                                knowledge=knowledge, mcp=mcp, handoff=handoff, dependencies=dependencies),
                             input_text=input_text, log=log, timeout=timeout, on_start=on_start)
         reply = out / "response.json" if out else None
         if reply and reply.is_file() and not reply.is_symlink():
