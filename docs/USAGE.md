@@ -111,8 +111,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   approved packages of the decisions it depends on added, then installs; any other job installs
   from the lockfile; the copy's Go modules and the approved Go modules of its decisions are fetched
   into the run's module cache, which the worker reads offline as its module proxy. A copy the check
-  refuses for anything more than a direct package is not read with network. The attempt's
-  `dependencies` lists each command and its log.
+  refuses for anything more than a direct package is not read with network. A failed step is a
+  warning, never the end of the attempt: the worker starts and is told what failed, and the gates'
+  build setup decides as before. The attempt's `dependencies` lists each command and its log.
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it

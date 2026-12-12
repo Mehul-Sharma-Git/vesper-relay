@@ -61,23 +61,32 @@ def owns(job, path):
 
 
 def refused(bundle, workspace, files, baseline, git_mode):
-    """(removable direct packages, any other refusal) of the dependency check (P4-T14) on the copy."""
+    """(removable direct packages, any other refusal) of the dependency check (P4-T14) on the copy,
+    judged item by item: a plain direct dependency is removable; anything else the check refuses
+    (an override, an alias, a source, a registry, a pnpmfile, an unreadable file, a Go module), even
+    of the same package, is another refusal."""
     allowed = approved((bundle.get("planning") or {}).get("manifest"))
     if allowed is None:
         return [], False
     packages, registries = allowed
-    items = Reader(Path(workspace), files).read()
-    keys = {key for key, _ in unapproved(items, packages, registries, files)}
     base_root, base_files = baseline
+    before = set()
     if git_mode:
-        keys -= {key for key, _ in unapproved(Reader(Path(base_root), base_files).read(), packages, registries,
-                                             base_files)}
-    removable = sorted({subject for kind, subject, where in items
-                        if kind == "npm" and where in DIRECT and (kind, subject) in keys})
-    other = bool(keys - {("npm", name) for name in removable})
+        before = {key for key, _ in unapproved(Reader(Path(base_root), base_files).read(), packages, registries,
+                                               base_files)}
+    removable, other = set(), False
+    for item in Reader(Path(workspace), files).read():
+        for key, _ in unapproved([item], packages, registries, files):
+            if key in before:
+                continue
+            kind, subject, where = item
+            if kind == "npm" and where in DIRECT:
+                removable.add(subject)
+            else:
+                other = True
     other = other or any(digest is not None and basename(name) in PNPMFILES
                          and base_files.get(name, [None])[0] != digest for name, (digest, _) in files.items())
-    return removable, other
+    return sorted(removable), other
 
 
 def uses_pnpm(contract):
@@ -99,7 +108,7 @@ def plan(bundle, contract, job, workspace, *, baseline, git_mode=False):
                              "package-manager files were not read with network")
         return result
     result["go_dirs"] = sorted(str(Path(name).parent) for name, (digest, _) in files.items()
-                               if digest is not None and basename(name) == "go.mod")
+                               if digest is not None and basename(name) == "go.mod" and owns(job, name))
     if not ((workspace / "package.json").is_file() and (workspace / "pnpm-lock.yaml").is_file()
             and uses_pnpm(contract) and "node_modules" in ignore):
         return result

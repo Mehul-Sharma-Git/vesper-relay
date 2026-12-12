@@ -95,6 +95,20 @@ class PlanTests(unittest.TestCase):
         pnpmfile = Copy(self, {"dependencies": {"astro": "7"}}, files={".pnpmfile.cjs": "module.exports = {}\n"})
         self.assertEqual(self.plan(pnpmfile, COMPONENTS)["node"], [])
 
+    def test_a_plain_dependency_never_masks_an_override_or_alias_of_the_same_package(self):
+        decisions = [{"id": "framework", "record": "ADR-0001", "jobs": ["J_COMPONENTS"], "packages": ["react"]}]
+        for package in ({"dependencies": {"react": "19", "evil": "1"}, "pnpm": {"overrides": {"react": "npm:evil@1"}}},
+                        {"dependencies": {"react": "19", "evil": "1", "x": "npm:evil@1"}}):
+            with self.subTest(package=package):
+                plan = self.plan(Copy(self, package), COMPONENTS, decisions=decisions)
+                self.assertEqual(plan["node"], [])
+                self.assertIn("refuses more than a direct package", plan["skipped"])
+
+    def test_go_modules_are_downloaded_only_for_a_go_mod_in_the_jobs_paths(self):
+        copy = Copy(self, {}, files={"server/go.mod": "module p\n\ngo 1.21\n", "tools/go.mod": "module t\n\ngo 1.21\n"})
+        self.assertEqual(self.plan(copy, {"id": "J_API", "paths": ["server"]})["go_dirs"], ["server"])
+        self.assertEqual(self.plan(copy, {"id": "J_UI", "paths": ["src"]})["go_dirs"], [])
+
     def test_owning_package_json_without_the_lockfile_installs_frozen_only(self):
         copy = Copy(self, {"dependencies": {"astro": "7", "motion": "15"}})
         job = {"id": "J_COMPONENTS", "paths": ["package.json", "src"]}
