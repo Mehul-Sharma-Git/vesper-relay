@@ -562,6 +562,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
     with a note, since no wait could bring it under (finding 93)."""
     threshold = 100 - reserve
     projection, notes = project_attempt(bundle, job, rows, brains=brains, explore=explore)
+    oversized = []  # notes kept only when nothing pauses (an attempt that starts despite its size)
     accounts = sorted({ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
                        for _, brain, _ in attempt_calls(bundle, job, brains, explore) if brain is not None})
     for account in accounts:
@@ -591,7 +592,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
                 # One attempt is projected above all a window allows over the reserve, so no wait can
                 # bring it under: start while the window has room, and say so (owner, 12 Dec 2026,
                 # P4-G finding 93). The guard still never stops a running attempt.
-                notes.append(f"{account}: {job['id']} attempt {attempt} is projected at {entry[limit]:.1f}% of "
+                oversized.append(f"{account}: {job['id']} attempt {attempt} is projected at {entry[limit]:.1f}% of "
                              f"the {limit} limit, more than the {threshold}% your reserve leaves, so waiting "
                              f"would not bring it under; it starts with {base + used:.1f}% used and may reach "
                              f"the limit before it finishes")
@@ -611,7 +612,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
                                    f"`run --start-after {(local + timedelta(minutes=1)):%H:%M}`" if soon else
                                    f"run again after {local:%Y-%m-%d %H:%M} (local time)" if local else
                                    "record a new plan reading once the window has reset, then run again")}, notes
-    return None, notes
+    return None, notes + oversized
 
 
 # Checking estimates (P2-T9) ------------------------------------------------------------------
