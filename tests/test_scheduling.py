@@ -326,6 +326,9 @@ class SchedulingTests(unittest.TestCase):
                 self.assertRaisesRegex(BuilderError, "approved plan changed before the worker started"):
             self.run_jobs()
         self.assertEqual(self.calls(), [])
+        attempts = Path(self.runner.root) / ".builder" / "attempts"
+        self.assertTrue(list(attempts.glob("*/job.md")))
+        self.assertFalse(list(attempts.glob("*/plan")))  # a refused copy is removed too
 
     def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
