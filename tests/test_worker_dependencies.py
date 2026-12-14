@@ -215,6 +215,14 @@ class SandboxJobTests(unittest.TestCase):
         for operation in ("reviewer", "consult"):  # read-only copies: no install to stop
             self.assertNotIn("pnpm_config_offline", dict(agent_job(operation, ("claude",), Path("/tmp")).env))
 
+    def test_a_worker_reads_the_approved_plan_read_only_at_plan(self):
+        """P4-G finding 96: the design told the worker to copy fonts from plan/design/fonts/, which
+        only the reviewer could see. A worker gets the approved plan's copy read-only at /plan."""
+        job = agent_job("worker", ("claude",), Path("/tmp/w"), plan=Path("/tmp/plan-copy"))
+        self.assertIn((Path("/tmp/plan-copy"), "/plan", True), job.mounts)
+        with self.assertRaisesRegex(BuilderError, "Only a worker"):
+            agent_job("consult", ("claude",), Path("/tmp/w"), plan=Path("/tmp/plan-copy"))
+
     def test_only_a_worker_takes_the_cache(self):
         with self.assertRaisesRegex(BuilderError, "Only a worker"):
             agent_job("reviewer", ("claude",), Path("/tmp"), dependencies=Path("/tmp/cache"))

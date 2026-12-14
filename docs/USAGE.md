@@ -357,6 +357,11 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   for its job goal; the sandbox mounts the frozen tree read-only at `/knowledge` for workers
   and reviewers, and their prompts say so. The tests warn about any pack file not rechecked
   in 180 days.
+- **The approved plan for workers.** Each worker attempt gets its own copy of the approved `plan/`,
+  checked against the plan digest and removed when the worker is done, and a sandbox mounts it
+  read-only at `/plan`: the worker reads the
+  design's screens and renders there and copies what the plan names (fonts, images) into the app
+  (P4-G finding 96: the design's fonts were in `plan/design/fonts/`, which only the reviewer saw).
 - **Gate evidence.** A gate can save evidence (screenshots, traces) in the folder named
   by `VESPER_ARTIFACTS`. The independent reviewer's copy holds the approved gate scripts
   (`checks/`), each gate's log (`logs/<ID>.log`, the last 256 KB when longer) and what
