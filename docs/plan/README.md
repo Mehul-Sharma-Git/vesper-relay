@@ -230,11 +230,11 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-G | Phase 4 gate | P4-T0..T14 | M | todo |
 | P5-T22 | Stage smoke tests on frozen fixtures (owner, 13 Dec 2026) | P4-G | L | todo |
 | P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22 | M | todo |
-| P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G | L | todo |
+| P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
 | P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
-| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12 | L | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22 | L | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
 | P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
 | P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P5-T13 | S | todo |

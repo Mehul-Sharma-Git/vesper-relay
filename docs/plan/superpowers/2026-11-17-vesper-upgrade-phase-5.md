@@ -33,7 +33,7 @@ Depends on: P5-T22 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.m
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T9: A limit is a pause: keep the work, resume, wait
-Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T9
+Depends on: P4-G, P5-T23 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T9
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T9 and every file under its "Read first"
@@ -77,7 +77,7 @@ Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T13: The planning loop: Vesper plans, asks and stops before implementation
-Depends on: P5-T10, P5-T11, P5-T12 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
+Depends on: P5-T10, P5-T11, P5-T12, P5-T22 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T13 and every file under its "Read first"

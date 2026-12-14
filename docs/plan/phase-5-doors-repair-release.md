@@ -128,8 +128,8 @@ release bench's (P5-T4, P5-T6).
   1. **The gate rules.** README gets a section "What a phase gate runs": (a) the smoke of every stage
      the phase's tasks changed, on the frozen fixtures; (b) one end-to-end run of the smallest brief
      that exercises the phase's flow; (c) the owner's judgements (picks, ratings), which may use stage
-     outputs. A phase file's "Phase gate (Pn-G)" paragraph names its stages, its brief and its
-     judgements under those rules. `/phase-gate` reads both and runs them in that order.
+     outputs. From P5-G on, a phase file's "Phase gate (Pn-G)" paragraph names its stages, its brief and
+     its judgements under those rules (P1-G to P4-G are done and stay as written). `/phase-gate` reads both and runs them in that order.
   2. **P5-G** (the gate paragraph at the top of this file) follows them.
   3. **Each task's own smoke.** README's merge rule, and its copies in `CLAUDE.md` and `docs/plan/CLAUDE.md`, gain a fourth
      condition: a task that changes a stage (how its brain is launched, its prompt, its gates or what it
@@ -343,7 +343,7 @@ possible.
   planning round), `builder/qa.py` (`draft_checks`), `builder/planning.py` (`validate_planning`,
   `review_plan`, depth, the recommended set on the plan sheet), `builder/decisions.py` (blockers and
   `decide`), `builder/approvals.py` (the human-only confirmer), `builder/team.py` (`PROFILES`,
-  `freeze_team`), `builder/knowledge.py` (`pack`), `builder/usage.py` (the guard), P5-T9, P5-T10,
+  `freeze_team`), `builder/knowledge.py` (`pack`), `builder/usage.py` (the guard), P5-T22 (`vesper smoke`, the fixtures), P5-T9, P5-T10,
   P5-T11, P5-T12, P4-T14 (the recommended set), P2-T2 (confirmations), AGENTS.md.
 - **Change:**
   1. **Planning rounds, not new permissions.** The planner and the tech lead keep `consult` access in
