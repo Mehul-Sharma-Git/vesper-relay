@@ -28,7 +28,7 @@ criteria agreed before it runs.
 
 **Phase gate (P5-G), before the release (owner, 13 Dec 2026; the rules of P5-T23):** (a) the stage
 smokes for every stage phase 5 changed: `planner`, `design-round`, `qa-draft`, `critique`, the three
-worker stages (including a worker whose run pauses for a limit and resumes), `review`, `explore` and
+worker stages, `review`, `explore` and
 `export-ci`; (b) one end-to-end run of a one-screen brief through `vesper continue`, with the planning
 loop asking the owner, a limit pause and resume, the owner's page and a notification; (c) the owner's
 judgements on the design round's directions and the end-to-end result. The full multi-app run is the
@@ -121,7 +121,8 @@ release bench's (P5-T4, P5-T6).
   stage on frozen inputs in minutes, so a gate needs only those, one small end-to-end run to prove the
   stages fit, and the owner's judgements.
 - **Read first:** `.claude/skills/phase-gate/SKILL.md`, `.claude/skills/next-task/SKILL.md`,
-  `docs/plan/README.md` ("How to work through the plan", "Branches, PRs and merging"), each phase
+  `docs/plan/README.md` ("How to work through the plan", "Branches, PRs and merging"), `CLAUDE.md`
+  ("Branches, PRs and merging"), each phase
   file's "Phase gate (Pn-G)" paragraph, 00-context.md ("Step 6 once per task"), P5-T22.
 - **Change:**
   1. **The gate rules.** README gets a section "What a phase gate runs": (a) the smoke of every stage
@@ -130,12 +131,12 @@ release bench's (P5-T4, P5-T6).
      outputs. A phase file's "Phase gate (Pn-G)" paragraph names its stages, its brief and its
      judgements under those rules. `/phase-gate` reads both and runs them in that order.
   2. **P5-G** (the gate paragraph at the top of this file) follows them.
-  3. **Each task's own smoke.** README's merge rule gains a fourth condition: a task that changes how a
-     brain is launched or what a stage writes has run that stage's smoke on the final commit, its result
-     pasted in the PR (the owner sees the usage estimate first and may skip it, recorded in the PR).
-     `/next-task` runs it beside step 6; 00-context's "Step 6 once per task" row says so.
-- **Do not:** drop a check, a review or step 6; run a smoke in CI; let a skipped smoke pass silently.
-- **Acceptance:** README holds the gate section and the fourth merge condition; `/phase-gate` and
+  3. **Each task's own smoke.** README's merge rule, and its copies in `CLAUDE.md` and `docs/plan/CLAUDE.md`, gain a fourth
+     condition: a task that changes a stage (how its brain is launched, its prompt, its gates or what it
+     writes) has run that stage's smoke on the final commit, its result pasted in the PR. `/next-task`
+     runs it beside step 6; 00-context's "Step 6 once per task" row says so.
+- **Do not:** drop a check, a review or step 6; run a smoke in CI; merge a task that changes a stage without its smoke.
+- **Acceptance:** README and both CLAUDE.md copies hold the fourth merge condition, README the gate section; `/phase-gate` and
   `/next-task` follow them; P5-G names its stages, brief and judgements; 00-context's rows agree;
   `verify-facts.sh` checks that the gate section and the P5-G paragraph exist.
 
@@ -145,7 +146,7 @@ release bench's (P5-T4, P5-T6).
 5-hour and weekly limits many times. Vesper must carry it across them: a limit is a pause, work
 done before it is kept, and the run continues from where it stopped, with the owner needed only
 for the owner's own steps. P4-G lost five planning rounds to limits and timeouts (appendix B,
-findings 84 to 88). These three tasks come early in phase 5, right after P5-T22: P5-T1's connector calls `vesper
+findings 84 to 88). These three tasks come early in phase 5, right after P5-T22 and P5-T23: P5-T1's connector calls `vesper
 continue` (P5-T11) instead of re-implementing resumption, and P5-T4's bench, the heaviest user of
 the plan, runs on P5-T9 and measures the planning flow P5-T10 fixes.
 
