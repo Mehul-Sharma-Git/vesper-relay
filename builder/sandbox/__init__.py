@@ -86,9 +86,13 @@ def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), 
     ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
     hand-off server's script read-only beside it (P4-T9). ``dependencies`` (a worker only) is the
     run's dependency cache Vesper filled before the attempt, mounted read-only at /cache, with Go
-    reading its module cache offline as the module proxy (P4-G finding 94)."""
+    reading its module cache offline as the module proxy (P4-G finding 94). Every worker's pnpm runs
+    offline, with no lockfile check before `pnpm run` (finding 95)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
+    if operation == "worker":
+        from ..worker_dependencies import WORKER_PNPM_ENV
+        env = tuple(env) + WORKER_PNPM_ENV
     if dependencies is not None:
         from ..worker_dependencies import WORKER_CACHE_ENV
         require(operation == "worker", "Only a worker gets the dependency cache")
