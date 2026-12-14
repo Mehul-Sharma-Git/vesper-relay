@@ -241,6 +241,11 @@ def copy_file(source, destination):
     return destination
 
 
+PLAN_NOTE = ("\n\nThe approved plan's files are in /plan, read-only: a path this brief writes as plan/X is "
+             "/plan/X. Read the design there (screens, renders, components.json) and copy into your copy what "
+             "the plan tells you to (fonts, images); copy nothing else from plan/ into the app.\n")
+
+
 def copy_tree(source, destination, ignore=()):
     # copytree's directory copystat preserves extended attributes. Build the
     # tree from its recorded representation instead. Ignored top-level build
@@ -1669,6 +1674,14 @@ class Runner:
             elif prepared["skipped"]:
                 from .worker_dependencies import SKIPPED_NOTE
                 prompt += SKIPPED_NOTE.format(reason=prepared["skipped"])
+            # P4-G finding 96: the worker reads the approved plan (screens, renders) and copies what it
+            # names (fonts, images) from its own checked copy, read-only at /plan in a sandbox.
+            plan_copy = self.attempt_dir(attempt) / "plan"
+            discard_tree(plan_copy)
+            copy_tree(self.approval(state) / "plan", plan_copy)
+            require(inventory(plan_copy) == state["bundle"]["plan"], "The approved plan changed before the worker started")
+            if isinstance(launcher, Sandbox):
+                prompt += PLAN_NOTE
             self.save(state)
             # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
             servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
@@ -1677,7 +1690,8 @@ class Runner:
                           ledger={"run": self.root, "job": job["id"], "role": job["role"]},
                           knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
                           handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
-                          dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None)
+                          dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None,
+                          plan=plan_copy)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))

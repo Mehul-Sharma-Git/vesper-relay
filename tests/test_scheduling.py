@@ -298,6 +298,20 @@ class SchedulingTests(unittest.TestCase):
         attempts = self.runner.state()["attempts"]
         self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
 
+    def test_each_worker_attempt_gets_a_checked_copy_of_the_approved_plan(self):
+        # P4-G finding 96: the worker copies what the plan names (fonts, images) from its own copy.
+        from builder.contracts import inventory
+        seen = []
+        launch_real = __import__("builder.runner", fromlist=["launch"]).launch
+
+        def spy(*args, **kwargs):
+            copy = kwargs.get("plan")
+            seen.append(copy is not None and copy.is_dir() and inventory(copy) == self.runner.state()["bundle"]["plan"])
+            return launch_real(*args, **kwargs)
+        with mock.patch("builder.runner.launch", side_effect=spy):
+            self.assertEqual(self.run_jobs()["status"], "complete")
+        self.assertEqual(seen, [True, True])
+
     def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
         from builder.worker_dependencies import OFFLINE_NOTE
