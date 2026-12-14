@@ -282,6 +282,41 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual((result["status"], result["pause"]["job"]), ("paused_for_limits", "J1"))
         self.assertEqual(self.calls(), [])
 
+    def test_a_failed_dependency_step_warns_and_the_worker_still_starts_and_is_told(self):
+        # P4-G finding 94: Vesper prepares a worker's dependencies first; a failure is never terminal,
+        # so a job can recover on its next attempt: the worker starts, told what failed.
+        failed = {"ok": False, "steps": [], "cache": None, "skipped": "",
+                  "reason": "Preparing J1's dependencies: pnpm install exited 1"}
+        with mock.patch("builder.worker_dependencies.prepare", return_value=failed) as prepare, \
+                mock.patch("builder.runner.launch", wraps=__import__("builder.runner", fromlist=["launch"]).launch) as launch:
+            result = self.run_jobs()
+        self.assertTrue(prepare.called)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J2"])
+        prompts = [call.kwargs["input_text"] for call in launch.call_args_list]
+        self.assertTrue(all("could not prepare this job's dependencies" in text for text in prompts))
+        attempts = self.runner.state()["attempts"]
+        self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
+
+    def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
+        # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
+        from builder.worker_dependencies import OFFLINE_NOTE
+        launch_real = __import__("builder.runner", fromlist=["launch"]).launch
+        # (cache, skipped, told the cache was prepared); with no cache a skip gets its own note.
+        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True),
+                                     (None, "a refused copy", False), (None, "", False)):
+            prepared = {"ok": True, "steps": [], "cache": cache, "skipped": skipped, "reason": ""}
+            with self.subTest(cache=cache, skipped=skipped), mock.patch("builder.worker_dependencies.prepare", return_value=prepared), \
+                    mock.patch("builder.runner.launch", wraps=launch_real) as launch:
+                self.setUp()
+                self.assertEqual(self.run_jobs()["status"], "complete")
+                prompts = [call.kwargs["input_text"] for call in launch.call_args_list]
+                self.assertTrue(prompts)
+                self.assertTrue(all((OFFLINE_NOTE in text) == told for text in prompts))
+                said = ("were not installed: a refused copy" if cache else "did not install this job's packages "
+                        "before you started: a refused copy")
+                self.assertTrue(all((said in text) == bool(skipped) for text in prompts))
+
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
         ledger.write_text("".join(json.dumps(row) + "\n" for row in usage.entries() if row["kind"] == "call"))

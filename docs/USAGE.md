@@ -102,7 +102,23 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work` are read,
   and a direct dependency, alias, override, catalog entry, `replace` or registry no accepted
   decision approves sends the candidate back (failure kind `dependencies`); in Git mode only what
-  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`.
+  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`. Workers have no
+  network, so before each worker attempt in a sandbox Vesper (no AI) prepares its dependencies in
+  the worker's copy with `dependencies` jobs that reach only the package registries (the public npm
+  registry and any a decision names, the Go module proxy and checksum database): for a pnpm build
+  whose copy has `pnpm-lock.yaml` and ignores `node_modules`, a job that owns `package.json` and the
+  lockfile has what the dependency check refuses as a plain direct dependency removed and the
+  approved packages of the decisions it depends on added, then installs; any other job installs
+  from the lockfile; the copy's Go modules and the approved Go modules of its decisions are fetched
+  into the run's module cache, which the worker reads offline as its module proxy. A copy the check
+  refuses for anything more than a direct package is not read with network. A failed step is a
+  warning, never the end of the attempt: the worker starts and is told what failed, and the gates'
+  build setup decides as before. The attempt's `dependencies` lists each command and its log. The
+  worker's pnpm runs offline and never re-checks the lockfile before `pnpm run` (P4-G finding 95: once a
+  worker edited `package.json`, every `pnpm run` waited minutes on a registry it cannot reach), so an
+  install fails at once (for every worker, even one whose install Vesper skipped), and the worker's
+  prompt says so, naming a skipped install (npm's own settings stay as they were, so npx
+  still fetches a worker's MCP server).
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
@@ -329,7 +345,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to
   change a role's list and define others under `[mcp.servers.NAME]` with `command = [...]` or
   `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
-  through `--launcher` no server starts; Gemini CLI takes none.
+  through `--launcher` no server starts; Gemini CLI takes none. Start a worker's stdio server with
+  `npx`, not `pnpm dlx`: a worker's pnpm runs offline (P4-G finding 95), so `pnpm dlx` cannot fetch.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
   guides in `team/knowledge/<role>/*.md` (QA, reviewer, designer, backend and technical lead). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.
