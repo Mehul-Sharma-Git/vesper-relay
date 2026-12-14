@@ -202,6 +202,15 @@ class SandboxJobTests(unittest.TestCase):
         self.assertEqual(env["pnpm_config_store_dir"], "/cache/pnpm-store")
         self.assertEqual(job.network, agent_job("worker", ("claude",), Path(temp.name)).network)
 
+    def test_a_workers_pnpm_is_set_offline_with_no_lockfile_recheck(self):
+        """P4-G finding 95: once a worker edits package.json, pnpm 10+ re-verifies the lockfile online
+        before every `pnpm run`, and with no network it retries for minutes; installs fail at once.
+        npm's own offline setting stays unset: npx fetches a worker's MCP server (P4-T2)."""
+        env = dict(agent_job("worker", ("claude",), Path("/tmp"), dependencies=Path("/tmp/cache")).env)
+        self.assertEqual((env["pnpm_config_verify_deps_before_run"], env["pnpm_config_offline"]), ("false", "true"))
+        self.assertFalse({"npm_config_offline", "npm_config_prefer_offline"} & set(env))
+        self.assertNotIn("pnpm_config_offline", dict(agent_job("worker", ("claude",), Path("/tmp")).env))
+
     def test_only_a_worker_takes_the_cache(self):
         with self.assertRaisesRegex(BuilderError, "Only a worker"):
             agent_job("reviewer", ("claude",), Path("/tmp"), dependencies=Path("/tmp/cache"))

@@ -298,6 +298,21 @@ class SchedulingTests(unittest.TestCase):
         attempts = self.runner.state()["attempts"]
         self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
 
+    def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
+        # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
+        from builder.worker_dependencies import OFFLINE_NOTE
+        launch_real = __import__("builder.runner", fromlist=["launch"]).launch
+        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True), (None, "", False)):
+            prepared = {"ok": True, "steps": [], "cache": cache, "skipped": skipped, "reason": ""}
+            with self.subTest(cache=cache, skipped=skipped), mock.patch("builder.worker_dependencies.prepare", return_value=prepared), \
+                    mock.patch("builder.runner.launch", wraps=launch_real) as launch:
+                self.setUp()
+                self.assertEqual(self.run_jobs()["status"], "complete")
+                prompts = [call.kwargs["input_text"] for call in launch.call_args_list]
+                self.assertTrue(prompts)
+                self.assertTrue(all((OFFLINE_NOTE in text) == told for text in prompts))
+                self.assertTrue(all(("were not installed: a refused copy" in text) == bool(skipped) for text in prompts))
+
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
         ledger.write_text("".join(json.dumps(row) + "\n" for row in usage.entries() if row["kind"] == "call"))
