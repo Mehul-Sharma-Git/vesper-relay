@@ -52,6 +52,10 @@ OFFLINE_NOTE = ("\n\nVesper prepared what it could of this job's dependencies be
                 "be fetched, so `pnpm install`, `pnpm add` and `go get` of anything new fail at once, while "
                 "`pnpm run`, `pnpm exec` and Go builds use what is there. Editing package.json scripts is fine; "
                 "a package the plan's decisions do not approve is refused by the dependency check anyway.\n")
+SKIPPED_NOTE = ("\n\nVesper did not install this job's packages before you started: {reason}. You have no network: "
+                "`pnpm install`, `pnpm add` and `go get` of anything new fail at once, while `pnpm run` and "
+                "`pnpm exec` use what is already in your copy. A package the plan's decisions do not approve is "
+                "refused by the dependency check anyway.\n")
 DIRECT = frozenset(f"package.json {field}" for field in NPM_FIELDS)
 
 

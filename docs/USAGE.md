@@ -345,7 +345,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to
   change a role's list and define others under `[mcp.servers.NAME]` with `command = [...]` or
   `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
-  through `--launcher` no server starts; Gemini CLI takes none.
+  through `--launcher` no server starts; Gemini CLI takes none. Start a worker's stdio server with
+  `npx`, not `pnpm dlx`: a worker's pnpm runs offline (P4-G finding 95), so `pnpm dlx` cannot fetch.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
   guides in `team/knowledge/<role>/*.md` (QA, reviewer, designer, backend and technical lead). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.
