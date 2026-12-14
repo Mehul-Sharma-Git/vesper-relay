@@ -113,7 +113,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   into the run's module cache, which the worker reads offline as its module proxy. A copy the check
   refuses for anything more than a direct package is not read with network. A failed step is a
   warning, never the end of the attempt: the worker starts and is told what failed, and the gates'
-  build setup decides as before. The attempt's `dependencies` lists each command and its log.
+  build setup decides as before. The attempt's `dependencies` lists each command and its log. The
+  worker's pnpm runs offline and never re-checks the lockfile before `pnpm run` (P4-G finding 95: once a
+  worker edited `package.json`, every `pnpm run` waited minutes on a registry it cannot reach), so an
+  install fails at once, and the worker's prompt says so.
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it

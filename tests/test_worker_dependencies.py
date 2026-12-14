@@ -202,6 +202,14 @@ class SandboxJobTests(unittest.TestCase):
         self.assertEqual(env["pnpm_config_store_dir"], "/cache/pnpm-store")
         self.assertEqual(job.network, agent_job("worker", ("claude",), Path(temp.name)).network)
 
+    def test_a_workers_pnpm_never_reaches_for_the_network(self):
+        """P4-G finding 95: once a worker edits package.json, pnpm 10+ re-verifies the lockfile online
+        before every `pnpm run`, and with no network it retries for minutes; installs fail at once."""
+        env = dict(agent_job("worker", ("claude",), Path("/tmp"), dependencies=Path("/tmp/cache")).env)
+        for prefix in ("pnpm_config_", "npm_config_"):
+            self.assertEqual((env[prefix + "verify_deps_before_run"], env[prefix + "offline"]), ("false", "true"))
+        self.assertNotIn("pnpm_config_offline", dict(agent_job("worker", ("claude",), Path("/tmp")).env))
+
     def test_only_a_worker_takes_the_cache(self):
         with self.assertRaisesRegex(BuilderError, "Only a worker"):
             agent_job("reviewer", ("claude",), Path("/tmp"), dependencies=Path("/tmp/cache"))
