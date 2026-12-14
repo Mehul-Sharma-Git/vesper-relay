@@ -41,16 +41,17 @@ TIMEOUT = 900
 WORKER_CACHE_ENV = (("GOMODCACHE", "/cache/go-mod"), ("GOPROXY", "file:///cache/go-mod/cache/download"),
                     ("GOSUMDB", "off"), ("GOFLAGS", "-mod=mod"), ("GOTOOLCHAIN", "local"),
                     ("GOCACHE", "/tmp/cache/go-build"), ("PNPM_STORE_DIR", "/cache/pnpm-store"),
-                    ("pnpm_config_store_dir", "/cache/pnpm-store"), ("npm_config_store_dir", "/cache/pnpm-store"),
-                    # P4-G finding 95: no lockfile check online before `pnpm run` after a worker edits
-                    # package.json (it retried for minutes), and an install fails at once, not after retries.
-                    # pnpm 10+ reads only pnpm_config_; npm_config_offline would also stop npx from fetching a
-                    # worker's MCP server (P4-T2) through the registry its proxy allows.
-                    ("pnpm_config_verify_deps_before_run", "false"), ("pnpm_config_offline", "true"))
+                    ("pnpm_config_store_dir", "/cache/pnpm-store"), ("npm_config_store_dir", "/cache/pnpm-store"))
+# P4-G finding 95, for every worker (with a cache or not): no lockfile check online before `pnpm run` after
+# a worker edits package.json (it retried for minutes), and an install fails at once, not after retries.
+# pnpm 10+ reads only pnpm_config_; npm_config_offline would also stop npx from fetching a worker's MCP
+# server (P4-T2) through the registry its proxy allows.
+WORKER_PNPM_ENV = (("pnpm_config_verify_deps_before_run", "false"), ("pnpm_config_offline", "true"))
 OFFLINE_NOTE = ("\n\nVesper prepared what it could of this job's dependencies before you started. You have no "
-                "network: `pnpm install` and `pnpm add` fail at once, while `pnpm run` and `pnpm exec` use what "
-                "is installed. Editing package.json scripts is fine; a package the plan's decisions do not "
-                "approve is refused by the dependency check anyway.\n")
+                "network: a package or Go module that is not already installed or in the read-only cache cannot "
+                "be fetched, so `pnpm install`, `pnpm add` and `go get` of anything new fail at once, while "
+                "`pnpm run`, `pnpm exec` and Go builds use what is there. Editing package.json scripts is fine; "
+                "a package the plan's decisions do not approve is refused by the dependency check anyway.\n")
 DIRECT = frozenset(f"package.json {field}" for field in NPM_FIELDS)
 
 

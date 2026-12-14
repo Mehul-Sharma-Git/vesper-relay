@@ -302,7 +302,8 @@ class SchedulingTests(unittest.TestCase):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
         from builder.worker_dependencies import OFFLINE_NOTE
         launch_real = __import__("builder.runner", fromlist=["launch"]).launch
-        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True), (None, "", False)):
+        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True),
+                                     (None, "a refused copy", True), (None, "", False)):
             prepared = {"ok": True, "steps": [], "cache": cache, "skipped": skipped, "reason": ""}
             with self.subTest(cache=cache, skipped=skipped), mock.patch("builder.worker_dependencies.prepare", return_value=prepared), \
                     mock.patch("builder.runner.launch", wraps=launch_real) as launch:
