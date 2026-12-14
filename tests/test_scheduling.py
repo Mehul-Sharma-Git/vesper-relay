@@ -298,6 +298,38 @@ class SchedulingTests(unittest.TestCase):
         attempts = self.runner.state()["attempts"]
         self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
 
+    def test_each_worker_attempt_gets_a_checked_copy_of_the_approved_plan(self):
+        # P4-G finding 96: the worker copies what the plan names (fonts, images) from its own copy.
+        from builder.contracts import inventory
+        seen = []
+        launch_real = __import__("builder.runner", fromlist=["launch"]).launch
+
+        def spy(*args, **kwargs):
+            copy = kwargs.get("plan")
+            seen.append(copy is not None and copy.is_dir() and inventory(copy) == self.runner.state()["bundle"]["plan"])
+            return launch_real(*args, **kwargs)
+        with mock.patch("builder.runner.launch", side_effect=spy):
+            self.assertEqual(self.run_jobs()["status"], "complete")
+        self.assertEqual(seen, [True, True])
+        attempts = Path(self.runner.root) / ".builder" / "attempts"
+        self.assertTrue(list(attempts.glob("*/worker.log")))
+        self.assertFalse(list(attempts.glob("*/plan")))  # removed once each worker is done
+
+    def test_a_plan_copy_that_differs_from_the_approved_plan_is_refused(self):
+        copy_real = __import__("builder.runner", fromlist=["copy_tree"]).copy_tree
+
+        def tampered(source, destination, *args, **kwargs):
+            copy_real(source, destination, *args, **kwargs)
+            if Path(destination).name == "plan" and Path(destination).parent.parent.name == "attempts":
+                (Path(destination) / "extra.md").write_text("not approved\n")
+        with mock.patch("builder.runner.copy_tree", side_effect=tampered), \
+                self.assertRaisesRegex(BuilderError, "approved plan changed before the worker started"):
+            self.run_jobs()
+        self.assertEqual(self.calls(), [])
+        attempts = Path(self.runner.root) / ".builder" / "attempts"
+        self.assertTrue(list(attempts.glob("*/job.md")))
+        self.assertFalse(list(attempts.glob("*/plan")))  # a refused copy is removed too
+
     def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
         from builder.worker_dependencies import OFFLINE_NOTE
