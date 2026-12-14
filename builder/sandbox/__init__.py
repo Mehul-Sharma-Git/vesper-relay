@@ -12,9 +12,10 @@ home, SSH keys or the engine's socket, and never the host environment.
 
 | Operation | Mounts | Network |
 | --- | --- | --- |
-| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9) | the brain's provider hosts only (egress proxy) |
+| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9); the dependency cache read-only at /cache (finding 94) | the brain's provider hosts only (egress proxy) |
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
+| ``dependencies`` | the worker's copy and the dependency cache read-write, before the worker starts (P4-G finding 94) | the package registries only (egress proxy) |
 | ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
 | ``render`` | the page's folder read-only at /work, the design kit read-only at /kit, /out for PNGs | none (open for a URL) |
@@ -44,7 +45,7 @@ PIDS = "1024"
 PROXY_PORT = 8888
 PROXY_LOG_LIMIT = 64_000  # the last characters of the proxy's log kept beside the job's log
 NETWORKS = {"worker": "egress", "reviewer": "egress", "consult": "egress",
-            "setup": "open", "check": "none", "check-command": "none", "render": "none"}
+            "setup": "open", "dependencies": "egress", "check": "none", "check-command": "none", "render": "none"}
 # What the engine's own command-line process may see (it is not the container's environment).
 ENGINE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
               "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",
@@ -79,13 +80,20 @@ def image_tag():
 
 
 def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None,
-              handoff=None):
+              handoff=None, dependencies=None):
     """A brain process: the worker edits /work; reviewers and consultants read it and reply in /out.
     ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2).
     ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
-    hand-off server's script read-only beside it (P4-T9)."""
+    hand-off server's script read-only beside it (P4-T9). ``dependencies`` (a worker only) is the
+    run's dependency cache Vesper filled before the attempt, mounted read-only at /cache, with Go
+    reading its module cache offline as the module proxy (P4-G finding 94)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
+    if dependencies is not None:
+        from ..worker_dependencies import WORKER_CACHE_ENV
+        require(operation == "worker", "Only a worker gets the dependency cache")
+        mounts.append((Path(dependencies), "/cache", True))
+        env = tuple(env) + WORKER_CACHE_ENV
     if out is not None:
         mounts.append((Path(out), "/out", False))
     if knowledge is not None:
@@ -137,14 +145,17 @@ def check_job(home, script, gate_env=(), artifacts=None):
                mounts, env=gate_environment(gate_env, extra=extra), network=NETWORKS["check"])
 
 
-def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None):
-    """Build setup (network open, cache writable) or a command gate (no network, cache read-only)."""
-    require(operation in ("setup", "check-command"), f"Not a command operation: {operation}")
-    mounts = ((Path(dependencies), "/cache", operation != "setup"),) if dependencies else ()
+def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None, hosts=()):
+    """Build setup (network open, cache writable), a worker's dependencies (egress to the package
+    registries in ``hosts`` only, cache writable; P4-G finding 94) or a command gate (no network,
+    cache read-only)."""
+    require(operation in ("setup", "dependencies", "check-command"), f"Not a command operation: {operation}")
+    require(operation != "dependencies" or hosts, "A dependencies job names the registries it may reach")
+    mounts = ((Path(dependencies), "/cache", operation == "check-command"),) if dependencies else ()
     saved, names = artifact_mount(artifacts)
     return Job(operation, tuple(argv), Path(work), False, mounts + saved,
                gate_environment(gate_env, bool(dependencies), {**(extra or {}), **names}),
-               network=NETWORKS[operation])
+               hosts=tuple(hosts) if operation == "dependencies" else (), network=NETWORKS[operation])
 
 
 def hand_over(job):
