@@ -1664,6 +1664,8 @@ class Runner:
             elif prepared["cache"] is not None:
                 from .worker_dependencies import OFFLINE_NOTE
                 prompt += OFFLINE_NOTE
+                if prepared["skipped"]:
+                    prompt += f"Its packages were not installed: {prepared['skipped']}.\n"
             self.save(state)
             # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
             servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()

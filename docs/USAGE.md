@@ -116,7 +116,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   build setup decides as before. The attempt's `dependencies` lists each command and its log. The
   worker's pnpm runs offline and never re-checks the lockfile before `pnpm run` (P4-G finding 95: once a
   worker edited `package.json`, every `pnpm run` waited minutes on a registry it cannot reach), so an
-  install fails at once, and the worker's prompt says so.
+  install fails at once, and the worker's prompt says so (npm's own settings stay as they were, so npx
+  still fetches a worker's MCP server).
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it

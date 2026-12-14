@@ -44,9 +44,10 @@ WORKER_CACHE_ENV = (("GOMODCACHE", "/cache/go-mod"), ("GOPROXY", "file:///cache/
                     ("pnpm_config_store_dir", "/cache/pnpm-store"), ("npm_config_store_dir", "/cache/pnpm-store"),
                     # P4-G finding 95: no lockfile check online before `pnpm run` after a worker edits
                     # package.json (it retried for minutes), and an install fails at once, not after retries.
-                    ("pnpm_config_verify_deps_before_run", "false"), ("npm_config_verify_deps_before_run", "false"),
-                    ("pnpm_config_offline", "true"), ("npm_config_offline", "true"))
-OFFLINE_NOTE = ("\n\nVesper prepared this job's dependencies before you started. You have no "
+                    # pnpm 10+ reads only pnpm_config_; npm_config_offline would also stop npx from fetching a
+                    # worker's MCP server (P4-T2) through the registry its proxy allows.
+                    ("pnpm_config_verify_deps_before_run", "false"), ("pnpm_config_offline", "true"))
+OFFLINE_NOTE = ("\n\nVesper prepared what it could of this job's dependencies before you started. You have no "
                 "network: `pnpm install` and `pnpm add` fail at once, while `pnpm run` and `pnpm exec` use what "
                 "is installed. Editing package.json scripts is fine; a package the plan's decisions do not "
                 "approve is refused by the dependency check anyway.\n")
