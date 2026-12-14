@@ -116,7 +116,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   build setup decides as before. The attempt's `dependencies` lists each command and its log. The
   worker's pnpm runs offline and never re-checks the lockfile before `pnpm run` (P4-G finding 95: once a
   worker edited `package.json`, every `pnpm run` waited minutes on a registry it cannot reach), so an
-  install fails at once, and the worker's prompt says so (npm's own settings stay as they were, so npx
+  install fails at once (for every worker, even one whose install Vesper skipped), and the worker's
+  prompt says so, naming a skipped install (npm's own settings stay as they were, so npx
   still fetches a worker's MCP server).
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
@@ -344,7 +345,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to
   change a role's list and define others under `[mcp.servers.NAME]` with `command = [...]` or
   `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
-  through `--launcher` no server starts; Gemini CLI takes none.
+  through `--launcher` no server starts; Gemini CLI takes none. Start a worker's stdio server with
+  `npx`, not `pnpm dlx`: a worker's pnpm runs offline (P4-G finding 95), so `pnpm dlx` cannot fetch.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
   guides in `team/knowledge/<role>/*.md` (QA, reviewer, designer, backend and technical lead). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.

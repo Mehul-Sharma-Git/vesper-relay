@@ -302,7 +302,9 @@ class SchedulingTests(unittest.TestCase):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.
         from builder.worker_dependencies import OFFLINE_NOTE
         launch_real = __import__("builder.runner", fromlist=["launch"]).launch
-        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True), (None, "", False)):
+        # (cache, skipped, told the cache was prepared); with no cache a skip gets its own note.
+        for cache, skipped, told in (("/tmp/cache", "", True), ("/tmp/cache", "a refused copy", True),
+                                     (None, "a refused copy", False), (None, "", False)):
             prepared = {"ok": True, "steps": [], "cache": cache, "skipped": skipped, "reason": ""}
             with self.subTest(cache=cache, skipped=skipped), mock.patch("builder.worker_dependencies.prepare", return_value=prepared), \
                     mock.patch("builder.runner.launch", wraps=launch_real) as launch:
@@ -311,7 +313,9 @@ class SchedulingTests(unittest.TestCase):
                 prompts = [call.kwargs["input_text"] for call in launch.call_args_list]
                 self.assertTrue(prompts)
                 self.assertTrue(all((OFFLINE_NOTE in text) == told for text in prompts))
-                self.assertTrue(all(("were not installed: a refused copy" in text) == bool(skipped) for text in prompts))
+                said = ("were not installed: a refused copy" if cache else "did not install this job's packages "
+                        "before you started: a refused copy")
+                self.assertTrue(all((said in text) == bool(skipped) for text in prompts))
 
     def test_without_a_reading_it_runs_and_says_why_it_could_not_check(self):
         ledger = usage.ledger_path()
