@@ -1677,7 +1677,6 @@ class Runner:
             # P4-G finding 96: the worker reads the approved plan (screens, renders) and copies what it
             # names (fonts, images) from its own checked copy, read-only at /plan in a sandbox.
             plan_copy = self.attempt_dir(attempt) / "plan"
-            discard_tree(plan_copy)
             copy_tree(self.approval(state) / "plan", plan_copy)
             require(inventory(plan_copy) == state["bundle"]["plan"], "The approved plan changed before the worker started")
             if isinstance(launcher, Sandbox):
@@ -1692,6 +1691,7 @@ class Runner:
                           handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
                           dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None,
                           plan=plan_copy)
+            discard_tree(plan_copy)  # the worker is done with it; the approval keeps the plan
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))

@@ -358,7 +358,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   and reviewers, and their prompts say so. The tests warn about any pack file not rechecked
   in 180 days.
 - **The approved plan for workers.** Each worker attempt gets its own copy of the approved `plan/`,
-  checked against the plan digest, and a sandbox mounts it read-only at `/plan`: the worker reads the
+  checked against the plan digest and removed when the worker is done, and a sandbox mounts it
+  read-only at `/plan`: the worker reads the
   design's screens and renders there and copies what the plan names (fonts, images) into the app
   (P4-G finding 96: the design's fonts were in `plan/design/fonts/`, which only the reviewer saw).
 - **Gate evidence.** A gate can save evidence (screenshots, traces) in the folder named
