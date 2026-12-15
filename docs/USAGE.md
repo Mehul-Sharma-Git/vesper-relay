@@ -329,7 +329,11 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   its mock; it saves the two side by side). `J_COMPONENTS` gets `DESIGN_TOKENS` and
   `DESIGN_STORIES` (Storybook built statically; every component and state has a story, each story
   renders with no axe-core violation, and its screenshots are saved for the designer). QA finishes `checks/design-gates/config.json` and
-  writes their broken variants; `gates/design/README.md` describes each gate. After the gates
+  writes their broken variants; `gates/design/README.md` describes each gate. A screen whose
+  content depends on the time names the instant its mock shows (`clock`), and the browser gates
+  fix the page's clock there. Before approval, `prove-checks` runs the anti-pattern rules on the
+  approved screens themselves: a screen that fails them blocks approval until the designer
+  changes it or the rule is corrected. After the gates
   pass, `run` and `review-candidate --brain` launch the designer, on the brain mapped to
   `roles.designer` (the one `draft-design` uses; the reviewer brain when none is mapped, and
   `--brain`/`--reviewer-brain` choose only the code reviewer once one is), as a
