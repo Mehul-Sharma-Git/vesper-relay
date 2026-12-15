@@ -270,6 +270,26 @@ class G4ReplayTests(unittest.TestCase):
             self.assertLess(projection["claude"]["session"], 15, job["id"])
             self.assertGreater(projection["claude"]["session"], 0, job["id"])
 
+    def test_ignore_limits_notes_every_limit_and_account_it_would_cross_and_never_pauses(self):
+        # The owner's override (P4-G, 15 Dec 2026): both limits are over the reserve here, and the
+        # reviewer's account has no reading; each gets its own note, and nothing pauses.
+        brain, other = Brain("strong", CLAUDE), Brain("gemini", ADAPTERS["gemini-cli"])
+        job, at = CONTRACT["jobs"][0], "2026-12-04T16:29:39+00:00"
+        rows = [json.loads(line) for line in FIXTURE.read_text().splitlines()]
+        rows.append({"kind": "reading", "account": "claude", "session": 99, "week": 99, "at": at})
+        now = datetime.fromisoformat(at) + timedelta(seconds=30)
+        brains = lambda role: other if role == "reviewer" else brain
+        pause, _ = usage.limit_check(CONTRACT, FULL, job, rows, brains=brains, reserve=25, now=now)
+        self.assertIsNotNone(pause)
+        pause, notes = usage.limit_check(CONTRACT, FULL, job, rows, brains=brains, reserve=25, now=now,
+                                         ignore_limits=True)
+        self.assertIsNone(pause)
+        crossed = [note for note in notes if "--ignore-limits" in note]
+        self.assertEqual(len(crossed), 2, notes)
+        self.assertTrue(any("session limit" in note for note in crossed))
+        self.assertTrue(any("week limit" in note for note in crossed))
+        self.assertTrue(any(note.startswith("gemini:") for note in notes), notes)
+
     def test_the_fixture_is_the_ledger_before_g4_with_anonymised_paths(self):
         rows = [json.loads(line) for line in FIXTURE.read_text().splitlines()]
         self.assertEqual(len(rows), 126)

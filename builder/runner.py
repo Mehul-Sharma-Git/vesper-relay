@@ -1553,8 +1553,8 @@ class Runner:
         P4-T0): an attempt that would cross the reserve is not started and the run returns
         ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
         stopped. ``start_after`` ("HH:MM") waits for that local time first. With ``ignore_limits`` (the
-        owner's override, P4-G, 15 Dec 2026) the check still runs, but an attempt it would pause starts,
-        and ``limit_notes`` says what it projected.
+        owner's override, P4-G, 15 Dec 2026, for this run only) the check still runs, but an attempt it
+        would pause starts, and ``limit_notes`` names each limit it would cross.
 
         On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
         timed out with no reply is launched once more in the same run."""
@@ -1618,13 +1618,9 @@ class Runner:
                 brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
                                                       else designer_for(current) if role == "design-review"
                                                       else selection.worker(role)),
-                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1)
+                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1,
+                ignore_limits=ignore_limits)
             notes += [note for note in found if note not in notes]
-            if pause and ignore_limits:
-                notes.append(f"{pause['account']}: {pause['job']} attempt {pause['attempt']} started with "
-                             f"--ignore-limits: projected {pause['projected']}% of the {pause['limit']} limit, over "
-                             f"the {pause['threshold']}% your reserve leaves; it may reach the limit before it finishes")
-                pause = None
             if pause:
                 return {**self.status(), "status": "paused_for_limits", "pause": pause,
                         **({"limit_notes": notes} if notes else {})}
