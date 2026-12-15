@@ -176,6 +176,18 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(self.calls(), ["J1", "J2"])
         self.assertEqual([item["job"] for item in self.runner.state()["attempts"]], ["J1", "J2"])
 
+    def test_ignore_limits_starts_the_job_the_check_would_pause_and_says_so(self):
+        # The owner's override (P4-G, 15 Dec 2026): the check still runs, but its pause becomes a note.
+        self.reading(session=50)
+        self.control(40000)  # J1 uses about 20% of the session, so J2 would pause
+        result = self.run_jobs(ignore_limits=True)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J2"])
+        notes = [note for note in result.get("limit_notes", []) if "ignore-limits" in note]
+        self.assertEqual(len(notes), 1, result.get("limit_notes"))
+        self.assertIn("J2", notes[0])
+        self.assertIn("75%", notes[0])
+
     def test_start_after_resumes_past_a_reset_without_a_new_reading(self):
         # A recorded reset 3 hours ago puts the next one 2 hours from now.
         self.reading(session=90, ago=timedelta(hours=4))

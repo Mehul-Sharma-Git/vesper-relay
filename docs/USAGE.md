@@ -264,7 +264,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   with that attempt, from the accepted work, when you run it again. An attempt projected
   above all your reserve leaves on its own, which no wait could bring under, starts while
   the usage so far is below the reserve, with a note that it may reach the limit.
-  `run --start-after HH:MM` waits for that local time first.
+  `run --start-after HH:MM` waits for that local time first. `run --ignore-limits` is your
+  override for that run only: the check still runs, but an attempt it would pause starts,
+  and the result's `limit_notes` names each limit it would cross, with its projection. It
+  may reach the limit partway through; the next `run` without the flag pauses as usual.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and
