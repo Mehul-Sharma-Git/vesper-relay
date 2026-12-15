@@ -9,7 +9,7 @@
   <style>
     .card { border: var(--border-width) solid var(--color-muted); border-radius: var(--radius-sm); padding: var(--space-4); }
     .outer { background: var(--color-raised); max-width: 24rem; }
-    .inner { background: var(--color-surface); }
+    .inner, .tile { background: var(--color-surface); }
   </style>
 </head>
 <body>
@@ -18,6 +18,10 @@
     <h1>Bread out of the oven at 7:00</h1>
     <section class="card outer">
       <div class="card inner"><p>Sourdough, rye and seeded loaves.</p></div>
+    </section>
+    <!-- A link is never a card, but a card inside a link inside a card is still nested. -->
+    <section class="card outer">
+      <a href="#rye"><div class="card tile"><p>Rye</p></div></a>
     </section>
   </main>
 </body>

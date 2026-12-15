@@ -18,7 +18,8 @@ labelled `<screen> mock`. A screen that fails them blocks approval, since no can
 could pass; the designer changes the screen, or the rule is wrong (P4-G finding 97). It builds nothing:
 a screen should link only its own files and `../fonts/`; a link into an unbuilt folder such as
 `dist/` is a 404, and the screen is checked without it. A run with the design gates needs this
-check before approval at every depth.
+check before approval at every depth. Like the candidate gates, it checks the screens `config.json`
+names.
 
 Exit 0 passes, 1 fails (each problem on a `FAIL` line), 2 means the gate could not run. Node
 runs the TypeScript directly (type stripping, Node 22.18 or later). Playwright and axe-core come
@@ -28,7 +29,7 @@ no network.
 | Check | Gate | Fails when |
 | --- | --- | --- |
 | `DESIGN_TOKENS` | `tokens` | A source file holds a raw colour (hex, `rgb()`, `hsl()`, `oklch()` and the other colour functions) or a raw px size (`0px` excepted, Tailwind arbitrary values such as `w-[13px]` included), outside the generated token and theme files in `token_files`. Tests, fixtures and stories are skipped, and so are comments |
-| `DESIGN_ANTIPATTERNS` | `antipatterns` | Any machine rule in the designer's `anti-patterns.md` matches (`rules.json` is that file's rules): `source` and `share` rules on the source files, `dom` rules on each screen in the browser at the rule's widths, light and dark. A control (link, button, form field, label, summary or control role), and anything inside one, is never a card for `AP-05`. The stock shadcn theme fails here, its theme file included. Each rule must catch its own failing examples and pass its passing ones, or the gate refuses to run |
+| `DESIGN_ANTIPATTERNS` | `antipatterns` | Any machine rule in the designer's `anti-patterns.md` matches (`rules.json` is that file's rules): `source` and `share` rules on the source files, `dom` rules on each screen in the browser at the rule's widths, light and dark. A control (link, button, form field, label, summary or control role) is never a card for `AP-05`, nor is anything inside one other than a link. The stock shadcn theme fails here, its theme file included. Each rule must catch its own failing examples and pass its passing ones, or the gate refuses to run |
 | `DESIGN_A11Y` | `a11y` | axe-core reports a WCAG 2.x A or AA violation on any screen, at each width in `widths`, light and dark |
 | `DESIGN_MOTION` | `motion` | With `prefers-reduced-motion: reduce`, the page starts an animation or transition, on load or while scrolling, that the `reduced_motion` fallbacks in `motion.json` do not allow: a fallback that says fade or opacity allows opacity, one that says colour allows colour changes, each no longer than the duration it names (200 ms if none), and nothing repeats forever. A fallback of "none" allows nothing, and "no fade" or "without colour" allows nothing of that kind. An instant change (1 ms or less) is always allowed |
 | `DESIGN_FIDELITY` | `fidelity` | A screen, at each width and theme, differs from its approved mock by more than its `threshold` share of pixels: both full-page screenshots drawn at a quarter size, then compared per pixel by colour distance (pixelmatch's YIQ measure, threshold 0.1). It saves `<screen>-<width>-<theme>-side-by-side.png` (mock left, candidate right), `-diff.png` and `fidelity.txt` to the gate's artifacts, which the designer reviews |

@@ -472,12 +472,14 @@ export const DOM_RULES: Record<string, string> = {
     }
     return found;
   }`,
-  // AP-05: a card-like element inside another. A control, or anything inside one (a radio tile's
-  // indicator disc), is not a card however it is drawn (P4-G finding 97).
+  // AP-05: a card-like element inside another. A control is not a card however it is drawn, and
+  // nor is anything inside a label, button or other control (a radio tile's indicator disc); what
+  // sits inside a link is still checked (P4-G finding 97).
   "AP-05": `() => {
-    const CONTROLS = "a[href], button, input, select, textarea, summary, label, [role=button], [role=link], " +
-      "[role=radio], [role=checkbox], [role=switch], [role=tab], [role=option], [role=menuitem]";
-    const cardLike = (el) => { if (el.closest(CONTROLS)) return false; const style = getComputedStyle(el);
+    const HOLDERS = "button, input, select, textarea, summary, label, [role=button], [role=radio], " +
+      "[role=checkbox], [role=switch], [role=tab], [role=option], [role=menuitem]";
+    const CONTROLS = HOLDERS + ", a[href], [role=link]";
+    const cardLike = (el) => { if (el.matches(CONTROLS) || el.closest(HOLDERS)) return false; const style = getComputedStyle(el);
       const border = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(style["border" + side + "Width"]) > 0
         && style["border" + side + "Style"] !== "none" && rgba(style["border" + side + "Color"])[3] > 0);
       if (!(border || style.boxShadow !== "none") || !(parseFloat(style.borderTopLeftRadius) > 0)) return false;

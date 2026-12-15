@@ -228,6 +228,7 @@ class BrowserGateTests(unittest.TestCase):
         code, said = gate("antipatterns", "nested-cards")
         self.assertEqual(code, 1, said)
         self.assertIn("AP-05 Nested cards: home at 375px light: div.card.inner inside section.card.outer", said)
+        self.assertIn("AP-05 Nested cards: home at 375px light: div.card.tile inside section.card.outer", said)
 
     def test_a_screen_with_a_clock_is_checked_at_the_time_its_mock_shows(self):
         # P4-G finding 98: the page paints its band only at Thursday 11 June 2026, 10:40 London.

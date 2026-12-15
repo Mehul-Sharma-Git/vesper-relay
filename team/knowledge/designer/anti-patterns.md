@@ -102,7 +102,7 @@ control is not a card: a button or a radio tile's indicator inside a card is fin
 
 ```json
 {"check": "dom", "widths": [375, 1280],
- "test": "Call an element card-like when it is not a control and sits inside none (a link, a button, a form field, a label, a summary, or an element with a button, link, radio, checkbox, switch, tab, option or menu item role), has a visible border or a box-shadow, a border-radius above 0, and a background colour that differs from its nearest painted ancestor. The check fails when a card-like element contains another card-like element as a descendant."}
+ "test": "Call an element card-like when it is not a control (a link, a button, a form field, a label, a summary, or an element with a button, link, radio, checkbox, switch, tab, option or menu item role) and sits inside no control other than a link, has a visible border or a box-shadow, a border-radius above 0, and a background colour that differs from its nearest painted ancestor. The check fails when a card-like element contains another card-like element as a descendant."}
 ```
 
 ## AP-06 Grey text on colour
