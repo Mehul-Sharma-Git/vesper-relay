@@ -76,7 +76,8 @@ with those side-by-side and story screenshots, before the code reviewer. The `Re
   app into an ignored folder such as `dist`).
 - `serve`: the folder served at `/`; a path without an extension falls back to `index.html`.
   This folder is served at `/__vesper/`: the mocks at `/__vesper/mocks/`, so the `../fonts/` they
-  link reaches `fonts/` (the approved `plan/design/fonts`), never the candidate's `/fonts/`.
+  link reaches `fonts/` (the approved `plan/design/fonts`), never the candidate's `/fonts/`. The
+  path `/__vesper/` is reserved: an app's own files under it are not served to the gates.
 - `dark_class`: a class set on `<html>` for the dark theme, for apps that switch with a class
   rather than `prefers-color-scheme` (shadcn's `dark`).
 - `screens`: each approved screen, the path the app serves it at, its mock, and its fidelity

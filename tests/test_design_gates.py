@@ -82,6 +82,8 @@ def gate(name, broken=None, artifacts=None, variant=None, mocks=None, screen=Non
         shutil.copytree(FIXTURE / "package", package, dirs_exist_ok=True)
         if mocks:
             shutil.copytree(FIXTURE / "mock-variants" / mocks, package, dirs_exist_ok=True)
+            if (package / "fonts").is_dir():
+                shutil.copyfile(FONT, package / "fonts" / "display.ttf")
         if rules:
             data = json.loads((package / "rules.json").read_text())
             rules(data)
@@ -253,6 +255,9 @@ class BrowserGateTests(unittest.TestCase):
         # Re-staged P4-G critique: the screens link plan/design/fonts as ../fonts/; the gates must
         # serve the package's copy, not whatever the candidate has at /fonts/.
         code, said = gate("fidelity", "fidelity", mocks="linked-assets", screen={"mock": "mocks/linked.html"})
+        self.assertEqual(code, 0, said)
+        # The mocks gate too: AP-07 fails a heading whose face did not load.
+        code, said = gate("mocks", mocks="linked-fonts")
         self.assertEqual(code, 0, said)
 
     def test_the_mocks_gate_runs_the_dom_rules_on_the_approved_screens(self):
