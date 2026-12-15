@@ -249,6 +249,12 @@ class BrowserGateTests(unittest.TestCase):
         code, said = gate("fidelity", variant="clock-local", screen={**clock, "timezone": "Europe/London"})
         self.assertEqual(code, 0, said)
 
+    def test_a_mock_reads_the_approved_fonts_it_links_as_parent_fonts(self):
+        # Re-staged P4-G critique: the screens link plan/design/fonts as ../fonts/; the gates must
+        # serve the package's copy, not whatever the candidate has at /fonts/.
+        code, said = gate("fidelity", "fidelity", mocks="linked-assets", screen={"mock": "mocks/linked.html"})
+        self.assertEqual(code, 0, said)
+
     def test_the_mocks_gate_runs_the_dom_rules_on_the_approved_screens(self):
         code, said = gate("mocks")
         self.assertEqual(code, 0, said)

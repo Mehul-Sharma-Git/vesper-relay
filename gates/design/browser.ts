@@ -16,7 +16,11 @@ const TYPES: Record<string, string> = {
   ".avif": "image/avif", ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf",
   ".otf": "font/otf", ".txt": "text/plain",
 };
-export const MOCKS = "/__vesper_mocks/";
+// The gate package is served at /__vesper/, so the approved screens sit at /__vesper/mocks/ and
+// the ../fonts/ they link (plan/design/fonts) resolves to the package's fonts/, never to
+// whatever the candidate serves at /fonts/.
+export const PACKAGE = "/__vesper/";
+export const MOCKS = PACKAGE + "mocks/";
 
 /** A require() that finds a package in the project, then VESPER_DESIGN_MODULES, then the global install. */
 export function load(name: string, root: string): any {
@@ -55,15 +59,14 @@ function file(base: string, urlPath: string): string | null {
 }
 
 /** Serve the built site at / (a path without an extension falls back to index.html, as a
- * single-page app expects) and the approved mocks at /__vesper_mocks/. A file the site lacks is
- * looked up in `fallback` when one is given (the mocks gate: the package's design fonts first,
- * then the project). */
-export async function serve(site: string, mocks: string, fallback: string | null = null): Promise<{ url: string; close: () => void }> {
+ * single-page app expects) and the gate package at /__vesper/: the approved screens at
+ * /__vesper/mocks/ and the approved fonts at /__vesper/fonts/. */
+export async function serve(site: string, here: string): Promise<{ url: string; close: () => void }> {
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
-    const isMock = path.startsWith(MOCKS);
-    let found = isMock ? file(mocks, path.slice(MOCKS.length - 1)) : file(site, path) ?? (fallback ? file(fallback, path) : null);
-    if (!found && !isMock && !extname(path)) found = file(site, "/index.html");
+    const isPackage = path.startsWith(PACKAGE);
+    let found = isPackage ? file(here, path.slice(PACKAGE.length - 1)) : file(site, path);
+    if (!found && !isPackage && !extname(path)) found = file(site, "/index.html");
     if (!found) {
       response.writeHead(404).end("not found");
       return;
@@ -85,13 +88,10 @@ export function build(root: string, config: Config): string | null {
 
 type Session = { browser: any; site: string; close: () => Promise<void> };
 
-export async function open(root: string, here: string, config: Config, mocksOnly = false): Promise<Session> {
+export async function open(root: string, here: string, config: Config): Promise<Session> {
   const { chromium } = load("playwright", root).module;
   const browser = await chromium.launch();
-  // The mocks gate serves the package itself at / (its fonts/ holds plan/design/fonts, which the
-  // screens link as ../fonts/), then the project for anything else a screen links.
-  const server = mocksOnly ? await serve(here, join(here, "mocks"), resolve(root, config.serve))
-    : await serve(resolve(root, config.serve), join(here, "mocks"));
+  const server = await serve(resolve(root, config.serve), here);
   return { browser, site: server.url, close: async () => { server.close(); await browser.close(); } };
 }
 
@@ -397,7 +397,7 @@ export async function stories(root: string, here: string, config: Config, compon
   const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
   const { chromium } = load("playwright", root).module;
   const browser = await chromium.launch();
-  const server = await serve(out, join(here, "mocks"));
+  const server = await serve(out, here);
   const session: Session = { browser, site: server.url, close: async () => { server.close(); await browser.close(); } };
   try {
     for (const entry of entries) for (const width of config.widths) for (const theme of config.themes) {

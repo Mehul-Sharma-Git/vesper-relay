@@ -99,7 +99,7 @@ async function main(gate: string): Promise<number> {
       const failed = build(root, settings);
       if (failed) throw new Error(failed);
     }
-    const session = await open(root, here, settings, gate === "mocks");
+    const session = await open(root, here, settings);
     try {
       if (gate === "antipatterns") problems.push(...await domRules(session, settings, rules.filter((r) => r.check === "dom")));
       if (gate === "mocks") problems = await domRules(session, mockScreens(settings), rules.filter((r) => r.check === "dom"));
