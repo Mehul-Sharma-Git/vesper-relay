@@ -133,6 +133,8 @@ def main():
     run = commands.add_parser("run")
     run.add_argument("--start-after", metavar="HH:MM", type=clock_time,
                      help="Wait for this local time first, for example after a plan window resets")
+    run.add_argument("--ignore-limits", action="store_true",
+                     help="For this run only, start attempts the plan-limit check would pause; the result notes each one")
     brain_options(run, reviewer=True)
     run.add_argument("--explore", action="store_true",
                      help="Give each frontend candidate that passes its gates (focused and full depth) an "
@@ -203,7 +205,7 @@ def main():
                     result = engine.run(selection, launcher, trust_host=trust_host,
                                         review_timeout=args.review_timeout,
                                         review_max_turns=args.review_max_turns, start_after=args.start_after,
-                                        explore=args.explore)
+                                        explore=args.explore, ignore_limits=args.ignore_limits)
                 else:
                     result = engine.prepare()
                 if args.command in {"submit", "run", "review-candidate", "decide"} and (

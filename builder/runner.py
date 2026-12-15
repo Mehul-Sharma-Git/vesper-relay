@@ -1541,7 +1541,7 @@ class Runner:
                 raise
 
     def run(self, selection, launcher=None, *, trust_host=False, review_timeout=180, review_max_turns=20,
-            start_after=None, clock=None, sleep=None, reserve=None, explore=False):
+            start_after=None, clock=None, sleep=None, reserve=None, explore=False, ignore_limits=False):
         """Run every ready job unattended. ``selection`` (brains.Selection) picks each job's
         worker brain by role and the reviewer brain (by default the job's worker brain).
 
@@ -1552,7 +1552,9 @@ class Runner:
         Before every attempt of a job, a retry included, the plan limits are checked (P2-T4,
         P4-T0): an attempt that would cross the reserve is not started and the run returns
         ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
-        stopped. ``start_after`` ("HH:MM") waits for that local time first.
+        stopped. ``start_after`` ("HH:MM") waits for that local time first. With ``ignore_limits`` (the
+        owner's override, P4-G, 15 Dec 2026, for this run only) the check still runs, but an attempt it
+        would pause starts, and ``limit_notes`` names each limit it would cross.
 
         On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
         timed out with no reply is launched once more in the same run."""
@@ -1560,10 +1562,10 @@ class Runner:
         with kept_awake():
             return self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
                                  review_max_turns=review_max_turns, start_after=start_after, clock=clock,
-                                 sleep=sleep, reserve=reserve, explore=explore)
+                                 sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
 
     def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
-                 sleep, reserve, explore):
+                 sleep, reserve, explore, ignore_limits=False):
         from . import usage as plan_usage
         if start_after:
             plan_usage.wait_until(start_after, clock=clock, sleep=sleep)
@@ -1616,7 +1618,8 @@ class Runner:
                 brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
                                                       else designer_for(current) if role == "design-review"
                                                       else selection.worker(role)),
-                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1)
+                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1,
+                ignore_limits=ignore_limits)
             notes += [note for note in found if note not in notes]
             if pause:
                 return {**self.status(), "status": "paused_for_limits", "pause": pause,
