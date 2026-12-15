@@ -13,7 +13,7 @@ node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity|stories
 ```
 
 `prove-checks` also runs `node .vesper-design/gate.ts mocks` before approval: the `dom` rules on
-each approved screen itself (served from this folder, so `fonts/` gives the screens their faces),
+each approved screen itself (with the project served at `/`, as for the candidate gates),
 labelled `<screen> mock`. A screen that fails them blocks approval, since no candidate built to it
 could pass; the designer changes the screen, or the rule is wrong (P4-G finding 97). It builds nothing:
 a screen should link only its own files and `../fonts/`; a link into an unbuilt folder such as
@@ -75,7 +75,9 @@ with those side-by-side and story screenshots, before the code reviewer. The `Re
 - `build`: a command run before the browser gates (`null` when build setup already built the
   app into an ignored folder such as `dist`).
 - `serve`: the folder served at `/`; a path without an extension falls back to `index.html`.
-  The mocks are served at `/__vesper_mocks/`.
+  This folder is served at `/__vesper/`: the mocks at `/__vesper/mocks/`, so the `../fonts/` they
+  link reaches `fonts/` (the approved `plan/design/fonts`), never the candidate's `/fonts/`. The
+  path `/__vesper/` is reserved: an app's own files under it are not served to the gates.
 - `dark_class`: a class set on `<html>` for the dark theme, for apps that switch with a class
   rather than `prefers-color-scheme` (shadcn's `dark`).
 - `screens`: each approved screen, the path the app serves it at, its mock, and its fidelity
