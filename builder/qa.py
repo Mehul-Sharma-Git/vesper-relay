@@ -411,18 +411,20 @@ def approval_proof(runner, bundle):
 
 
 def screens_problem(runner, record):
-    """Why a proof's check of the approved screens refuses approval, at any depth, or None: the
-    screens fail the dom rules, the check could not run, or the proof predates the check."""
+    """Why approval is refused over the approved screens, at any depth, or None. A run with the
+    design gates needs a current proof that checked its screens against their dom rules (P4-G
+    finding 97): none yet, one that predates the check, failing screens, or a check that could not run."""
+    contract = read_json(runner.root / "plan" / "contract.json")
+    if not any(isinstance(item, dict) and item.get("id") == "DESIGN_ANTIPATTERNS" for item in contract.get("checks", [])):
+        return None
     if record is None:
-        return None
-    if "mocks" not in record:
-        contract = read_json(runner.root / "plan" / "contract.json")
-        if any(isinstance(item, dict) and item.get("id") == "DESIGN_ANTIPATTERNS" for item in contract.get("checks", [])):
-            return ("This check proof predates the check of the approved screens against the design gates' rules: "
-                    "run prove-checks again")
-        return None
-    mocks = record["mocks"]
-    if not mocks or mocks.get("exit_code") == 0:
+        return ("This run has the design gates: run prove-checks so the approved screens are checked against "
+                "their rules before approval")
+    mocks = record.get("mocks")
+    if not isinstance(mocks, dict):
+        return ("This check proof predates the check of the approved screens against the design gates' rules: "
+                "run prove-checks again")
+    if mocks.get("exit_code") == 0:
         return None
     if mocks.get("exit_code") == 1:
         return ("The approved screens fail the design gates' own rules, so no candidate built to them could pass "

@@ -288,6 +288,15 @@ class ProveChecksTests(unittest.TestCase):
         with self.assertRaisesRegex(BuilderError, "The approved screens fail the design gates' own rules"):
             self.runner.approve(self.runner.review()["digest"])
 
+    def test_a_run_with_design_gates_needs_its_screens_checked_at_skip_depth(self):
+        # Review round 2 on PR #120: skip depth needs no proof of the checks, but the screens must
+        # still be checked before approval (a design run can come out at skip depth).
+        self.screens_run("FAIL AP-05 Nested cards: home mock at 375px light\n")
+        test_planning.narrow(self.root)
+        with self.assertRaisesRegex(BuilderError, "run prove-checks so the approved screens are checked"):
+            self.runner.approve(self.runner.review()["digest"])
+        self.assertFalse(self.runner.state_file.exists())
+
     def test_a_screens_check_that_could_not_run_says_so(self):
         self.screens_run("CANNOT: config.json names no screens to check\n")
         proof = self.runner.prove_checks()
@@ -302,11 +311,11 @@ class ProveChecksTests(unittest.TestCase):
         self.screens_run("design gate mocks: passed\n")
         self.runner.prove_checks()
         record = json.loads((self.runner.control / qa.RECORD).read_text())
-        del record["mocks"]
-        (self.runner.control / qa.RECORD).write_text(json.dumps(record))
         self.critique()
-        with self.assertRaisesRegex(BuilderError, "predates the check of the approved screens"):
-            self.runner.approve(self.runner.review()["digest"])
+        for edited in ({key: value for key, value in record.items() if key != "mocks"}, {**record, "mocks": None}):
+            (self.runner.control / qa.RECORD).write_text(json.dumps(edited))
+            with self.assertRaisesRegex(BuilderError, "predates the check of the approved screens"):
+                self.runner.approve(self.runner.review()["digest"])
 
     def test_a_run_without_design_gates_proves_no_screens(self):
         self.project({"G": {"change.patch": BREAKS}})

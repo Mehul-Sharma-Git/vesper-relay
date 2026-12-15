@@ -62,7 +62,7 @@ def browser_ready():
 BROWSER = browser_ready()
 
 
-def gate(name, broken=None, artifacts=None, variant=None, mocks=None, screen=None):
+def gate(name, broken=None, artifacts=None, variant=None, mocks=None, screen=None, rules=None):
     """Run one design gate on a copy of the fixture site, with one broken (or passing) variant laid
     over it, the gate package's mocks replaced by a mock variant, and fields set on the home screen."""
     with tempfile.TemporaryDirectory() as temp:
@@ -82,6 +82,10 @@ def gate(name, broken=None, artifacts=None, variant=None, mocks=None, screen=Non
         shutil.copytree(FIXTURE / "package", package, dirs_exist_ok=True)
         if mocks:
             shutil.copytree(FIXTURE / "mock-variants" / mocks, package, dirs_exist_ok=True)
+        if rules:
+            data = json.loads((package / "rules.json").read_text())
+            rules(data)
+            (package / "rules.json").write_text(json.dumps(data))
         if screen:
             settings = json.loads((package / "config.json").read_text())
             settings["screens"]["home"].update(screen)
@@ -251,6 +255,14 @@ class BrowserGateTests(unittest.TestCase):
         code, said = gate("mocks", mocks="nested-cards")
         self.assertEqual(code, 1, said)
         self.assertIn("AP-05 Nested cards: home mock at 375px light: div.card.inner inside section.card.outer", said)
+
+        def untrusted(data):
+            first = next(rule for rule in data["rules"] if rule["check"] == "source")
+            first["passes"].append(first["fails"][0])
+
+        code, said = gate("mocks", rules=untrusted)
+        self.assertEqual(code, 2, said)
+        self.assertIn("rule catches its own passing example", said)
 
 
 class SandboxImageTests(unittest.TestCase):

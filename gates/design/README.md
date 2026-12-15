@@ -15,7 +15,10 @@ node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity|stories
 `prove-checks` also runs `node .vesper-design/gate.ts mocks` before approval: the `dom` rules on
 each approved screen itself (served from this folder, so `fonts/` gives the screens their faces),
 labelled `<screen> mock`. A screen that fails them blocks approval, since no candidate built to it
-could pass; the designer changes the screen, or the rule is wrong (P4-G finding 97).
+could pass; the designer changes the screen, or the rule is wrong (P4-G finding 97). It builds nothing:
+a screen should link only its own files and `../fonts/`; a link into an unbuilt folder such as
+`dist/` is a 404, and the screen is checked without it. A run with the design gates needs this
+check before approval at every depth.
 
 Exit 0 passes, 1 fails (each problem on a `FAIL` line), 2 means the gate could not run. Node
 runs the TypeScript directly (type stripping, Node 22.18 or later). Playwright and axe-core come
