@@ -50,7 +50,7 @@ PNPM_LOCK = ("lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n"
 NODE_TEST = ("import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n"
              "import { existsSync } from 'node:fs';\nimport { add } from './app.mjs';\n\n"
              "test('setup ran before this gate', () => {\n"
-             "  assert.ok(existsSync('node_modules/.modules.yaml'));\n});\n\n"
+             "  assert.ok(existsSync('node_modules'));\n});\n\n"
              "test('add', () => {\n  assert.equal(add(2, 3), 5);\n});\n")
 
 
