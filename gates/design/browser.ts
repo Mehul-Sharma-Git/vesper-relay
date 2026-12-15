@@ -96,13 +96,15 @@ export async function open(root: string, here: string, config: Config, mocksOnly
 }
 
 /** A fresh page at one width and theme. A screen's `clock` (the time its mock shows) fixes the
- * page's Date there, so time-dependent content renders as approved (P4-G finding 98). */
+ * page's Date there, and its `timezone` the zone local time is read in, so time-dependent content
+ * renders as approved (P4-G finding 98). */
 async function page(session: Session, width: number, theme: string, config: Config, extra: any = {},
-                    clock: string | undefined = undefined) {
+                    when: { clock?: string; timezone?: string } = {}) {
   const context = await session.browser.newContext({
-    viewport: { width, height: 900 }, colorScheme: theme, deviceScaleFactor: 1, ...extra,
+    viewport: { width, height: 900 }, colorScheme: theme, deviceScaleFactor: 1,
+    ...(when.timezone ? { timezoneId: when.timezone } : {}), ...extra,
   });
-  if (clock) await context.clock.setFixedTime(new Date(clock));
+  if (when.clock) await context.clock.setFixedTime(new Date(when.clock));
   if (config.dark_class) {
     await context.addInitScript(([name, dark]: [string, boolean]) => {
       document.addEventListener("DOMContentLoaded", () => document.documentElement.classList.toggle(name, dark));
@@ -117,10 +119,10 @@ async function visit(target: any, url: string, settle: number) {
 }
 
 function each(config: Config, widths: number[] = config.widths) {
-  const runs: { screen: string; path: string; width: number; theme: string; clock?: string }[] = [];
+  const runs: { screen: string; path: string; width: number; theme: string; clock?: string; timezone?: string }[] = [];
   for (const [screen, spec] of Object.entries(config.screens)) {
     for (const width of widths) for (const theme of config.themes) {
-      runs.push({ screen, path: spec.path, width, theme, clock: spec.clock });
+      runs.push({ screen, path: spec.path, width, theme, clock: spec.clock, timezone: spec.timezone });
     }
   }
   return runs;
@@ -146,7 +148,7 @@ export async function a11y(session: Session, root: string, config: Config): Prom
   const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
   const problems: string[] = [];
   for (const run of each(config)) {
-    const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run.clock);
+    const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run);
     await visit(tab, session.site + run.path, config.settle_ms);
     for (const item of await violations(tab, axe)) {
       problems.push(`DESIGN_A11Y ${run.screen} at ${run.width}px ${run.theme}: ${item.id} (${item.impact}): ` +
@@ -232,7 +234,7 @@ export async function motion(session: Session, config: Config, motionSpec: any):
   const problems: string[] = [];
   for (const run of each(config)) {
     const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" },
-      run.clock);
+      run);
     await context.addInitScript({ content: RECORD });
     await visit(tab, session.site + run.path, config.settle_ms);
     // Scroll through the page, so scroll-triggered motion starts too.
@@ -316,7 +318,7 @@ export async function fidelity(session: Session, config: Config, artifacts: stri
     for (const [kind, url] of [["mock", session.site + MOCKS + spec.mock.replace(/^mocks\//, "")],
                                ["candidate", session.site + run.path]]) {
       const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" },
-        run.clock);
+        run);
       await visit(tab, url, config.settle_ms);
       shots[kind] = await tab.screenshot({ fullPage: true, animations: "disabled" });
       await context.close();
@@ -530,7 +532,7 @@ export async function domRules(session: Session, config: Config, rules: Rule[]):
       continue;
     }
     for (const run of each(config, rule.widths ?? config.widths)) {
-      const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run.clock);
+      const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run);
       await visit(tab, session.site + run.path, config.settle_ms);
       await tab.evaluate(() => document.fonts.ready);
       const found: string[] = await tab.evaluate(`(() => { ${DOM_HELPERS}; return (${body})(); })()`);

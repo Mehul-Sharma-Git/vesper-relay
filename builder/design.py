@@ -507,7 +507,8 @@ has all six). Finish them:
   folder to serve, for each screen in mocks/ the path the built app serves it at and a threshold, and
   storybook: the command that builds Storybook statically and the folder it writes. A screen whose
   content depends on the time (open now, today, a countdown) also needs clock: the instant its mock
-  shows, with its UTC offset (README, config.json), or the live clock decides whether it matches.
+  shows, with its UTC offset (README, config.json), or the live clock decides whether it matches;
+  and timezone (an IANA zone) when the page reads local time rather than a named zone.
 - A broken variant for each, like any check: a raw hex colour in a component, the stock shadcn theme,
   an input without a label, an animation that ignores reduced motion, a screen that departs from
   its mock, and a component state in components.json with no story.

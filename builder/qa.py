@@ -397,6 +397,8 @@ def approval_proof(runner, bundle):
     """The proof `approve` stores. Focused and full depth need one for this packet in which no
     check passes against its broken variant and every variant applies."""
     record = current_proof(runner, bundle)
+    problem = screens_problem(runner, record)
+    require(not problem, problem)
     if bundle.get("planning", {}).get("depth") not in ("full", "focused"):
         return record
     require(record, "Run prove-checks on this exact plan before approval (focused and full depth): each check "
@@ -405,12 +407,29 @@ def approval_proof(runner, bundle):
     require(not refused, "prove-checks did not pass: " + "; ".join(
         f"{item['id']} passes against its broken variant" if item["outcome"] == "passes_broken"
         else f"{item['id']}'s broken variant is unusable ({item['reason']})" for item in refused))
-    mocks = record.get("mocks")
-    require(not mocks or mocks.get("exit_code") == 0,
-            "The approved screens fail the design gates' own rules, so no candidate built to them could pass "
-            f"(see {(mocks or {}).get('log')}): the designer changes the screens (draft-design), or the rule "
-            "in team/knowledge/designer/anti-patterns.md is wrong")
     return record
+
+
+def screens_problem(runner, record):
+    """Why a proof's check of the approved screens refuses approval, at any depth, or None: the
+    screens fail the dom rules, the check could not run, or the proof predates the check."""
+    if record is None:
+        return None
+    if "mocks" not in record:
+        contract = read_json(runner.root / "plan" / "contract.json")
+        if any(isinstance(item, dict) and item.get("id") == "DESIGN_ANTIPATTERNS" for item in contract.get("checks", [])):
+            return ("This check proof predates the check of the approved screens against the design gates' rules: "
+                    "run prove-checks again")
+        return None
+    mocks = record["mocks"]
+    if not mocks or mocks.get("exit_code") == 0:
+        return None
+    if mocks.get("exit_code") == 1:
+        return ("The approved screens fail the design gates' own rules, so no candidate built to them could pass "
+                f"(see {mocks.get('log')}): the designer changes the screens (draft-design), or the rule in "
+                "team/knowledge/designer/anti-patterns.md is wrong")
+    return (f"The design gates could not check the approved screens (exit {mocks.get('exit_code')}; see "
+            f"{mocks.get('log')}): fix checks/design-gates/config.json and run prove-checks again")
 
 
 def sheet_lines(runner, bundle):
@@ -431,8 +450,10 @@ def sheet_lines(runner, bundle):
              "fails_on_base": "fails on the unbroken base too, so proves little", "missing": "no broken variant"}
     lines += [f"  {item['id']}: {words[item['outcome']]}" for item in results if item["outcome"] != "proven"]
     if record.get("mocks"):
+        code = record["mocks"]["exit_code"]
         lines.append("Approved screens against the design gates' rules: " + (
-            "pass" if record["mocks"]["exit_code"] == 0 else f"fail (blocks approval; see {record['mocks']['log']})"))
+            "pass" if code == 0 else f"{'fail' if code == 1 else 'could not run'} (blocks approval; see "
+            f"{record['mocks']['log']})"))
     return lines
 
 

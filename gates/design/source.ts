@@ -12,7 +12,7 @@ export type Config = {
   widths: number[];
   themes: string[];
   settle_ms: number;
-  screens: Record<string, { path: string; mock: string; threshold?: number; clock?: string }>;
+  screens: Record<string, { path: string; mock: string; threshold?: number; clock?: string; timezone?: string }>;
   storybook?: { build: string[] | null; out: string } | null;
 };
 

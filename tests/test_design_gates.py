@@ -166,6 +166,12 @@ class SourceGateTests(unittest.TestCase):
             self.assertIn("clock", said)
         code, said = gate("tokens", screen={"clock": "2026-06-11T10:40:00+01:00"})
         self.assertEqual(code, 0, said)
+        for timezone in ("Mars/Olympus", "", 60):
+            code, said = gate("tokens", screen={"timezone": timezone})
+            self.assertEqual(code, 2, said)
+            self.assertIn("timezone", said)
+        code, said = gate("tokens", screen={"timezone": "Europe/London"})
+        self.assertEqual(code, 0, said)
 
     def test_an_unknown_gate_is_a_usage_error(self):
         result = subprocess.run([NODE, str(design.GATES / "gate.ts"), "everything"], capture_output=True, text=True,
@@ -225,6 +231,17 @@ class BrowserGateTests(unittest.TestCase):
         code, said = gate("fidelity", variant="clock", screen=clock)
         self.assertEqual(code, 1, said)
         code, said = gate("fidelity", variant="clock", screen={**clock, "clock": "2026-06-11T10:40:00+01:00"})
+        self.assertEqual(code, 0, said)
+
+    def test_a_screen_timezone_sets_the_local_time_a_page_reads(self):
+        # Review note on PR #120: the clock fixes the instant; a page that reads local time also
+        # needs the zone its mock was drawn in.
+        clock = {"mock": "mocks/clock.html", "clock": "2026-06-11T10:40:00+01:00"}
+        local_is_london = "process.exit(new Date('2026-06-11T10:40:00+01:00').getHours() === 10 ? 0 : 1)"
+        if subprocess.run([NODE, "-e", local_is_london], check=False).returncode != 0:
+            code, said = gate("fidelity", variant="clock-local", screen=clock)
+            self.assertEqual(code, 1, said)
+        code, said = gate("fidelity", variant="clock-local", screen={**clock, "timezone": "Europe/London"})
         self.assertEqual(code, 0, said)
 
     def test_the_mocks_gate_runs_the_dom_rules_on_the_approved_screens(self):

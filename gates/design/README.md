@@ -78,7 +78,9 @@ with those side-by-side and story screenshots, before the code reviewer. The `Re
   threshold (a share from 0 to 1). A screen whose content depends on the time (an "open now"
   line, today's date) names the instant its mock shows as `clock`, an ISO 8601 time with its UTC
   offset (`"2026-06-11T10:40:00+01:00"`): every browser gate fixes the page's `Date` there for that
-  screen, mock and candidate alike (P4-G finding 98).
+  screen, mock and candidate alike (P4-G finding 98). The clock fixes the instant only; a page that
+  reads local time (`getHours()` rather than `Intl` with an explicit zone) also needs `timezone`,
+  the IANA zone the mock was drawn in (`"Europe/London"`), else it reads the gate's own zone.
 - `storybook`: for `DESIGN_STORIES`, the command that builds Storybook statically (`null` when
   build setup already built it) and the folder it writes. The stories gate uses `widths`,
   `themes`, `dark_class` and `settle_ms` too, and needs no `screens`.

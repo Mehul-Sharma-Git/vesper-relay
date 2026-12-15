@@ -49,8 +49,21 @@ export function config(here: string): Config {
       throw new Error(`config.json: screen ${name}'s clock must be the time its mock shows, with its UTC offset ` +
         `(for example 2026-06-11T10:40:00+01:00)`);
     }
+    if (screen.timezone !== undefined && !(typeof screen.timezone === "string" && knownZone(screen.timezone))) {
+      throw new Error(`config.json: screen ${name}'s timezone must be an IANA time zone such as Europe/London`);
+    }
   }
   return data;
+}
+
+function knownZone(zone: string): boolean {
+  if (!/^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+)*$/.test(zone)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The config with each screen pointed at its own approved mock (labelled "<screen> mock"). */
@@ -77,11 +90,11 @@ async function main(gate: string): Promise<number> {
     problems = await stories(root, here, settings, json(join(here, "components.json")),
       process.env.VESPER_ARTIFACTS ? resolve(process.env.VESPER_ARTIFACTS) : null);
   } else {
-    if (gate === "antipatterns") {
+    if (gate === "antipatterns" || gate === "mocks") {
       const broken = rules.map(selfTest).filter(Boolean) as string[];
       if (broken.length) throw new Error(broken.join("\n"));
-      problems = sourceRules(root, settings, rules);
     }
+    if (gate === "antipatterns") problems = sourceRules(root, settings, rules);
     if (gate !== "mocks") {
       const failed = build(root, settings);
       if (failed) throw new Error(failed);
