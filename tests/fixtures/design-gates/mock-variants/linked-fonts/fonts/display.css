@@ -1,0 +1,6 @@
+/* Linked by the mock as ../fonts/display.css; display.ttf beside it is the approved face. */
+@font-face {
+  font-family: "Approved Display";
+  src: url("display.ttf") format("truetype");
+  font-display: block;
+}

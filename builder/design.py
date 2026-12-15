@@ -461,8 +461,8 @@ def install_gates(workspace):
         shutil.copytree(screens, mocks)
     else:
         mocks.mkdir()
-    # The screens link the approved fonts as ../fonts/; the mocks gate serves the package at /, so
-    # they render in their own faces before approval (P4-G finding 97).
+    # The screens link the approved fonts as ../fonts/; every gate serves the package at /__vesper/
+    # with the mocks at /__vesper/mocks/, so they render in their own faces (P4-G findings 97, 99).
     fonts = target / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
