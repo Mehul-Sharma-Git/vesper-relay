@@ -16,6 +16,10 @@ seed, or the known-good tree given with --against) and on the same copy with the
     fails_on_base  fails on both: it proves little; give --against a known-good tree (reported)
     missing        no variant (reported per check)
 
+A run with the design gates also runs their dom rules on the approved screens themselves
+(`node .vesper-design/gate.ts mocks`): a screen that fails them blocks approval, because no
+candidate built to it could pass (P4-G finding 97).
+
 The proof is bound to the plan packet's digest and to each log's digest. At focused and full
 depth `approve` needs a proof for the exact packet with nothing blocking, and stores it in the
 approval. `draft-checks` runs QA as a writer over a copy of plan/ and checks/ before approval;
@@ -47,6 +51,9 @@ BLOCKING = ("passes_broken", "unusable")
 PATCH_LIMIT = 256_000
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 DRAFT_LIMIT = 200_000
+# The design gates' dom rules on the approved screens (P4-G finding 97), with the gates' overlay.
+MOCKS_COMMAND = ["node", ".vesper-design/gate.ts", "mocks"]
+MOCKS_OVERLAY = {"from": "design-gates", "to": ".vesper-design"}
 
 
 # --- broken variants -------------------------------------------------------------------------
@@ -292,6 +299,26 @@ def prove_tree(contract, checks_dir, checks_manifest, base, work, launcher=None,
     return results
 
 
+def prove_mocks(contract, checks_dir, checks_manifest, base, work, launcher=None, dependencies=None):
+    """Run the design gates' dom rules on the approved screens, in a copy of ``base`` with the gate
+    package laid over it and no build: {"exit_code", "log"}; None for a run without the design gates."""
+    from .runner import copy_tree
+    if not any(item["id"] == "DESIGN_ANTIPATTERNS" for item in contract["checks"]):
+        return None
+    check = {"id": "DESIGN_MOCKS", "command": list(MOCKS_COMMAND), "overlay": dict(MOCKS_OVERLAY), "timeout": 600}
+    unbuilt = {**contract, "build": {**contract.get("build", {}), "setup": []}}
+    logs = Path(work) / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    tree = Path(tempfile.mkdtemp(dir=work, prefix="DESIGN_MOCKS-"))
+    try:
+        copy_tree(base, tree / "base", contract.get("build", {}).get("ignore", ()))
+        code, log = run_one(check, unbuilt, checks_dir, checks_manifest, tree / "base", logs, "screens", launcher,
+                            dependencies or Path(work) / "cache")
+    finally:
+        shutil.rmtree(tree, ignore_errors=True)
+    return {"exit_code": code, "log": log}
+
+
 def packet_digest(bundle):
     """The plan packet's digest, as `review` reports it: the bundle without the plan critique."""
     return fingerprint({key: value for key, value in bundle.items() if key != "plan_critique"})
@@ -324,6 +351,8 @@ def prove(runner, against=None, launcher=None):
     work.mkdir(parents=True)
     results = prove_tree(contract, runner.root / "checks", bundle["checks"], base, work, launcher,
                          dependencies=runner.control / "cache")
+    mocks = prove_mocks(contract, runner.root / "checks", bundle["checks"], base, work, launcher,
+                        dependencies=runner.control / "cache")
     require(inventory(base, ignore) == before, "The base tree changed while the checks were proven")
     require(packet_digest(review_bundle(runner.root)[1]) == digest, "The plan changed while the checks were proven")
     for item in results:
@@ -331,9 +360,13 @@ def prove(runner, against=None, launcher=None):
             item["logs"] = {key: str(path.relative_to(runner.root)) for key, path in item["logs"].items()}
             item["log_digests"] = {key: sha256((runner.root / path).read_bytes()).hexdigest()
                                    for key, path in item["logs"].items()}
+    if mocks:
+        mocks["log"] = str(mocks["log"].relative_to(runner.root))
+        mocks["log_digest"] = sha256((runner.root / mocks["log"]).read_bytes()).hexdigest()
     record = {"packet_digest": digest, "at": stamp(), "boundary": boundary(launcher),
               "against": {"path": str(base) if against else None, "digest": fingerprint(before)},
-              "checks": results, "passed": not any(item["outcome"] in BLOCKING for item in results),
+              "checks": results, "mocks": mocks,
+              "passed": not any(item["outcome"] in BLOCKING for item in results) and (not mocks or mocks["exit_code"] == 0),
               "missing": [item["id"] for item in results if item["outcome"] == "missing"],
               "inconclusive": [item["id"] for item in results if item["outcome"] == "fails_on_base"]}
     atomic_json(runner.control / RECORD, record)
@@ -349,12 +382,14 @@ def current_proof(runner, bundle):
     record = read_json(path)
     if not isinstance(record, dict) or record.get("packet_digest") != packet_digest(bundle):
         return None
-    for item in record.get("checks", []):
-        for key, name in item.get("logs", {}).items():
-            log = runner.root / name
-            require(runner.control in log.parents and log.is_file() and not log.is_symlink()
-                    and sha256(log.read_bytes()).hexdigest() == item.get("log_digests", {}).get(key),
-                    f"Check proof evidence changed: {name}")
+    logs = [(name, item.get("log_digests", {}).get(key)) for item in record.get("checks", [])
+            for key, name in item.get("logs", {}).items()]
+    if isinstance(record.get("mocks"), dict):
+        logs.append((record["mocks"].get("log"), record["mocks"].get("log_digest")))
+    for name, digest in logs:
+        log = runner.root / str(name)
+        require(runner.control in log.parents and log.is_file() and not log.is_symlink()
+                and sha256(log.read_bytes()).hexdigest() == digest, f"Check proof evidence changed: {name}")
     return record
 
 
@@ -370,6 +405,11 @@ def approval_proof(runner, bundle):
     require(not refused, "prove-checks did not pass: " + "; ".join(
         f"{item['id']} passes against its broken variant" if item["outcome"] == "passes_broken"
         else f"{item['id']}'s broken variant is unusable ({item['reason']})" for item in refused))
+    mocks = record.get("mocks")
+    require(not mocks or mocks.get("exit_code") == 0,
+            "The approved screens fail the design gates' own rules, so no candidate built to them could pass "
+            f"(see {(mocks or {}).get('log')}): the designer changes the screens (draft-design), or the rule "
+            "in team/knowledge/designer/anti-patterns.md is wrong")
     return record
 
 
@@ -390,6 +430,9 @@ def sheet_lines(runner, bundle):
     words = {"passes_broken": "passes against its broken variant", "unusable": "broken variant unusable",
              "fails_on_base": "fails on the unbroken base too, so proves little", "missing": "no broken variant"}
     lines += [f"  {item['id']}: {words[item['outcome']]}" for item in results if item["outcome"] != "proven"]
+    if record.get("mocks"):
+        lines.append("Approved screens against the design gates' rules: " + (
+            "pass" if record["mocks"]["exit_code"] == 0 else f"fail (blocks approval; see {record['mocks']['log']})"))
     return lines
 
 

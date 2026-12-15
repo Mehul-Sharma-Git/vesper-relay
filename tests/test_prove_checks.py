@@ -234,6 +234,49 @@ class ProveChecksTests(unittest.TestCase):
             self.project({"G_CMD": {"change.patch": BREAKS}}, gates=[{"id": "G_CMD", "command": command}])
             self.assertEqual(self.outcomes(self.runner.prove_checks())["G_CMD"], "proven")
 
+    def test_approved_screens_that_fail_the_design_rules_block_approval(self):
+        # P4-G finding 97: the screens are checked by the design gates' own dom rules before
+        # approval, so a rule the approved design fails is caught while the design can change.
+        python = Path(sys.executable).name
+        command = [python, "-c", "import pathlib; assert 'VERSION_CHECK = True' in pathlib.Path('server.py').read_text()"]
+        screens = [python, "-c", ("import pathlib, sys; said = pathlib.Path('.vesper-design/screens.txt').read_text(); "
+                                 "print(said); sys.exit(1 if 'FAIL' in said else 0)")]
+        path = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", os.defpath)
+        overlay = {"from": "design-gates", "to": ".vesper-design"}
+        package = self.root / "checks" / "design-gates"
+        package.mkdir()
+        (package / "screens.txt").write_text("FAIL AP-05 Nested cards: home mock at 375px light\n")
+        with mock.patch.dict(os.environ, {"PATH": path}), mock.patch.object(qa, "MOCKS_COMMAND", screens):
+            self.project({"DESIGN_ANTIPATTERNS": {"change.patch": BREAKS}},
+                         gates=[{"id": "DESIGN_ANTIPATTERNS", "command": command, "overlay": overlay}])
+            proof = self.runner.prove_checks()
+            self.assertEqual(self.outcomes(proof), {"G": "missing", "DESIGN_ANTIPATTERNS": "proven"})
+            self.assertEqual(proof["mocks"]["exit_code"], 1)
+            self.assertIn("AP-05 Nested cards", (self.root / proof["mocks"]["log"]).read_text())
+            self.assertFalse(proof["passed"])
+            self.assertIn("Approved screens against the design gates' rules: fail (blocks approval; see "
+                          + proof["mocks"]["log"], self.runner.review_sheet())
+            self.critique()
+            with self.assertRaisesRegex(BuilderError, "The approved screens fail the design gates' own rules"):
+                self.runner.approve(self.runner.review()["digest"])
+            self.assertFalse(self.runner.state_file.exists())
+            (package / "screens.txt").write_text("design gate mocks: passed\n")
+            self.full()
+            proof = self.runner.prove_checks()
+            self.assertEqual((proof["mocks"]["exit_code"], proof["passed"]), (0, True))
+            (self.root / proof["mocks"]["log"]).write_text("edited\n")
+            self.critique()
+            with self.assertRaisesRegex(BuilderError, "Check proof evidence changed"):
+                self.runner.approve(self.runner.review()["digest"])
+            proof = self.runner.prove_checks()
+            self.critique()
+            self.runner.approve(self.runner.review()["digest"])
+        self.assertEqual(self.runner.state()["check_proof"]["mocks"]["exit_code"], 0)
+
+    def test_a_run_without_design_gates_proves_no_screens(self):
+        self.project({"G": {"change.patch": BREAKS}})
+        self.assertIsNone(self.runner.prove_checks()["mocks"])
+
     def test_prove_checks_is_refused_after_approval(self):
         self.project()
         test_planning.narrow(self.root)

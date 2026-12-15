@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corner Bakery</title>
+  <link rel="stylesheet" href="/src/tokens.css">
+  <link rel="stylesheet" href="/src/app.css">
+</head>
+<body>
+  <header><strong>Corner Bakery</strong></header>
+  <section id="band" style="height: 20rem"></section>
+  <main>
+    <h1>Bread out of the oven at 7:00</h1>
+    <p class="lede">Sourdough, rye and seeded loaves, baked each morning on Elm Street. Order by 18:00 for the next day.</p>
+  </main>
+  <script>
+    const at = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", dateStyle: "short", timeStyle: "short" })
+      .format(new Date());
+    if (at === "11/06/2026, 10:40") document.getElementById("band").style.background = "var(--color-ink)";
+  </script>
+</body>
+</html>

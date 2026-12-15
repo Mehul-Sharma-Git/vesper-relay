@@ -1,18 +1,21 @@
 // Vesper's design gates (P4-T3). QA's overlay copies this folder into the candidate's gate copy
 // as .vesper-design/, and each gate runs as a command gate:
 //
-//   node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity|stories
+//   node .vesper-design/gate.ts tokens|antipatterns|a11y|motion|fidelity|stories|mocks
 //
-// from the candidate's root. config.json (beside this file) says what to scan, build, serve and
+// from the candidate's root (`mocks` runs the dom rules on the approved screens themselves, before
+// approval, so a screen the gates would fail is caught while it can still change). config.json (beside this file) says what to scan, build, serve and
 // screenshot; rules.json holds anti-patterns.md's rules; mocks/ the approved screens; motion.json
 // the approved motion spec; components.json the approved component inventory (P4-T4). Exit 0 passes, 1 fails, 2 means the gate could not run.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { a11y, build, domRules, fidelity, motion, open, stories } from "./browser.ts";
+import { a11y, build, domRules, fidelity, MOCKS, motion, open, stories } from "./browser.ts";
 import { type Config, type Rule, selfTest, sourceRules, tokens } from "./source.ts";
 
-const GATES = ["tokens", "antipatterns", "a11y", "motion", "fidelity", "stories"];
+const GATES = ["tokens", "antipatterns", "a11y", "motion", "fidelity", "stories", "mocks"];
+// A screen's clock: the instant its mock shows, as an ISO 8601 date and time with its UTC offset.
+const CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 const DEFAULTS: Config = {
   source: ["src"], token_files: [], build: null, serve: ".", dark_class: null, widths: [375, 1280],
   themes: ["light", "dark"], settle_ms: 300, screens: {}, storybook: null,
@@ -41,8 +44,22 @@ export function config(here: string): Config {
           && screen.threshold <= 1))) {
       throw new Error(`config.json: screen ${name} needs a path starting with /, a mock and an optional threshold (0 to 1)`);
     }
+    if (screen.clock !== undefined && !(typeof screen.clock === "string" && CLOCK.test(screen.clock)
+        && !Number.isNaN(Date.parse(screen.clock)))) {
+      throw new Error(`config.json: screen ${name}'s clock must be the time its mock shows, with its UTC offset ` +
+        `(for example 2026-06-11T10:40:00+01:00)`);
+    }
   }
   return data;
+}
+
+/** The config with each screen pointed at its own approved mock (labelled "<screen> mock"). */
+function mockScreens(settings: Config): Config {
+  const screens: Config["screens"] = {};
+  for (const [name, spec] of Object.entries(settings.screens)) {
+    screens[`${name} mock`] = { ...spec, path: MOCKS + spec.mock.replace(/^mocks\//, "") };
+  }
+  return { ...settings, screens };
 }
 
 async function main(gate: string): Promise<number> {
@@ -65,11 +82,14 @@ async function main(gate: string): Promise<number> {
       if (broken.length) throw new Error(broken.join("\n"));
       problems = sourceRules(root, settings, rules);
     }
-    const failed = build(root, settings);
-    if (failed) throw new Error(failed);
-    const session = await open(root, here, settings);
+    if (gate !== "mocks") {
+      const failed = build(root, settings);
+      if (failed) throw new Error(failed);
+    }
+    const session = await open(root, here, settings, gate === "mocks");
     try {
       if (gate === "antipatterns") problems.push(...await domRules(session, settings, rules.filter((r) => r.check === "dom")));
+      if (gate === "mocks") problems = await domRules(session, mockScreens(settings), rules.filter((r) => r.check === "dom"));
       if (gate === "a11y") problems = await a11y(session, root, settings);
       if (gate === "motion") problems = await motion(session, settings, json(join(here, "motion.json")));
       if (gate === "fidelity") problems = await fidelity(session, settings, process.env.VESPER_ARTIFACTS
