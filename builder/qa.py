@@ -211,7 +211,8 @@ def check_timeout(check):
 
 def run_one(check, contract, checks_dir, checks_manifest, tree, logs, label, launcher, dependencies):
     """Run one check on ``tree`` (build setup first, for a script or command gate, when the
-    contract has some; P4-G finding 107). Returns (exit code, log path); a setup failure returns (None, log path)."""
+    contract has some; P4-G finding 107). Returns (exit code, log path); a setup failure
+    returns (None, log path)."""
     from .runner import execute_check, execute_command_check, launch_command, read_tail
     log = logs / f"{check['id']}-{label}.log"
     build = contract.get("build", {})

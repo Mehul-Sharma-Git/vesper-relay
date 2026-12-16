@@ -135,6 +135,20 @@ class ToolchainTests(unittest.TestCase):
         self.assertEqual([item["exit_code"] for item in done["setup"]], [0])
         self.assertEqual(sorted(path.name for path in self.snapshot().iterdir()), ["first.txt"])
 
+    def test_a_host_script_gate_that_writes_the_verified_candidate_is_caught(self):
+        # The gate's copy is its own; the verified candidate beside it must stay unchanged.
+        (self.project / "checks" / "reach.py").write_text(
+            "import pathlib, sys\n"
+            "copy = pathlib.Path(sys.argv[1])\n"
+            "verified = next(p for p in copy.parents if (p / 'candidate').is_dir() and p / 'candidate' != copy)\n"
+            "(verified / 'candidate' / 'first.txt').write_text('changed')\n")
+        self.single_job([{"id": "G1", "script": "reach.py"}], ["first.txt"], {"ignore": IGNORE})
+        self.approve()
+        attempt, workspace = self.candidate("J1")
+        (workspace / "first.txt").write_text("one")
+        result = self.command("submit", attempt["id"], code=1)
+        self.assertIn("modified the candidate", result["reason"])
+
     def test_symlinks_in_ignored_dirs_are_allowed_and_never_reach_a_snapshot_export_or_patch(self):
         self.single_job([{"id": "G1", "script": "first.py"}], ["first.txt"], {"ignore": IGNORE})
         self.approve()

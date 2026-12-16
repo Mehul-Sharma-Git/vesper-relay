@@ -16,7 +16,7 @@ home, SSH keys or the engine's socket, and never the host environment.
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
 | ``dependencies`` | the worker's copy and the dependency cache read-write, before the worker starts (P4-G finding 94) | the package registries only (egress proxy) |
-| ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
+| ``check`` | checks/ read-only at /work/checks; candidate/, the gate's throwaway copy, read-write; the dependency cache read-only at /cache with build setup (P4-G finding 107) | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
 | ``render`` | the page's folder read-only at /work, the design kit read-only at /kit, /out for PNGs | none (open for a URL) |
 """
