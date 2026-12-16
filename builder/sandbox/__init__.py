@@ -16,7 +16,7 @@ home, SSH keys or the engine's socket, and never the host environment.
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
 | ``dependencies`` | the worker's copy and the dependency cache read-write, before the worker starts (P4-G finding 94) | the package registries only (egress proxy) |
-| ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
+| ``check`` | checks/ read-only at /work/checks; candidate/, the gate's throwaway copy, read-write; the dependency cache read-only at /cache with build setup (P4-G finding 107) | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
 | ``render`` | the page's folder read-only at /work, the design kit read-only at /kit, /out for PNGs | none (open for a URL) |
 """
@@ -146,11 +146,15 @@ def artifact_mount(artifacts):
     return ((Path(artifacts), "/artifacts", False),), {"VESPER_ARTIFACTS": "/artifacts"}
 
 
-def check_job(home, script, gate_env=(), artifacts=None):
-    """A Python gate: home holds checks/ and candidate/, both read-only."""
-    mounts, extra = artifact_mount(artifacts)
+def check_job(home, script, gate_env=(), artifacts=None, dependencies=None):
+    """A Python gate: home holds checks/ (read-only) and candidate/, a throwaway copy the gate may
+    write, such as a build's dist/ (P4-G finding 107); with build setup, the shared cache is
+    read-only at /cache, as for a command gate."""
+    saved, extra = artifact_mount(artifacts)
+    mounts = ((Path(home) / "candidate", "/work/candidate", False),) + (
+        ((Path(dependencies), "/cache", True),) if dependencies else ()) + saved
     return Job("check", ("python3", "-I", "-B", f"/work/checks/{script}", "/work/candidate"), Path(home), True,
-               mounts, env=gate_environment(gate_env, extra=extra), network=NETWORKS["check"])
+               mounts, env=gate_environment(gate_env, bool(dependencies), extra), network=NETWORKS["check"])
 
 
 def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None, hosts=()):
