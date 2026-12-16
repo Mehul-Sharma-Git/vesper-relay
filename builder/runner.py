@@ -339,29 +339,37 @@ def copy_build_dirs(source, target, ignore):
 
 
 def execute_check(script_name, package_source, checks_manifest, candidate, candidate_manifest, log, launcher,
-                  timeout=45, gate_env=(), artifacts=None):
-    """Give every gate the same isolated input layout, including baseline reproducers."""
+                  timeout=45, gate_env=(), artifacts=None, prepared=None, ignore=(), dependencies=None):
+    """Give every gate the same isolated input layout, including baseline reproducers.
+
+    The gate gets its own copy of the candidate, which it may write (a build's dist/, say), like a
+    command gate's copy: prepared is the copy build setup ran in, whose ignored directories
+    (node_modules and the like) are copied in too, and dependencies is the shared cache, read-only
+    (P4-G finding 107). intact reports whether the check package and the verified candidate are
+    unchanged afterwards."""
+    mode = stat.S_IMODE(candidate.stat().st_mode)
     with tempfile.TemporaryDirectory(dir=log.parent, prefix="gate-") as temp:
         home = Path(temp)
         package, isolated = home / "checks", home / "candidate"
         copy_tree(package_source, package)
-        copy_tree(candidate, isolated)
-        require(inventory(package) == checks_manifest and inventory(isolated) == candidate_manifest,
+        copy_tree(candidate, isolated, ignore)
+        require(inventory(package) == checks_manifest and inventory(isolated, ignore) == candidate_manifest,
                 "Gate inputs changed during preparation")
+        if prepared is not None:
+            copy_build_dirs(prepared, isolated, ignore)
         script = package / script_name
-        mode = stat.S_IMODE(isolated.stat().st_mode)
         if isinstance(launcher, Sandbox):
-            code = launcher.run(check_job(home, script_name, gate_env, artifacts), input_text="", log=log,
-                                timeout=timeout)
+            code = launcher.run(check_job(home, script_name, gate_env, artifacts, dependencies), input_text="",
+                                log=log, timeout=timeout)
         else:
             command = ([launcher, "check", str(script), str(isolated)] if launcher
                        else [sys.executable, "-I", "-B", str(script), str(isolated)])
-            env = gate_environment(temp, gate_env)
+            env = gate_environment(temp, gate_env, dependencies=dependencies)
             if artifacts is not None:
                 env["VESPER_ARTIFACTS"] = str(artifacts)
             code = run_process(command, cwd=home, input_text="", env=env, log=log, timeout=timeout)
-        intact = (inventory(package) == checks_manifest and inventory(isolated) == candidate_manifest
-                  and stat.S_IMODE(isolated.stat().st_mode) == mode)
+        intact = (inventory(package) == checks_manifest and inventory(candidate, ignore) == candidate_manifest
+                  and stat.S_IMODE(candidate.stat().st_mode) == mode)
         return code, intact
 
 
@@ -1428,7 +1436,7 @@ class Runner:
 
     def run_gates(self, state, contract, job, candidate, proposed, directory, launcher, changed=()):
         """The job's gates (every gate on the final job). Build setup runs once, before the
-        first command gate, in a prepared copy that is removed afterwards. The runner's own CI
+        first gate, script or command (P4-G finding 107), in a prepared copy that is removed afterwards. The runner's own CI
         gates run first (P4-T11, builder/ci.py): vesper.ci and vesper.actionlint."""
         from .ci import CI_GATE, actionlint_check, runner_gates
         build = contract.get("build", {})
@@ -1449,7 +1457,7 @@ class Runner:
             for check in contract["checks"]:
                 if not (final or check["id"] in job["checks"]):
                     continue
-                if "command" in check and dependencies and prepared is None:
+                if dependencies and prepared is None:
                     temp = cleanup.enter_context(tempfile.TemporaryDirectory(dir=directory, prefix="setup-"))
                     prepared = Path(temp) / "work"
                     self.run_setup(state, build, candidate, proposed, prepared, directory, launcher,
@@ -1522,7 +1530,8 @@ class Runner:
                                                  ignore=ignore, dependencies=dependencies, artifacts=artifacts)
         else:
             code, intact = execute_check(check["script"], package, manifest, candidate, inventory(candidate), log,
-                                         launcher, timeout=limit, gate_env=gate_env, artifacts=artifacts)
+                                         launcher, timeout=limit, gate_env=gate_env, artifacts=artifacts,
+                                         prepared=prepared, ignore=ignore, dependencies=dependencies)
         result = {"id": check["id"], "exit_code": code, "log": str(log.relative_to(self.root))}
         if check.get("blocking", True) is False:
             result["blocking"] = False  # recorded only, such as a mutation score (P3-T3)
