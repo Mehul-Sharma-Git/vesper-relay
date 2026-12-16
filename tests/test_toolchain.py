@@ -112,6 +112,29 @@ class ToolchainTests(unittest.TestCase):
             with self.assertRaisesRegex(BuilderError, "Invalid relative path"):
                 inventory(root, IGNORE)  # only top-level directories are ignored
 
+    def test_a_script_gate_first_gets_build_setup_and_a_copy_it_may_write(self):
+        # P4-G finding 107: a script gate listed before every command gate ran with no build setup,
+        # and its candidate was read-only, so it could neither find node_modules nor write dist/.
+        (self.project / "checks" / "built.py").write_text(
+            "import os, pathlib, sys\n"
+            "root = pathlib.Path(sys.argv[1])\n"
+            "assert (root / 'node_modules' / 'marker').read_text() == 'set up', 'no build setup'\n"
+            "assert os.environ['GOMODCACHE'].endswith('go-mod'), 'no shared cache'\n"
+            "(root / 'dist').mkdir()\n"
+            "(root / 'dist' / 'index.html').write_text('built')\n")
+        setup = ["python3", "-c", ("import pathlib; p = pathlib.Path('node_modules'); p.mkdir(); "
+                                   "(p / 'marker').write_text('set up')")]
+        self.single_job([{"id": "G1", "script": "built.py"}, {"id": "G2", "command": ["python3", "-c", "pass"]}],
+                        ["first.txt"], {"ignore": IGNORE, "setup": [setup]})
+        self.approve()
+        attempt, workspace = self.candidate("J1")
+        (workspace / "first.txt").write_text("one")
+        self.command("submit", attempt["id"])
+        done = self.last_attempt()
+        self.assertEqual(done["outcome"], "accepted", done.get("reason"))
+        self.assertEqual([item["exit_code"] for item in done["setup"]], [0])
+        self.assertEqual(sorted(path.name for path in self.snapshot().iterdir()), ["first.txt"])
+
     def test_symlinks_in_ignored_dirs_are_allowed_and_never_reach_a_snapshot_export_or_patch(self):
         self.single_job([{"id": "G1", "script": "first.py"}], ["first.txt"], {"ignore": IGNORE})
         self.approve()
@@ -254,13 +277,16 @@ class ToolchainTests(unittest.TestCase):
         self.command("submit", attempt["id"], "--launcher", str(launcher))
         self.assertEqual(self.last_attempt()["outcome"], "accepted", self.last_attempt().get("reason"))
         launches = [json.loads(line) for line in record.read_text().splitlines()]
-        self.assertEqual([item["argv"][0] for item in launches], ["check", "setup", "check-command"])
-        setup, gate = launches[1], launches[2]
+        self.assertEqual([item["argv"][0] for item in launches], ["setup", "check", "check-command"])
+        setup, script, gate = launches
         self.assertEqual(os.path.realpath(setup["argv"][1]), os.path.realpath(setup["cwd"]))
         self.assertNotEqual(setup["cwd"], gate["cwd"])
-        self.assertEqual(Path(setup["store"]).resolve(), (self.project / ".builder" / "cache" / "pnpm-store").resolve())
+        store = (self.project / ".builder" / "cache" / "pnpm-store").resolve()
+        self.assertEqual(Path(setup["store"]).resolve(), store)
+        self.assertEqual(Path(script["store"]).resolve(), store)  # the script gate gets the cache too
 
-    def test_setup_does_not_run_for_script_gates(self):
+    def test_setup_runs_before_a_script_gate_too(self):
+        # P4-G finding 107: a script gate may need what build setup installs.
         self.single_job([{"id": "G1", "script": "first.py"}], ["first.txt"],
                         {"ignore": IGNORE, "setup": [["python3", "-c", FAKE_SETUP]]})
         self.approve()
@@ -268,8 +294,8 @@ class ToolchainTests(unittest.TestCase):
         (workspace / "first.txt").write_text("one")
         self.command("submit", attempt["id"])
         self.assertEqual(self.last_attempt()["outcome"], "accepted")
-        self.assertNotIn("setup", self.last_attempt())
-        self.assertFalse((self.project / ".builder" / "cache" / "pnpm-store" / "runs.txt").exists())
+        self.assertEqual([item["exit_code"] for item in self.last_attempt()["setup"]], [0])
+        self.assertTrue((self.project / ".builder" / "cache" / "pnpm-store" / "runs.txt").exists())
 
     def test_failing_setup_rejects_the_candidate(self):
         self.single_job([{"id": "G1", "command": ["python3", "-c", "pass"]}], ["first.txt"],

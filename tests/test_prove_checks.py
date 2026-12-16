@@ -352,6 +352,32 @@ class ProveChecksTests(unittest.TestCase):
         self.assertIn("G2: no broken variant", sheet)
 
 
+class ScriptGateSetupTests(unittest.TestCase):
+    """P4-G finding 107: prove-checks gives a script gate build setup and a copy it may write."""
+
+    def test_a_script_gate_is_proven_after_build_setup(self):
+        from builder import qa
+        from builder.contracts import inventory
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checks, tree, logs, cache = root / "checks", root / "tree", root / "logs", root / "cache"
+            for folder in (checks, tree, logs, cache):
+                folder.mkdir()
+            (checks / "built.py").write_text(
+                "import pathlib, sys\n"
+                "root = pathlib.Path(sys.argv[1])\n"
+                "assert (root / 'node_modules' / 'marker').read_text() == 'set up', 'no build setup'\n"
+                "(root / 'dist').mkdir()\n")
+            (tree / "a.txt").write_text("a")
+            setup = ["python3", "-c", ("import pathlib; p = pathlib.Path('node_modules'); p.mkdir(); "
+                                       "(p / 'marker').write_text('set up')")]
+            contract = {"build": {"ignore": ["node_modules", "dist"], "setup": [setup]}}
+            code, log = qa.run_one({"id": "G", "script": "built.py"}, contract, checks, inventory(checks), tree,
+                                   logs, "base", None, cache)
+            self.assertEqual(code, 0, log.read_text())
+            self.assertEqual(sorted(path.name for path in tree.iterdir()), ["a.txt"])
+
+
 class RecordOnlyCheckTests(unittest.TestCase):
     """Mutation scores at full depth are recorded, never blocking (P3-T3 item 4)."""
     setUp = test_planning.PlanningTests.setUp

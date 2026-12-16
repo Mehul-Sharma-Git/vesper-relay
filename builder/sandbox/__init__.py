@@ -146,11 +146,15 @@ def artifact_mount(artifacts):
     return ((Path(artifacts), "/artifacts", False),), {"VESPER_ARTIFACTS": "/artifacts"}
 
 
-def check_job(home, script, gate_env=(), artifacts=None):
-    """A Python gate: home holds checks/ and candidate/, both read-only."""
-    mounts, extra = artifact_mount(artifacts)
+def check_job(home, script, gate_env=(), artifacts=None, dependencies=None):
+    """A Python gate: home holds checks/ (read-only) and candidate/, a throwaway copy the gate may
+    write, such as a build's dist/ (P4-G finding 107); with build setup, the shared cache is
+    read-only at /cache, as for a command gate."""
+    saved, extra = artifact_mount(artifacts)
+    mounts = ((Path(home) / "candidate", "/work/candidate", False),) + (
+        ((Path(dependencies), "/cache", True),) if dependencies else ()) + saved
     return Job("check", ("python3", "-I", "-B", f"/work/checks/{script}", "/work/candidate"), Path(home), True,
-               mounts, env=gate_environment(gate_env, extra=extra), network=NETWORKS["check"])
+               mounts, env=gate_environment(gate_env, bool(dependencies), extra), network=NETWORKS["check"])
 
 
 def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None, hosts=()):

@@ -210,35 +210,38 @@ def check_timeout(check):
 
 
 def run_one(check, contract, checks_dir, checks_manifest, tree, logs, label, launcher, dependencies):
-    """Run one check on ``tree`` (build setup first, for a command gate when the contract has
-    some). Returns (exit code, log path); a setup failure returns (None, log path)."""
+    """Run one check on ``tree`` (build setup first, for a script or command gate, when the
+    contract has some; P4-G finding 107). Returns (exit code, log path); a setup failure returns (None, log path)."""
     from .runner import execute_check, execute_command_check, launch_command, read_tail
     log = logs / f"{check['id']}-{label}.log"
     build = contract.get("build", {})
     gate_env = contract.get("gate_env", ())
     manifest = inventory(tree, build.get("ignore", ()))
-    if "script" in check:
-        code, intact = execute_check(check["script"], checks_dir, checks_manifest, tree, manifest, log, launcher,
-                                     timeout=check_timeout(check), gate_env=gate_env)
-    else:
-        with tempfile.TemporaryDirectory(dir=logs, prefix="setup-") as temp:
-            prepared = None
-            if build.get("setup"):
-                prepared = Path(temp) / "work"
-                from .runner import copy_tree
-                copy_tree(tree, prepared, build.get("ignore", ()))
-                for name in ("go-mod", "pnpm-store"):
-                    (dependencies / name).mkdir(mode=0o700, parents=True, exist_ok=True)
-                for number, command in enumerate(build["setup"], 1):
-                    setup_log = logs / f"{check['id']}-{label}-setup-{number}.log"
-                    with tempfile.TemporaryDirectory(dir=logs, prefix="setup-home-") as home:
-                        status = launch_command("setup", command, prepared, home, setup_log, launcher,
-                                                build.get("timeout", 600), gate_env, dependencies,
-                                                {"GOFLAGS": "-modcacherw"})
-                    if status != 0:
-                        log.write_text(f"Build setup {command[0]} exited {status}\n{read_tail(setup_log)}\n",
-                                       encoding="utf-8")
-                        return None, log
+    with tempfile.TemporaryDirectory(dir=logs, prefix="setup-") as temp:
+        prepared = None
+        if build.get("setup"):
+            prepared = Path(temp) / "work"
+            from .runner import copy_tree
+            copy_tree(tree, prepared, build.get("ignore", ()))
+            for name in ("go-mod", "pnpm-store"):
+                (dependencies / name).mkdir(mode=0o700, parents=True, exist_ok=True)
+            for number, command in enumerate(build["setup"], 1):
+                setup_log = logs / f"{check['id']}-{label}-setup-{number}.log"
+                with tempfile.TemporaryDirectory(dir=logs, prefix="setup-home-") as home:
+                    status = launch_command("setup", command, prepared, home, setup_log, launcher,
+                                            build.get("timeout", 600), gate_env, dependencies,
+                                            {"GOFLAGS": "-modcacherw"})
+                if status != 0:
+                    log.write_text(f"Build setup {command[0]} exited {status}\n{read_tail(setup_log)}\n",
+                                   encoding="utf-8")
+                    return None, log
+        if "script" in check:
+            # Script gates get build setup too (P4-G finding 107).
+            code, intact = execute_check(check["script"], checks_dir, checks_manifest, tree, manifest, log, launcher,
+                                         timeout=check_timeout(check), gate_env=gate_env, prepared=prepared,
+                                         ignore=build.get("ignore", ()),
+                                         dependencies=dependencies if prepared is not None else None)
+        else:
             code, intact = execute_command_check(check["command"], check.get("overlay"), checks_dir,
                                                  checks_manifest, tree, manifest, log, launcher,
                                                  timeout=check_timeout(check), gate_env=gate_env, prepared=prepared,
