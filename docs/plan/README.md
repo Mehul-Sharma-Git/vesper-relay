@@ -227,7 +227,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | done |
 | P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | done |
 | P4-T14 | Every framework and library choice put to the owner (a recommended set; owner, 6 Dec 2026) | P4-T6, P4-T7, P4-T8 | L | done |
-| P4-G | Phase 4 gate | P4-T0..T14 | M | todo |
+| P4-G | Phase 4 gate | P4-T0..T14 | M | blocked (criterion 1 partial: bakery flow unfinished, Pocket Todo not measured; criteria 3 and 4 not measured: no Pocket Todo pages, no rating, no export; re-run both briefs after P5-T13, owner 15 Dec 2026) |
 | P5-T22 | Stage smoke tests on frozen fixtures (owner, 13 Dec 2026) | P4-G | L | todo |
 | P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22 | M | todo |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
