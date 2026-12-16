@@ -796,7 +796,7 @@ whole flow is a re-run of both briefs after P5-T13, with Vesper writing the plan
 
 Setup: owner's Mac, Docker sandbox `vesper-sandbox:8872d1664ff6`, every role on Claude Opus
 5.5 (owner, 11 Dec 2026), macOS-dialog confirmer, runs one at a time. Runner code: `dev` from
-`c1dd8b6` (#118) to `38a7f5b` (#123); #124 open at the end. Run folders under
+`c1dd8b6` (#118) to `38a7f5b` (#123); #124 merged after the runs ended (`000468d`). Run folders under
 `~/.local/state/vesper-relay/gates/p4-g/`: `bakery` and `todo` (runs 1 to 8), then `bakery-r2`
 and `todo-r2`, re-staged after #120 and #121 changed the design gates.
 
