@@ -788,21 +788,28 @@ The owner's `reserve_percent` was set to 0 for this run, to be put back to 25 af
 
 ## Gate P4-G — 2026-12-07 18:16
 
-Result: **FAILED** (criterion 1 not measured for Pocket Todo; criteria 3 and 4 not measured). Ended by the owner on 16 Dec 2026 after
-nine days of runs: the plans were taken as they were (finding 100), and every Vesper bug the
-builds hit was fixed (findings 95 to 99, 104, 107; PRs #117 to #124). The clean test of the
-whole flow is a re-run of both briefs after P5-T13, with Vesper writing the plans (owner,
-15 Dec 2026).
+Result: **FAILED** (criterion 1 not measured for Pocket Todo; criteria 3 and 4 not
+measured). Ended by the owner on 16 Dec 2026 after nine days of runs: the plans were taken as
+they were (finding 100). The Vesper bugs that blocked the builds were fixed (findings 83, 90,
+93 to 99 and 107; PRs #109, #111, #114, #115, #117 to #121 and #124), and the owner's override
+for the reserve guard was added (finding 104, #122). Every other finding from 84 to 106 that
+names a follow-up stays open for phase 5, among them Vesper defects worked around during the
+gate: 84, 85, 89, 91, 101 (proofs reinstall before every check), 102 (a timed-out attempt
+loses its work and token count) and 105 (wrong reset times in the guard's pause message). The clean test of the whole flow
+is a re-run of both briefs after P5-T13, with Vesper writing the plans (owner, 15 Dec 2026).
 
-Setup: owner's Mac, Docker sandbox `vesper-sandbox:8872d1664ff6`, every role on Claude Opus
-5.5 (owner, 11 Dec 2026), macOS-dialog confirmer, runs one at a time. Runner code: `dev` from
-`c1dd8b6` (#118) to `38a7f5b` (#123); #124 merged after the runs ended (`000468d`). Run folders under
+Setup: owner's Mac, macOS-dialog confirmer, runs one at a time. Docker sandbox
+`vesper-sandbox:41ebd2393bb5` until 11 Dec, then `vesper-sandbox:8872d1664ff6` (Go 1.27.5,
+#111). Every role on Claude Opus 5.5 from 11 Dec (owner). Runner code: `dev` from `5cae276`
+(#108) at the start to `38a7f5b` (#123) at the end, pulled between runs. Design, planning,
+critique and QA ran on #108 to #114 (findings 83 to 93); the builds ran on #115 to #123
+(findings 94 to 107). #124 merged after the runs ended (`000468d`). Run folders under
 `~/.local/state/vesper-relay/gates/p4-g/`: `bakery` and `todo` (runs 1 to 8), then `bakery-r2`
 and `todo-r2`, re-staged after #120 and #121 changed the design gates.
 
 | # | Criterion | Result | Evidence |
 | --- | --- | --- | --- |
-| 1 | Both briefs run through the new flow; all design gates pass; components first | **Partial**: met for the bakery; not measured for Pocket Todo | Both went brief → design (owner picked a direction each) → plan → critique → QA checks → proof → approval → build. Bakery J_PAGE attempt 1 passed all 15 gates, among them DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION, DESIGN_FIDELITY and DESIGN_STORIES (finding 106). Pocket Todo's J_COMPONENTS passed DESIGN_TOKENS and DESIGN_STORIES, but its flow stopped at J_API (finding 107), so no Pocket Todo page ran DESIGN_A11Y, DESIGN_MOTION, DESIGN_FIDELITY or DESIGN_ANTIPATTERNS, and neither brief finished the flow (the bakery's page was not accepted: finding 106). In both, J_COMPONENTS ran and was accepted before any page job. The approved screens passed the design gates' own rules before approval (#120). |
+| 1 | Both briefs run through the new flow; all design gates pass; components first | **Partial**: design gates and components first met for the bakery, but its flow did not finish; not measured for Pocket Todo | Both went brief → design (owner picked a direction each) → plan → critique → QA checks → proof → approval → build. Bakery J_PAGE attempt 1 passed all 15 gates, among them DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION, DESIGN_FIDELITY and DESIGN_STORIES (finding 106). Pocket Todo's J_COMPONENTS passed DESIGN_TOKENS and DESIGN_STORIES, but its flow stopped at J_API (finding 107), so no Pocket Todo page ran DESIGN_A11Y, DESIGN_MOTION, DESIGN_FIDELITY or DESIGN_ANTIPATTERNS, and neither brief finished the flow (the bakery's page was not accepted: finding 106). In both, J_COMPONENTS ran and was accepted before any page job. The approved screens passed the design gates' own rules before approval (#120). |
 | 2 | The owner sees the recommended set (framework and each library as a line) and answers it | **Pass** | Both plans' ADRs record each line as "your answer, the recommended option" (P4-T14); the approval sheets list them. |
 | 3 | The owner rates both designs above the same brief done by the same AI without Vesper | **Not measured** | Bakery's page exists (J_PAGE attempt 1's candidate, not accepted: finding 106); Pocket Todo's pages were never built (finding 107). No blind rating was run. |
 | 4 | The exported Pocket Todo's CI file passes actionlint and runs the same commands as its gates | **Not measured** (in-run part passes) | `vesper.ci` and `vesper.actionlint` passed on Pocket Todo's J_COMPONENTS and J_API candidates and on both bakery jobs. Pocket Todo was not finished, so nothing was exported. |
@@ -817,4 +824,7 @@ design reviews (they caught F94, F95, F111 and F169, which every gate missed), p
 re-staging instead of editing an approved plan, and the owner-only decisions by dialog.
 
 Recommended next step: phase 5, with the P4-G re-run (both briefs, Vesper writing the plans)
-after P5-T13; the follow-ups in findings 100 to 107 go to the phase 5 tasks they name.
+after P5-T13; the follow-ups in findings 100 to 107 go to the phase 5 tasks they name. On the
+board, P5-T1, P5-T2, P5-T3, P5-T9, P5-T12 and P5-T22 depend on P4-G, and P5-T13 comes after
+P5-T12, so phase 5 can start only if the owner lets those tasks start with P4-G blocked, until
+the re-run. That is the owner's decision; it is not yet in `00-context.md`.
