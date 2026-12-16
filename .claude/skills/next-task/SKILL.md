@@ -31,7 +31,7 @@ Done when the environment is ready and every DRIFT line is explained or handled.
      resumes it.
    - A board task (`plan/<id>-<slug>`, ID without `-G`): continue it from where it
      stopped. Read its commits, PR, CI and review comments before acting.
-2. Otherwise pick the first `todo` task whose dependencies are all `done` (a `blocked` dependency counts as `done` only where `00-context.md` says so: P4-G, for its seven listed tasks only). If no `todo` task can start because the tasks left wait on a gate whose own dependencies are `done`, stop and tell the owner to run `/phase-gate`.
+2. Otherwise pick the first `todo` task whose dependencies are all `done` (a `blocked` dependency counts as `done` only where `00-context.md` says so: P4-G, for P5-T22, T23, T9, T10, T12, T11 and T13 only). If no `todo` task can start because the tasks left wait on a gate whose own dependencies are `done`, stop and tell the owner to run `/phase-gate`.
 3. If that task is a phase gate (ID ends in `-G`), stop and tell the owner to run
    `/phase-gate`.
 

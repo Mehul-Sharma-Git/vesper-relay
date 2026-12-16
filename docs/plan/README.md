@@ -36,7 +36,7 @@ then `/next-task`.
 
 1. **One task per session.** Pick the first task on the status board that is `todo`
    and whose dependencies are `done` (a `blocked` dependency counts as `done` only where
-   `00-context.md` says so: P4-G, for its seven listed tasks only). If no `todo` task can start
+   `00-context.md` says so: P4-G, for P5-T22, T23, T9, T10, T12, T11 and T13 only). If no `todo` task can start
    because the tasks left wait on a gate whose own dependencies are `done`, that gate is next:
    `/phase-gate`. Do not start a second task in the same session.
    Run the drift check below first.
