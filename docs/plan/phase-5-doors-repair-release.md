@@ -52,6 +52,15 @@ release bench's (P5-T4, P5-T6).
   stage with a real brain, on a fixed input, has nothing: that is where the expensive surprises are,
   and it is the cheap place to find them. P5-T4's bench measures quality over whole projects; this
   task tests that each stage works, quickly and with a pass or fail.
+- **Split and inputs (owner, 16 Dec 2026):** two board tasks. **P5-T22a** builds `vesper smoke`, the
+  manifests, budgets, the guard check, readings and calibration (Change 2 to 6), with the fixtures and
+  live smokes of `design-round`, `qa-draft` and `critique`. **P5-T22b** adds the three worker stages,
+  `review`, `explore` and `export-ci`. The inputs P4-G never finished come from what it left, labelled
+  "from partial P4-G output" and refreshed after the P4-G re-run: `export-ci` exports the bakery's
+  accepted J_COMPONENTS snapshot; `explore`'s reference app is the bakery's J_PAGE candidate (all 15
+  gates passed, one design-review blocker); the same candidate is `qa-draft`'s known-good tree, so
+  `qa-draft` has the bakery's fixture only until Pocket Todo has a finished build. The fixtures are
+  committed as they are, renders included (about 30 to 40 MB).
 - **Read first:** `examples/replay_*.py` and `examples/specialist_evals/` (fixed inputs with stand-in
   and real brains), `builder/design.py` (`draft_design`), `builder/qa.py` (`draft_checks`,
   `prove_tree`), `builder/planning.py` (`review_plan`), `builder/runner.py` (`run`, `review_candidate`,
