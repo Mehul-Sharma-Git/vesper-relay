@@ -59,7 +59,7 @@ check "safe_path rejects node_modules (build dirs pass only as ignored top-level
     grep -q '"node_modules"' builder/contracts.py
 check "inventory rejects linked or special paths" "P1-T9" \
     grep -q "Linked or special path is unsupported" builder/contracts.py
-check "contract build: ignored top-level dirs and a setup step before the first command gate (launcher op setup; P1-T6)" "P1-T9, P4-T8" \
+check "contract build: ignored top-level dirs and a setup step before the first gate (launcher op setup; P1-T6)" "P1-T9, P4-T8" \
     sh -c 'grep -q "def validate_build" builder/contracts.py && grep -q "def inventory(root, ignore=())" builder/contracts.py && grep -q "def run_setup" builder/runner.py && grep -q "launch_command(\"setup\"" builder/runner.py && grep -q "Build setup changed tracked files" builder/runner.py'
 check "role tools in PROFILES; shell (Claude Code Bash, Codex danger-full-access, Gemini run_shell_command) only inside a real sandbox backend (P1-T10)" "P3-T5" \
     sh -c 'grep -q "^def tools(brain, operation, role=None, sandboxed=False):" builder/brains/__init__.py && grep -q "(\"shell\", (\"Bash\",))" builder/brains/claude_code.py && grep -q "^REVIEWER_TOOLS = (\"read\", \"search\", \"shell\")" builder/team.py'
