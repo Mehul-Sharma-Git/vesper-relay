@@ -1,0 +1,17 @@
+---
+import Base from "@/layouts/Base.astro";
+import { Details } from "@/components/Details";
+---
+
+<Base title="Site" description="A site started from Vesper's astro-site seed.">
+  <h1 class="text-heading">Welcome</h1>
+  <p class="text-muted-foreground">
+    Pages render to HTML at build time; only the interactive parts ship JavaScript, as React islands.
+  </p>
+  <a href="#details" class="underline underline-offset-4">
+    Read the details
+  </a>
+  <section id="details" class="space-y-md">
+    <Details client:visible />
+  </section>
+</Base>

@@ -16,19 +16,24 @@ CONSULT_TOOLS = ("read", "search")
 # Core skills every role loads ahead of its own default (P3-T1, P3-T1b): claim labels and
 # self-critique. They are part of each role's revision, so a frozen run keeps the version it had.
 SHARED_SKILLS = ("critical-thinking",)
+# Each role: (access, its core skills, optional skills, tools). The first core skill is the role's
+# default; P4-T6 gives the planner and the tech lead a second, owner-decisions. A role whose core
+# is one skill keeps the revision it had before core skills became a tuple.
 PROFILES = {
-    "planner": ("consult", "discovery", (), CONSULT_TOOLS),
-    "designer": ("consult", "interaction-design", ("webgl-motion",), CONSULT_TOOLS),
-    "frontend": ("write", "frontend-delivery", ("react", "webgl-motion"), WRITER_TOOLS),
-    "backend": ("write", "backend-delivery", ("sqlite", "postgres"), WRITER_TOOLS),
-    "qa": ("consult", "acceptance-evidence", ("react", "sqlite", "postgres", "webgl-motion"), CONSULT_TOOLS),
-    "reviewer": ("review", "candidate-review", ("security-diff",), REVIEWER_TOOLS),
-    "technical-lead": ("consult", "interface-coordination", ("sqlite", "postgres", "security-diff"), CONSULT_TOOLS),
+    "planner": ("consult", ("discovery", "owner-decisions"), (), CONSULT_TOOLS),
+    "designer": ("consult", ("interaction-design",), ("webgl-motion",), CONSULT_TOOLS),
+    "frontend": ("write", ("frontend-delivery",), ("react", "webgl-motion", "vite-app", "astro-site",
+                                                   "storybook-components", "web-performance"), WRITER_TOOLS),
+    "backend": ("write", ("backend-delivery",), ("go-delivery", "sqlite", "postgres"), WRITER_TOOLS),
+    "qa": ("consult", ("acceptance-evidence",), ("react", "sqlite", "postgres", "webgl-motion"), CONSULT_TOOLS),
+    "reviewer": ("review", ("candidate-review",), ("security-diff",), REVIEWER_TOOLS),
+    "technical-lead": ("consult", ("interface-coordination", "owner-decisions"),
+                       ("sqlite", "postgres", "security-diff"), CONSULT_TOOLS),
 }
 
 
 def catalog():
-    return {role: {"access": access, "default_skill": core, "core_skills": [*SHARED_SKILLS, core],
+    return {role: {"access": access, "default_skill": core[0], "core_skills": [*SHARED_SKILLS, *core],
                    "optional_skills": list(extra), "tools": list(granted)}
             for role, (access, core, extra, granted) in PROFILES.items()}
 
@@ -52,7 +57,7 @@ def profile(role, selected=()):
         "role": role, "access": access,
         "instructions": (ROOT / "roles" / (role + ".md")).read_text(encoding="utf-8"),
         "skills": {skill: (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
-                   for skill in (*SHARED_SKILLS, core, *selected)},
+                   for skill in (*SHARED_SKILLS, *core, *selected)},
     }
     # The role's knowledge pack (P3-T2) is part of its revision, so an approval binds the exact
     # knowledge used. A role without a pack keeps the revision it had before packs existed.
@@ -73,6 +78,9 @@ def freeze_team(contract):
         jobs[job["id"]] = selected
     frozen = {"jobs": jobs, "reviewer": profile("reviewer"),
               "security_reviewer": profile("reviewer", ["security-diff"])}
+    # P4-T3: the designer reviews every frontend candidate before the code reviewer does.
+    if any(job["role"] == "frontend" for job in contract["jobs"]):
+        frozen["designer"] = profile("designer")
     # Every role's pack as approved (P3-T2): mounted at /knowledge for workers and reviewers.
     packs = tree(ROOT / "knowledge")
     if packs:
@@ -87,7 +95,10 @@ def render(profile_data):
     return "\n\n".join(text)
 
 
-def validate_design(spec):
+def validate_design(spec, artifacts=None):
+    """plan/design.json: the brief, two to four directions that differ in composition, one chosen.
+    ``artifacts`` ((plan folder, its inventory)) also requires the designer's plan/design/ files
+    (P4-T2): a build or design run with a frontend job passes it."""
     require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in
             ("audience", "primary_task", "representative_content", "chosen", "reason", "avoid")),
             "Design brief needs audience, task, real content, a chosen direction, rationale, and patterns to avoid")
@@ -105,3 +116,6 @@ def validate_design(spec):
     states = spec.get("states")
     require(isinstance(states, dict) and states and all(nonempty(value) for value in states.values()),
             "Describe the applicable interaction states")
+    if artifacts is not None:
+        from .design import check_artifacts
+        check_artifacts(*artifacts, spec)

@@ -27,6 +27,21 @@ def short_form(title, facts, changed, digest):
 
 # Plan approval ------------------------------------------------------------------------------
 
+def job_brains():
+    """Role → the Brain the config picks for it, or None (P4-T12)."""
+    from .usage import configured_brains
+    return configured_brains()
+
+
+def brain_line(brain, mapping):
+    """Which brain and model a job runs (P4-T12); `run --brain` can still choose another."""
+    if brain is None:
+        return f"brain: none in the config yet (map {mapping}, or choose one with --brain at run time)"
+    model = brain.model or "the CLI's own default"
+    top = f", {brain.adapter.default_label}" if brain.model and brain.model == brain.adapter.top_model else ""
+    return f"brain: {brain.name} ({brain.adapter.name}, {model}{top})"
+
+
 def plan_sheet(root, contract, bundle, digest, store):
     from .approvals import tree_entries
     files = tree_entries(root, bundle)
@@ -65,13 +80,25 @@ def plan_sheet(root, contract, bundle, digest, store):
     lines += [f"  {item['id']}: {one_line(item['description'], 160)} → {', '.join(item['checks'])}"
               for item in contract["requirements"]]
     lines += ["", "Jobs (who changes what):"]
+    brains = job_brains()
     for job in contract["jobs"]:
         after = f", after {', '.join(job['depends_on'])}" if job.get("depends_on") else ""
         lines.append(f"  {job['id']} ({job['role']}{after}): {one_line(job['goal'])}")
         lines.append(f"    may change only: {', '.join(job['paths'])}")
+        lines.append("    " + brain_line(brains(job["role"]), f"[roles] {job['role']}"))
+    if "team" in bundle:
+        lines.append("  Reviews: " + brain_line(brains("reviewer"), "[roles] reviewer"))
+        from .usage import design_reviewed
+        if any(design_reviewed(bundle, job) for job in contract["jobs"]):
+            # P4-T3: the designer reviews each frontend candidate first, on roles.designer.
+            lines.append("  Design review: " + brain_line(brains("design-review"), "[roles] designer"))
     lines += [""]
     if planning:
         lines.append(f"Planning: {planning['depth']} depth, manifest version {manifest.get('version')}")
+        from .planning import hosting_warnings
+        lines += hosting_warnings(manifest)  # P4-T7: data on local disk
+        from .planning import decision_lines
+        lines += decision_lines(manifest, bundle)  # P4-T6: the owner's decisions, and what waits
     lines.append(verdict)
     from .qa import sheet_lines
     from .runner import Runner
@@ -97,8 +124,8 @@ def plan_sheet(root, contract, bundle, digest, store):
               "Look further: the plan/ and checks/ folders of this run"
               + (f"; wireframes: {', '.join('plan/' + name for name in wireframes[:6])}" if wireframes else ""),
               f"Digest: {short_digest(digest)}"]
-    facts = [f"Delivers: {contract['title']}", f"{len(contract['requirements'])} requirements, "
-             f"{len(contract['jobs'])} jobs", verdict, f"Risks you accept: {len(risks) + len(proposed) + len(decided)}"]
+    facts = [f"Delivers: {contract['title']}", (f"{len(contract['requirements'])} requirements, "
+             f"{len(contract['jobs'])} jobs"), verdict, f"Risks you accept: {len(risks) + len(proposed) + len(decided)}"]
     return Sheet("\n".join(lines) + "\n", short_form("Vesper Relay: approve this plan", facts, changed, digest),
                  files)
 
@@ -175,8 +202,8 @@ def repair_sheet(store, repository, summary, before, after, state):
              f"Repository: {repository}", "", "Files and lines:", *file_rows(counts), "",
              "Tests added: " + (", ".join(tests) if tests else "none"), "", "Independent review:",
              *verdicts(state), "", changed, "", f"Patch digest: {short_digest(summary['digest'])}"]
-    facts = [f"Failure: {failure}", f"{len(counts)} file{'' if len(counts) == 1 else 's'}, "
-             f"{len(tests)} test{'' if len(tests) == 1 else 's'} added"]
+    facts = [f"Failure: {failure}", (f"{len(counts)} file{'' if len(counts) == 1 else 's'}, "
+             f"{len(tests)} test{'' if len(tests) == 1 else 's'} added")]
     return Sheet("\n".join(lines) + "\n", short_form(lines[0], facts, changed, summary["digest"]), files)
 
 
@@ -207,6 +234,7 @@ def add_check_sheet(contract, record, digest, folder, changed, earlier, files, s
     """Each new check's id and its script or command, its jobs and the reason, all from the
     amendment record the confirmation locks."""
     import shlex
+
     from .approvals import entry
     check = record["check"]
     if "script" in check:

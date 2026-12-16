@@ -2,18 +2,19 @@
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import stand_in  # noqa: F401  (sets VESPER_TEST_CONFIRMER for this process)
-import test_vesper
+import test_design
 import test_planning
+import test_vesper
 
 from builder import approvals
 from builder.contracts import BuilderError
@@ -168,11 +169,25 @@ class PocketTodoSheetTests(unittest.TestCase):
         project = Path(self.cli("start", "--mode", "build", "--idea", "Pocket Todo")["project"])
         for name in ("plan", "checks"):
             shutil.copytree(FIXTURE / name, project / name, dirs_exist_ok=True)
+        # The fixture predates P4-T2: give its directions the plan/design/ artifacts a build needs.
+        directions = [item["name"] for item in json.loads((project / "plan" / "design.json").read_text())["directions"]]
+        test_design.write_design(project, directions=directions)
+        # It predates P4-T4 too: components first, with the page job waiting for them.
+        path = project / "plan" / "contract.json"
+        contract = json.loads(path.read_text())
+        contract["jobs"].insert(0, {"id": "J_COMPONENTS", "role": "frontend", "goal": "Build the components as stories",
+                                    "paths": ["components"], "depends_on": [], "checks": ["G_UI"]})
+        next(job for job in contract["jobs"] if job["id"] == "J_UI")["depends_on"].append("J_COMPONENTS")
+        path.write_text(json.dumps(contract))
+        manifest = project / "plan" / "planning.json"
+        planning = json.loads(manifest.read_text())
+        planning["estimate"]["jobs"] = len(contract["jobs"])
+        manifest.write_text(json.dumps(planning))
         return project
 
     def text(self, project, *args):
         p = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project", str(project),
-                            *args], cwd=self.repo, env=self.env, capture_output=True, text=True)
+                            *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         return p.stdout
 

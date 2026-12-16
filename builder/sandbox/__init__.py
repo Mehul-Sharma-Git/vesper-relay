@@ -12,20 +12,23 @@ home, SSH keys or the engine's socket, and never the host environment.
 
 | Operation | Mounts | Network |
 | --- | --- | --- |
-| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge | the brain's provider hosts only (egress proxy) |
+| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9); the dependency cache read-only at /cache (finding 94) | the brain's provider hosts only (egress proxy) |
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
-| ``check`` | gate dir (checks/ and candidate/) read-only | none (loopback works) |
+| ``dependencies`` | the worker's copy and the dependency cache read-write, before the worker starts (P4-G finding 94) | the package registries only (egress proxy) |
+| ``check`` | checks/ read-only at /work/checks; candidate/, the gate's throwaway copy, read-write; the dependency cache read-only at /cache with build setup (P4-G finding 107) | none (loopback works) |
 | ``check-command`` | throwaway work copy read-write, dependency cache read-only | none |
+| ``render`` | the page's folder read-only at /work, the design kit read-only at /kit, /out for PNGs | none (open for a URL) |
 """
-from hashlib import sha256
+import contextlib
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 from uuid import uuid4
 
@@ -37,11 +40,12 @@ SANDBOX_DIR = Path(__file__).resolve().parents[2] / "sandbox"
 IMAGE = "vesper-sandbox"
 HOME = "/home/vesper"
 MEMORY = "4g"
+SANDBOX_UID = 10001  # the container's user when the runner is root: the image's `USER 10001`
 PIDS = "1024"
 PROXY_PORT = 8888
 PROXY_LOG_LIMIT = 64_000  # the last characters of the proxy's log kept beside the job's log
 NETWORKS = {"worker": "egress", "reviewer": "egress", "consult": "egress",
-            "setup": "open", "check": "none", "check-command": "none"}
+            "setup": "open", "dependencies": "egress", "check": "none", "check-command": "none", "render": "none"}
 # What the engine's own command-line process may see (it is not the container's environment).
 ENGINE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
               "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",
@@ -49,6 +53,10 @@ ENGINE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "USER", "LOGNAME", "XDG_RUNTIME_
 LOGIN_DIR = "/run/vesper-login"
 # Copies a read-only login file into the private home, so the CLI can write next to it.
 LOGIN_COPY = 'mkdir -p "$(dirname "$HOME/$1")" && cp "$2" "$HOME/$1" && shift 2 && exec "$@"'
+# What an engine says when it can't be reached (its daemon or socket), checked before "no such image".
+UNREACHABLE = ("cannot connect", "unable to connect", "dial unix", "connection refused", "no such file or directory",
+               "is the docker daemon running")
+PROXY_LOG_LINES = 2000  # the proxy log is read from its end (with the character limit below)
 HOST_NAME = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
@@ -71,15 +79,39 @@ def image_tag():
     return f"{IMAGE}:{digest}"
 
 
-def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None):
+def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None,
+              handoff=None, dependencies=None, plan=None):
     """A brain process: the worker edits /work; reviewers and consultants read it and reply in /out.
-    ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2)."""
+    ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2).
+    ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
+    hand-off server's script read-only beside it (P4-T9). ``dependencies`` (a worker only) is the
+    run's dependency cache Vesper filled before the attempt, mounted read-only at /cache, with Go
+    reading its module cache offline as the module proxy (P4-G finding 94). Every worker's pnpm runs
+    offline, with no lockfile check before `pnpm run` (finding 95). ``plan`` (a worker only) is the
+    attempt's checked copy of the approved plan, mounted read-only at /plan (finding 96)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
+    if operation == "worker":
+        from ..worker_dependencies import WORKER_PNPM_ENV
+        env = tuple(env) + WORKER_PNPM_ENV
+    if dependencies is not None:
+        from ..worker_dependencies import WORKER_CACHE_ENV
+        require(operation == "worker", "Only a worker gets the dependency cache")
+        mounts.append((Path(dependencies), "/cache", True))
+        env = tuple(env) + WORKER_CACHE_ENV
+    if plan is not None:
+        require(operation == "worker", "Only a worker gets the approved plan's copy")
+        mounts.append((Path(plan), "/plan", True))
     if out is not None:
         mounts.append((Path(out), "/out", False))
     if knowledge is not None:
         mounts.append((Path(knowledge), "/knowledge", True))
+    if handoff is not None:
+        from .. import handoff_mcp
+        from ..brains.mcp import HANDOFF_DIR, HANDOFF_SCRIPT
+        require(operation == "worker", "Only a worker hands off through submit_handoff")
+        mounts.append((Path(handoff), HANDOFF_DIR, False))
+        mounts.append((Path(handoff_mcp.__file__).resolve(), HANDOFF_SCRIPT, True))
     if login:
         kind, value = login
         if kind == "env":
@@ -98,7 +130,7 @@ def gate_environment(gate_env=(), dependencies=False, extra=None, environ=os.env
     """The gate's variables inside the sandbox: caches in /tmp, the shared cache at /cache,
     and the contract's declared gate_env names with their host values."""
     env = {"PYTHONDONTWRITEBYTECODE": "1", "XDG_CACHE_HOME": "/tmp/cache", "GOCACHE": "/tmp/cache/go-build",
-           "GOPATH": "/tmp/go"}
+           "GOPATH": "/tmp/go", "GOTOOLCHAIN": "local"}  # P4-T14: the image's Go, never a download
     if dependencies:
         env.update(GOMODCACHE="/cache/go-mod", PNPM_STORE_DIR="/cache/pnpm-store",
                    pnpm_config_store_dir="/cache/pnpm-store", npm_config_store_dir="/cache/pnpm-store")
@@ -114,21 +146,48 @@ def artifact_mount(artifacts):
     return ((Path(artifacts), "/artifacts", False),), {"VESPER_ARTIFACTS": "/artifacts"}
 
 
-def check_job(home, script, gate_env=(), artifacts=None):
-    """A Python gate: home holds checks/ and candidate/, both read-only."""
-    mounts, extra = artifact_mount(artifacts)
+def check_job(home, script, gate_env=(), artifacts=None, dependencies=None):
+    """A Python gate: home holds checks/ (read-only) and candidate/, a throwaway copy the gate may
+    write, such as a build's dist/ (P4-G finding 107); with build setup, the shared cache is
+    read-only at /cache, as for a command gate."""
+    saved, extra = artifact_mount(artifacts)
+    mounts = ((Path(home) / "candidate", "/work/candidate", False),) + (
+        ((Path(dependencies), "/cache", True),) if dependencies else ()) + saved
     return Job("check", ("python3", "-I", "-B", f"/work/checks/{script}", "/work/candidate"), Path(home), True,
-               mounts, env=gate_environment(gate_env, extra=extra), network=NETWORKS["check"])
+               mounts, env=gate_environment(gate_env, bool(dependencies), extra), network=NETWORKS["check"])
 
 
-def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None):
-    """Build setup (network open, cache writable) or a command gate (no network, cache read-only)."""
-    require(operation in ("setup", "check-command"), f"Not a command operation: {operation}")
-    mounts = ((Path(dependencies), "/cache", operation != "setup"),) if dependencies else ()
+def command_job(operation, argv, work, *, dependencies=None, gate_env=(), extra=None, artifacts=None, hosts=()):
+    """Build setup (network open, cache writable), a worker's dependencies (egress to the package
+    registries in ``hosts`` only, cache writable; P4-G finding 94) or a command gate (no network,
+    cache read-only)."""
+    require(operation in ("setup", "dependencies", "check-command"), f"Not a command operation: {operation}")
+    require(operation != "dependencies" or hosts, "A dependencies job names the registries it may reach")
+    mounts = ((Path(dependencies), "/cache", operation == "check-command"),) if dependencies else ()
     saved, names = artifact_mount(artifacts)
     return Job(operation, tuple(argv), Path(work), False, mounts + saved,
                gate_environment(gate_env, bool(dependencies), {**(extra or {}), **names}),
-               network=NETWORKS[operation])
+               hosts=tuple(hosts) if operation == "dependencies" else (), network=NETWORKS[operation])
+
+
+def hand_over(job):
+    """When the runner is root, the container runs as SANDBOX_UID (hardening), which cannot write the
+    root-owned folders Vesper made: the worker's /work, a reply's /out, a worker's /handoff (P4-T9),
+    the dependency caches. Each writable mount, and everything in it, is given to that user first;
+    links are changed themselves, never followed. What is inside is changed relative to its open
+    folder (os.fwalk), so a folder swapped for a link during the walk cannot redirect it. Read-only
+    mounts are left as they are. The runner, as root, still reads and replaces all of it
+    (housekeeping from #103)."""
+    if os.getuid() != 0:
+        return
+    for source, _, readonly in ((job.work, "/work", job.work_readonly), *job.mounts):
+        if readonly:
+            continue
+        os.lchown(source, SANDBOX_UID, SANDBOX_UID)
+        if Path(source).is_dir() and not Path(source).is_symlink():
+            for _, names, files, folder in os.fwalk(source, follow_symlinks=False):
+                for name in (*names, *files):
+                    os.chown(name, SANDBOX_UID, SANDBOX_UID, dir_fd=folder, follow_symlinks=False)
 
 
 class Sandbox:
@@ -162,7 +221,7 @@ class Container(Sandbox):
         return self.image_id or self.tag()
 
     def hardening(self):
-        uid, gid = (os.getuid(), os.getgid()) if os.getuid() != 0 else (10001, 10001)
+        uid, gid = (os.getuid(), os.getgid()) if os.getuid() != 0 else (SANDBOX_UID, SANDBOX_UID)
         return ["--init", "--user", f"{uid}:{gid}", "--read-only", "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--memory", MEMORY, "--pids-limit", PIDS,
                 "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=2g,mode=1777",
@@ -222,7 +281,7 @@ class Container(Sandbox):
         return config, filters
 
     def engine(self, env, *args, check=False):
-        result = subprocess.run([self.program, *args], env=env, capture_output=True, text=True, timeout=120)
+        result = subprocess.run([self.program, *args], env=env, capture_output=True, text=True, timeout=120, check=False)
         require(not check or result.returncode == 0,
                 f"{self.program} {args[0]} failed: {(result.stderr or result.stdout).strip()[:400]}")
         return result
@@ -235,13 +294,18 @@ class Container(Sandbox):
         env = {key: os.environ[key] for key in ENGINE_ENV if key in os.environ}
 
         def engine(*args):
-            return subprocess.run([program, *args], capture_output=True, text=True, env=env, timeout=120)
+            return subprocess.run([program, *args], capture_output=True, text=True, env=env, timeout=120, check=False)
 
         result = engine("image", "inspect", "--format", "{{.Id}}", self.tag())
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()
+            lower = detail.lower()
+            # An engine that is down names its socket, often with "no such file or directory":
+            # that is not a missing image (PR #20's note).
+            require(not any(word in lower for word in UNREACHABLE),
+                    f"{self.name} could not be reached (is it running?): {detail[:400]}")
             # Docker: "No such image"; Podman: "image not known".
-            require(any(word in detail.lower() for word in ("no such", "not found", "unknown", "not known")),
+            require(any(word in lower for word in ("no such", "not found", "unknown", "not known")),
                     f"{self.name} could not be reached (is it running?): {detail[:400]}")
             # Docker Desktop 29.2 (containerd image store) at times answers "No such image" for a
             # tag that `image ls` lists, while the image ID still resolves: use the listed ID.
@@ -278,14 +342,15 @@ class Container(Sandbox):
     def keep_proxy_log(self, env, proxy, log):
         """Copy the proxy's log (which hosts it refused, and why) to ``<job log>.proxy.log``
         before its container is removed. Never changes the job's result."""
-        try:
+        # It runs in run()'s cleanup: it must never raise.
+        with contextlib.suppress(Exception):
             # Bytes, not text: a worker can put any bytes in the log (tinyproxy logs refused host names).
-            result = subprocess.run([self.program, "logs", proxy], env=env, capture_output=True, timeout=120)
+            # --tail bounds what the engine sends (PR #24's note); the last characters are kept.
+            result = subprocess.run([self.program, "logs", "--tail", str(PROXY_LOG_LINES), proxy], env=env,
+                                    capture_output=True, timeout=120, check=False)
             data = (result.stdout + result.stderr)[-PROXY_LOG_LIMIT:]
             if result.returncode == 0 and data:
                 Path(log).with_suffix(".proxy.log").write_text(data.decode("utf-8", "replace"), encoding="utf-8")
-        except Exception:  # noqa: BLE001 - it runs in run()'s cleanup: it must never raise
-            pass
 
     def run(self, job, *, input_text, log, timeout, on_start=None):
         from ..process import run_process
@@ -298,6 +363,7 @@ class Container(Sandbox):
                 network, proxy = self.start_proxy(job, name, env, cleanup)
             else:
                 network = {"none": "none", "open": self.open_network}[job.network]
+            hand_over(job)
             return run_process(self.run_argv(job, name, network, proxy), cwd=job.work, input_text=input_text,
                                env=env, log=log, timeout=timeout, on_start=on_start or (lambda _: None))
         finally:
@@ -317,7 +383,7 @@ class Container(Sandbox):
         args = [self.program, "build", "-t", self.tag()]
         if platform:
             args += ["--platform", platform]
-        return subprocess.run([*args, str(SANDBOX_DIR)]).returncode
+        return subprocess.run([*args, str(SANDBOX_DIR)], check=False).returncode
 
 
 class Docker(Container):

@@ -1,19 +1,19 @@
 """Command gates in any language (P1-T5)."""
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_builder
+
 from builder.contracts import inventory
 from builder.runner import execute_command_check
-
-import test_builder
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 GO_MOD = "module example.com/calc\n\ngo 1.21\n"
 GO_BROKEN = "package calc\n\nfunc Add(a, b int) int { return a - b }\n"

@@ -18,6 +18,9 @@ what happens to it:
                        calibration counts the finding as a false alarm
     superseded         the plan it was about was revised before a decision
 
+A frontend worker's `## Design deviations` (P4-T4) are listed too, as noted design items: the
+designer's review of the candidate decides each one.
+
 The backlog is a view for people. What the gates trust is digest-bound: a plan finding's text comes
 from the critique report (part of the approval digest), and a job finding's from the review kept in
 the run's state, where each attempt also records which findings wait and the owner's decisions. An
@@ -28,10 +31,11 @@ is human-only: the confirmer shows the risk sheet first. `decide FINDING_ID --di
 is the same for a job finding the owner judges wrong. A job-review blocker without a repro is a
 suspected advisory (P3-T4) and waits for the owner too.
 """
+import re
 from pathlib import Path
 
-from .contracts import fingerprint, read_json, require
-from .review_gate import DECISION_CATEGORIES
+from .contracts import read_json, require
+from .review_gate import DECISION_CATEGORIES, strength
 
 FILE = "backlog.json"
 RISK = "Accepted risk: owner must confirm"
@@ -262,6 +266,78 @@ def record_exploratory(root, attempt, session, findings):
     return ids, waiting
 
 
+# A repository's CI against the rule set ------------------------------------------------------------
+
+def record_ci_gaps(root, gaps):
+    """List each gap of a Git-mode repository's existing CI against the CI rule set (P4-T11,
+    builder/ci.py) as a noted advisory, one per workflow file and rule; nothing waits on them and the
+    CI is never edited. Listing again keeps each item and its status. Returns their IDs."""
+    data = load(root)
+    ids = [sync(data, f"ci:{gap['path']}:{gap['rule']}", gap, "noted", source="ci-rules", rule=gap["rule"])["id"]
+           for gap in gaps]
+    save(root, data)
+    return ids
+
+
+# Design deviations ---------------------------------------------------------------------------------
+
+def record_deviations(root, attempt, deviations):
+    """List each design deviation a worker declared in its final message (P4-T4): category design,
+    for the designer to decide in its review of the candidate (the review packet lists them with
+    these IDs). Noted for the owner; nothing waits on them. Returns their IDs in message order."""
+    data = load(root)
+    ids = [sync(data, f"deviation:{attempt['id']}:{index}", {"severity": "advisory", "category": "design"},
+                "noted", source="design-deviation", job=attempt["job"], attempt=attempt["id"],
+                deviation=text)["id"]
+           for index, text in enumerate(deviations)]
+    save(root, data)
+    return ids
+
+
+def designer_decides(root, deviations, findings, attempt_id):
+    """Record on each deviation's item what the designer's review decided (P4-T4): blocked when a
+    blocker names its ID, a suspected blocker too (a blocker without repro, downgraded by
+    review_gate.downgrade, which waits for the owner); accepted when a plain advisory does; nothing
+    when no finding names it in its evidence or recommendation. The item stays noted: the
+    designer's blocker itself returns the job, or waits for the owner."""
+    verdicts = {}
+    for deviation in deviations:
+        cited = [finding for finding in findings if names(finding, deviation["id"])]
+        if cited:
+            verdicts[deviation["id"]] = "blocked" if any(strength(item) for item in cited) else "accepted"
+    record_verdicts(root, verdicts, kind="designer", attempt=attempt_id)
+
+
+def names(finding, deviation_id):
+    """True when a finding's evidence or recommendation names the deviation's backlog ID."""
+    pattern = re.compile(rf"\b{re.escape(deviation_id)}\b")
+    return any(pattern.search(str(finding.get(name, ""))) for name in ("evidence", "recommendation"))
+
+
+def record_verdicts(root, verdicts, **decision):
+    """Set each deviation item's decision to {**decision, "verdict": its verdict}."""
+    if not verdicts:
+        return
+    data = load(root)
+    for item in data["items"]:
+        if item["id"] in verdicts:
+            item["decision"] = {**decision, "verdict": verdicts[item["id"]]}
+    save(root, data)
+
+
+def owner_follows(root, attempt, finding_ids, verdict):
+    """The owner's decision on findings that name a deviation decides it too (review of PR #92):
+    a dismissed or accepted finding accepts the deviation it blocked; one sent back to fix
+    blocks it."""
+    deviations = attempt.get("deviation_ids", [])
+    # An acceptance does not clear a deviation that another finding, still undecided, blocks.
+    still = [name for name in open_decisions(attempt) if name not in finding_ids] if verdict == "accepted" else []
+    verdicts = {deviation: verdict for name in finding_ids for deviation in deviations
+                if names(job_item(attempt, name), deviation)
+                and not any(names(job_item(attempt, other), deviation) for other in still)}
+    record_verdicts(root, verdicts, kind="owner", attempt=attempt["id"], finding=", ".join(finding_ids))
+
+
 def exploratory_waiting(attempt):
     """The exploratory findings on this attempt that the owner decides (from the run's state)."""
     return [name for session in attempt.get("exploratory", []) for name in session.get("awaiting", [])]
@@ -326,6 +402,7 @@ def decide_job(runner, state, attempt, finding_id, fix, reason, dismiss=False):
                 {"job": job["id"], "reason": f"Owner decision: fix {finding_id}", "at": stamp()})
             runner.save(state)
         mark(runner.root, set(waiting), "fix", decisions)
+        owner_follows(runner.root, attempt, waiting, "blocked")
         return runner.status()
     what = "blocker" if item["severity"] == "blocking" else "finding"
     if pending:
@@ -348,6 +425,7 @@ def decide_job(runner, state, attempt, finding_id, fix, reason, dismiss=False):
     runner.save(state)
     mark(runner.root, {finding_id}, "dismissed" if dismiss else "accepted", decisions)
     keep()
+    owner_follows(runner.root, attempt, [finding_id], "accepted")
     if dismiss and item["source"] == "job-review":
         # Calibration measures the reviewer; an exploratory finding is QA's (P3-T5).
         from . import calibration
@@ -400,4 +478,8 @@ def describe(item):
         return "the independent plan critique"
     if item["source"] == "exploratory":
         return f"the exploratory QA session on job {item['job']}"
+    if item["source"] == "design-deviation":
+        return f"a design deviation the worker on job {item['job']} declared"
+    if item["source"] == "ci-rules":
+        return "Vesper's reading of the repository's CI against the CI rule set"
     return f"the independent review of job {item['job']}"

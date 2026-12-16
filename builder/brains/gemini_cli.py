@@ -49,6 +49,9 @@ class GeminiCli(Adapter):
                                 effort_select=False, usage_report=True,
                                 sandbox_login=("env", "GEMINI_API_KEY"))
     sandbox_hosts = ("generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com")
+    # The CLI's documented alias for its most capable model (``-m pro``); the CLI was not
+    # installed here, so `vesper doctor`'s dry call is what confirms it (P4-T12).
+    top_model = "pro"
     login_help = ("create a Gemini API key, then store it: security add-generic-password -s vesper-relay "
                   "-a GEMINI_API_KEY -w (or add it to ~/.config/vesper/secrets.env)")
     install_help = "npm install -g @google/gemini-cli"
@@ -61,7 +64,10 @@ class GeminiCli(Adapter):
         return [program or self.executable(), "--approval-mode", mode, "--output-format", output, *NO_MCP, *shell,
                 *choice, "-p", CLOSING]
 
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    # No mcp_servers capability: Gemini CLI reads servers only from its settings file, so the
+    # core never passes any (P4-T2) and NO_MCP keeps every server off. No typed_handoff either: its
+    # worker's final message stays its hand-off (P4-T9).
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         return self.command("auto_edit", "text", model, program, tools)
 
     def reviewer_command(self, *, response=None, schema=None, model=None, effort=None, max_turns=20,
@@ -69,7 +75,7 @@ class GeminiCli(Adapter):
         return self.command("plan", "json", model, program, tools)
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
+                        tools=READ_TOOLS, mcp=()):
         return self.command("plan", "text", model, program, tools)
 
     @staticmethod

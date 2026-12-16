@@ -28,13 +28,13 @@ Sources: [Superdesign: why AI design looks generic](https://superdesign.dev/blog
 | [Anime.js v4](https://animejs.com/) | Timelines, stagger, SVG morph/paths, scroll, draggable | Vanilla JS ES modules, ~24 KB | MIT, free | None; write own v4 notes (models mostly know v3) |
 | [Motion](https://motion.dev/) | React/JS/Vue transitions, layout animation, gestures, springs | `motion` npm | Core MIT; Motion+ paid (examples, 50 animated sections, Performance Doctor) | AI Kit: `npx motion-ai` installs a `/motion` skill and MCP; docs and best practices free |
 | [Kokonut UI](https://github.com/kokonut-labs/kokonutui) | ~116 free animated / marketing components | React, Next, Tailwind, shadcn, Motion | MIT; Pro paid | shadcn registry + shadcn MCP; `llms.txt`, `llms-full.txt`, per-page Markdown ([MCP docs](https://kokonutui.com/docs/mcp)) |
-| [Bklit UI](https://github.com/bklit/bklit-ui) | 14 chart types: area, bar, candlestick, choropleth, composed, funnel, gauge, line, live line, pie, radar, ring, scatter, sankey | React, TS, shadcn registry (visx, Motion) | Charts MIT; **Bklit Studio proprietary, exclude** | shadcn CLI; repo has AGENTS.md, llms.txt, skills/ |
+| [Bklit UI](https://github.com/bklit/bklit-ui) | 14 chart types: area, bar, candlestick, choropleth, composed, funnel, gauge, line, live line, pie, radar, ring, scatter, sankey (19 on 5 Dec 2026: adds heatmap, profit/loss line, radial, sparkline, sunburst) | React, TS, shadcn registry (d3, Motion; visx before) | Charts MIT; **Bklit Studio proprietary, exclude** | shadcn CLI; repo has AGENTS.md, llms.txt, skills/ |
 | [v0](https://v0.app/docs/api/platform) | Whole React screens from a prompt | React/Next | Paid, daily quotas; data "not used for training" | Platform API `api.v0.dev`, `v0-sdk`, `@v0-sdk/ai-tools` |
 | [shadcn/ui](https://ui.shadcn.com/docs/mcp) | Accessible base components; the registry most libraries use | React + Tailwind | Free | Official MCP `npx shadcn@latest mcp`, CLI, registries in `components.json` |
 | [21st.dev Magic MCP](https://mcpservers.org/es/servers/21st-dev/magic-mcp) | Generates components "inspired by" the 21st.dev library | React | API key; free in beta, then limits | MCP + CLI |
 | [Mobbin MCP](https://www.businesswire.com/news/home/20260511053592/en/Mobbin-Launches-MCP-Server-Giving-AI-Tools-621500-Real-App-Screens-to-Reference) | 621,500+ real app screens, 142,200+ flows | References | Paid Mobbin plans; beta | MCP |
-| [UI/UX Pro Max](https://www.mintlify.com/nextlevelbuilder/ui-ux-pro-max-skill) | Searchable design knowledge (self-reported: 67 styles, 96 palettes, 57 font pairings, 24 landing patterns, 25 chart types, 99 UX rules) | Any | **Licence not stated; check before reuse** | Skill + BM25 search |
-| [Impeccable](https://www.mintlify.com/pbakaus/impeccable) | Design skill with 17 commands (/audit, /critique, /polish, /normalize, /animate, /distill) and anti-patterns | Any | **Licence not stated; check before reuse** | Skill |
+| [UI/UX Pro Max](https://www.mintlify.com/nextlevelbuilder/ui-ux-pro-max-skill) | Searchable design knowledge (self-reported: 67 styles, 96 palettes, 57 font pairings, 24 landing patterns, 25 chart types, 99 UX rules) | Any | MIT (repo LICENSE, checked 5 Dec 2026); P4-T1 used it only as inspiration, in our own words | Skill + BM25 search |
+| [Impeccable](https://www.mintlify.com/pbakaus/impeccable) | Design skill with 17 commands (/audit, /critique, /polish, /normalize, /animate, /distill) and anti-patterns | Any | Apache-2.0 (repo LICENSE, checked 5 Dec 2026); P4-T1 used it only as inspiration, in our own words | Skill |
 | Anthropic `frontend-design` skill | Design thinking before code; anti-generic list | Any | Anthropic skills repo | Skill |
 
 Wireframe skill ideas worth reusing: JSON or HTML as the editable source of truth
@@ -49,7 +49,11 @@ layer (paperclipai wireframe, MIT); render to an image and inspect before showin
 | [Render free](https://render.com/docs/free) | Web services sleep after 15 min without traffic, ~1 min to wake; 750 instance hours per workspace per month; **ephemeral disk, no persistent disks**; free Postgres 1 GB, **expires 30 days after creation**, no backups; free Key Value in-memory only; no free workers or cron; may restart at any time | Stateless Go API, external database, expect cold starts, no background jobs on the free tier |
 | [Vercel Hobby](https://vercel.com/docs/plans/hobby) | **Personal, non-commercial use only**; functions max 300 s; 1M invocations; 100 GB fast data transfer; no persistent local disk; exceeding a limit can disable a feature for 30 days | Static React site; commercial products need another plan |
 
-The external database provider is still an open owner decision.
+The database provider is the project owner's decision, which Vesper facilitates (owner, 5 Dec 2026). P4-T7
+researched the free hosted options (Neon, Supabase, Turso, Nile, Prisma Postgres, Aiven) and dated their limits
+in `team/knowledge/technical-lead/hosting.md` (checked 6 Dec 2026), which supersedes this table for the hosts
+too: Vercel's Hobby page no longer states the non-commercial rule; its Terms of Service, section 4, still do.
+Render's free Postgres expires 30 days after creation with no backups, so it is never a default.
 
 ## 4. Claude plan limits (checked 11 Nov 2026)
 

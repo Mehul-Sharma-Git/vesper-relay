@@ -76,11 +76,49 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   target checkout, or select `build`, `feature`, `design`, `frontend`, or
   `backend` as appropriate. Read the returned guide and keep the returned
   project path. Use `vesper runs --repo .` to find an earlier run.
+- **Starter seeds.** `vesper start --mode build --seed NAME --idea "..."` starts a new project
+  from a working starter in `seeds/`: `vite-app` (Vite, React, TypeScript strict, Tailwind v4,
+  shadcn/ui themed from `tokens.json`, Redux Toolkit and RTK Query, React Router, React Hook
+  Form and Zod, Vitest, Playwright, Storybook), `astro-site` (Astro with React islands,
+  Tailwind v4, shadcn/ui and Motion) or `go-api` (`net/http`, `slog`, health and readiness,
+  `api/openapi.yaml`, `migrations/`, the six Go quality gates as Make targets). The seed's
+  files land in the run's `seed/`, and the draft `plan/contract.json` gets the seed's `build`
+  step and its command gates, which pass on the seed as shipped, in the sandbox; assign them to
+  jobs. Each seed's `.github/workflows/ci.yml` runs the same gate commands, plus Trivy on its
+  lockfiles. `--seed` is for build runs only. The seed's choices (framework, state, styling and
+  so on, each with its packages; `"decisions"` in `seeds/<name>.json`) are proposals: `start`
+  drafts them as open decisions in `plan/planning.json`, and the owner accepts or changes each.
 - **Plan.** Read the committed seed when applicable. Fill in the planning
   packet and independent checks. Run `vesper --project PATH review` to print the
   plain-language approval sheet (`review --json` gives the raw bundle for tools). Run
   `vesper --project PATH approve --digest DIGEST` only after authorization; the owner
   then confirms it (see Approvals).
+- **Every material choice is the owner's (P4-T14).** The planner puts the stack (Go first), the
+  framework, the Go API style and the library for each capability the project needs
+  (`team/knowledge/technical-lead/capabilities.md`) to the owner as one recommended set, which the
+  owner accepts in one answer or changes line by line; the plan sheet shows each line with its
+  alternatives. A library decision lists the packages it approves (`"packages"` in its
+  `plan/planning.json` `decisions` entry). Before build setup and the gates, every candidate's
+  `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.yarnrc.yml`, `go.mod` and `go.work` are read,
+  and a direct dependency, alias, override, catalog entry, `replace` or registry no accepted
+  decision approves sends the candidate back (failure kind `dependencies`); in Git mode only what
+  the candidate adds counts. Gates and setup run with `GOTOOLCHAIN=local`. Workers have no
+  network, so before each worker attempt in a sandbox Vesper (no AI) prepares its dependencies in
+  the worker's copy with `dependencies` jobs that reach only the package registries (the public npm
+  registry and any a decision names, the Go module proxy and checksum database): for a pnpm build
+  whose copy has `pnpm-lock.yaml` and ignores `node_modules`, a job that owns `package.json` and the
+  lockfile has what the dependency check refuses as a plain direct dependency removed and the
+  approved packages of the decisions it depends on added, then installs; any other job installs
+  from the lockfile; the copy's Go modules and the approved Go modules of its decisions are fetched
+  into the run's module cache, which the worker reads offline as its module proxy. A copy the check
+  refuses for anything more than a direct package is not read with network. A failed step is a
+  warning, never the end of the attempt: the worker starts and is told what failed, and the gates'
+  build setup decides as before. The attempt's `dependencies` lists each command and its log. The
+  worker's pnpm runs offline and never re-checks the lockfile before `pnpm run` (P4-G finding 95: once a
+  worker edited `package.json`, every `pnpm run` waited minutes on a registry it cannot reach), so an
+  install fails at once (for every worker, even one whose install Vesper skipped), and the worker's
+  prompt says so, naming a skipped install (npm's own settings stay as they were, so npx
+  still fetches a worker's MCP server).
 - **QA owns the checks.** Before approval, `vesper --project PATH draft-checks --brain NAME`
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
@@ -94,6 +132,22 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   needs a passing proof of the exact plan and stores it in the approval. A check with
   `"blocking": false` (a mutation score) records its result and never rejects a job; no
   requirement may rest on one.
+- **Tech lead: templates, decision records, spikes.** At `full` depth the architecture artifact
+  named in `plan/planning.json` holds `## Options memo` (back-of-envelope numbers for users,
+  requests, storage and hosting fit, then the approaches) and `## Components` (cache, queue, CDN,
+  realtime, search, storage: now, later with its trigger, or no); `review` refuses it otherwise.
+  The templates are in `team/knowledge/technical-lead/`. Decision records go in
+  `plan/adr/NNNN-short-title.md` (`# ADR-NNNN: title`, a `Status:` line, `## Context`,
+  `## Options`, `## Decision`, `## Consequences`); a number already in `seed/docs/adr/` is
+  refused, and `Supersedes: ADR-NNNN` must name a record that exists. `export` writes them to
+  `docs/adr/` of the app, and a Git run's reviewed patch adds them under `docs/adr/`. When the
+  plan's storage component or stack keeps data on local disk, `review` and the plan sheet show
+  the hosting pack's warning (free hosts lose it on restart; `hosting.md`).
+  `vesper --project PATH spike --question "..." [--brain NAME] [--timeout SECONDS]` runs a
+  time-boxed throwaway prototype as the tech lead, in a copy of `plan/` and `seed/`: you confirm
+  its plan-limit estimate on a sheet first (see Approvals; the reserve guard does not run for a
+  spike, so weigh the estimate against your reserve before you confirm), only `report/spike.md` is
+  kept (under `.builder/spikes/<id>/`), and the prototype is never promoted.
 - **Execute.** Run `vesper --project PATH prepare`, read the returned job brief,
   and edit only its work copy within the assigned scope. Run
   `vesper --project PATH submit ATTEMPT_ID` to run the approved checks, then
@@ -153,7 +207,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `confirmed` (the job came back and the fix changed that path) or `dismissed`.
 - **Approvals.** Approving a plan, applying a patch, committing a repair,
   attesting that a report came from an independent reviewer, adding a check after
-  approval and accepting a risk are human-only. Each
+  approval, accepting a risk and running a spike are human-only. Each
   shows a plain-language sheet (what is delivered or changed, each promise and its
   gate, what each job may change, the critique or review verdict, what changed since
   the last confirmation, and the short digest) and runs only after a person confirms.
@@ -167,7 +221,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   tests; `vesper doctor` warns whenever it is set.
 - **Plan usage.** Every AI call Vesper starts is logged in
   `~/.local/state/vesper-relay/usage.jsonl` (run, job, role, brain, model, start, end,
-  and tokens when the AI reports them). Estimates are in % of your plan's session and
+  and tokens when the AI reports them). The model is the one the brain names, else the
+  one the AI reports (Claude Code does; for a call that used a helper model too, the one
+  with more tokens). Estimates count tokens weighted: a cache read counts a tenth, every
+  other token in full; the ledger keeps the raw counts. Estimates are in % of your plan's session and
   weekly limits and wall time, never dollars. Vendors don't publish exact plan numbers,
   so Vesper learns from your runs. Log what your plan shows with
   `vesper usage record --account claude --session 42 --week 13` (accounts:
@@ -185,6 +242,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   plan sheet from `review`) then shows jobs, AI calls, tokens, wall time, session and
   weekly % per account as a low–high band, sessions needed with your reserve
   (`[limits] reserve_percent`), and a confidence level, low until 5 calibrated runs.
+  Rates are kept per account and model: a model with fewer than 5 calibrated runs of its
+  own is estimated from all the account's runs, with a note that marked readings around
+  its runs will calibrate it.
   An account with no marked pair says "uncalibrated" and shows tokens and time only.
   `approve` keeps the estimate the plan was approved on, and
   `vesper --project PATH usage check` compares it, per account and limit, with the
@@ -193,12 +253,21 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `above` the band, where a rise within one point of the band counts as inside
   because plan readings are whole points. A run approved without a band, or with a
   part of its work not bracketed by marked readings, is `unchecked`. `status` of a
-  complete run shows the check once its marked readings exist. Before each job `run`
-  checks the last reading, the usage since it and the job's estimate against your
-  reserve; if the job could cross it, `run` stops before that job (never during one)
-  with status `paused_for_limits` and exit code 3, says when the window should
-  reset, and continues from the accepted work when you run it again.
-  `run --start-after HH:MM` waits for that local time first.
+  complete run shows the check once its marked readings exist. Before every attempt of
+  a job, a retry included, `run` checks the last reading, the usage since it and one
+  attempt (its worker call, its reviews, and its QA session with `--explore`) against
+  your reserve. This check sizes each call and rate at the 80th percentile of your
+  logged ones (the highest, with fewer than 5; for a model not yet calibrated, the
+  account's highest rate); the plan sheet's band stays lowest to highest. If the attempt
+  could cross the reserve, `run` stops before it (never during one) with status
+  `paused_for_limits` and exit code 3, says when the window should reset, and continues
+  with that attempt, from the accepted work, when you run it again. An attempt projected
+  above all your reserve leaves on its own, which no wait could bring under, starts while
+  the usage so far is below the reserve, with a note that it may reach the limit.
+  `run --start-after HH:MM` waits for that local time first. `run --ignore-limits` is your
+  override for that run only: the check still runs, but an attempt it would pause starts,
+  and the result's `limit_notes` names each limit it would cross, with its projection. It
+  may reach the limit partway through; the next `run` without the flag pauses as usual.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and
@@ -230,14 +299,63 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `~/.config/vesper/secrets.env` (mode 600).
 - **Sandbox.** Brains, gates and reviewers run in a container: `sandbox.backend` in the
   personal config (`docker` by default) or `--sandbox docker|podman|none` on `run`,
-  `submit`, `review-candidate`, `consult`, `review-plan`, `explore`, `repair-reproduce` and `repair-run`. `vesper sandbox build`
+  `submit`, `review-candidate`, `consult`, `review-plan`, `explore`, `spike`, `repair-reproduce` and `repair-run`. `vesper sandbox build`
   builds the image from `sandbox/Dockerfile`; `vesper sandbox selftest` (or
   `sh sandbox/selftest.sh`) tries to escape from every operation and passes only when every
   attempt fails. `none` and `--trust-host` run on the host and warn every time; `--launcher
   PATH` keeps a custom launcher. Sandboxed brains log in from the macOS Keychain (service
   `vesper-relay`) or `~/.config/vesper/secrets.env` (mode 600); see START-HERE.md.
+- **The designer drafts the design.** A build or design run with a frontend job needs the
+  designer's artifacts under `plan/design/` (`brief.json`, `references/`, one
+  `directions/<name>/` per direction in `plan/design.json` with `wireframe.html`, `mock.html`
+  and rendered PNGs, W3C `tokens.json`, `components.json`, `motion.json` and
+  `screens/<screen>.html` with `data-region` ids); `review` refuses the plan without them.
+  `vesper --project PATH draft-design --brain NAME [--task "the owner picked B"]` runs the
+  designer as a writer over a copy of `plan/` (the seed and Vesper's design kit read-only); what
+  it changed in `plan/design/` and `plan/design.json` reaches the run as a plan change.
+  `vesper render PATH_OR_URL --out DIR [--widths 375,1280] [--themes light,dark]` writes one
+  full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
+  machine's `python3` and Playwright). The designer renders its mocks with it and, when it
+  reviews a build, the frontend candidate, to compare them with `plan/design/screens/`.
+- **Components first.** A build or design run with frontend jobs starts with `J_COMPONENTS`, a
+  frontend job that builds every component and state in `plan/design/components.json` as
+  Storybook stories; every other frontend job must depend on it, directly or through another job,
+  and `review` refuses the plan otherwise. The designer reviews its stories before any page job
+  starts.
+- **Design gates.** For a build or design run with a frontend job, `draft-checks` copies Vesper's design gates
+  (`gates/design/`, Playwright and TypeScript) into `checks/design-gates/` with the approved
+  screens, motion spec and component inventory, and adds the command gates. Every page job gets
+  `DESIGN_TOKENS` (no raw colour or px outside the generated token files), `DESIGN_ANTIPATTERNS`
+  (the machine rules in the designer's `anti-patterns.md`, the stock shadcn theme included),
+  `DESIGN_A11Y` (axe-core at each width, light and dark), `DESIGN_MOTION` (under reduced motion
+  only `motion.json`'s fallbacks run) and `DESIGN_FIDELITY` (each screen within its threshold of
+  its mock; it saves the two side by side). `J_COMPONENTS` gets `DESIGN_TOKENS` and
+  `DESIGN_STORIES` (Storybook built statically; every component and state has a story, each story
+  renders with no axe-core violation, and its screenshots are saved for the designer). QA finishes `checks/design-gates/config.json` and
+  writes their broken variants; `gates/design/README.md` describes each gate. A screen whose
+  content depends on the time names the instant its mock shows (`clock`), and the browser gates
+  fix the page's clock there. Before approval, `prove-checks` runs the anti-pattern rules on the
+  approved screens themselves: a screen that fails them blocks approval until the designer
+  changes it or the rule is corrected. After the gates
+  pass, `run` and `review-candidate --brain` launch the designer, on the brain mapped to
+  `roles.designer` (the one `draft-design` uses; the reviewer brain when none is mapped, and
+  `--brain`/`--reviewer-brain` choose only the code reviewer once one is), as a
+  blocking reviewer with lens `design`: a design blocker returns the job before the code
+  reviewer runs, and its advisories join the code review. An attested `--report` covers the
+  design area itself.
+- **Design deviations.** A frontend worker that departs from the approved design on purpose lists
+  it in its final message under `## Design deviations`, one item each. Each becomes a backlog item
+  with category `design` (source `design-deviation`), and the designer's review of the candidate
+  accepts or blocks it.
+- **MCP servers per role.** Every brain call starts with no MCP servers. Inside a sandbox the
+  designer gets the shadcn server (shadcn, Kokonut UI, Bklit and React Aria registries) and
+  Motion's hosted server; set `[mcp.roles] ROLE = ["name", ...]` in the personal config to
+  change a role's list and define others under `[mcp.servers.NAME]` with `command = [...]` or
+  `url = "https://..."` and the `hosts` they reach. Reviewers never get servers; on the host and
+  through `--launcher` no server starts; Gemini CLI takes none. Start a worker's stdio server with
+  `npx`, not `pnpm dlx`: a worker's pnpm runs offline (P4-G finding 95), so `pnpm dlx` cannot fetch.
 - **Knowledge packs.** Each role can have a pack of checklists, failure catalogues and
-  guides in `team/knowledge/<role>/*.md` (QA and reviewer so far). Every file starts with
+  guides in `team/knowledge/<role>/*.md` (QA, reviewer, designer, backend and technical lead). Every file starts with
   front matter: `title`, `tags`, `last_checked` (a date), `sources` (URLs) and `licence`.
   `vesper kb search --role ROLE "query"` prints the best-matching paragraphs (BM25), each
   with its file and heading (`--limit N`, default 5). A pack is part of its role's revision,
@@ -246,6 +364,11 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   for its job goal; the sandbox mounts the frozen tree read-only at `/knowledge` for workers
   and reviewers, and their prompts say so. The tests warn about any pack file not rechecked
   in 180 days.
+- **The approved plan for workers.** Each worker attempt gets its own copy of the approved `plan/`,
+  checked against the plan digest and removed when the worker is done, and a sandbox mounts it
+  read-only at `/plan`: the worker reads the
+  design's screens and renders there and copies what the plan names (fonts, images) into the app
+  (P4-G finding 96: the design's fonts were in `plan/design/fonts/`, which only the reviewer saw).
 - **Gate evidence.** A gate can save evidence (screenshots, traces) in the folder named
   by `VESPER_ARTIFACTS`. The independent reviewer's copy holds the approved gate scripts
   (`checks/`), each gate's log (`logs/<ID>.log`, the last 256 KB when longer) and what
@@ -265,6 +388,15 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   also take `--reviewer-brain NAME`. The reviewer defaults to `[roles] reviewer`,
   then to the worker's brain. `--provider claude|codex` and
   `--reviewer-provider` are deprecated aliases kept for one release.
+  A brain that names no `model` runs the top model of its AI: `claude-opus-5-5`
+  for `claude-code` and `pro` for `gemini-cli`. Quality comes first; quota is
+  recoverable, because `run` pauses for limits and resumes after the reset. Codex
+  is the exception: it runs `gpt-6.2-sol`, its fast everyday model; name
+  `model = "gpt-6.2-astra"` under a Codex brain for its top model. A brain that names a model keeps it. Each attempt records the
+  adapter and model that ran, the plan sheet shows each job's brain and model,
+  `vesper setup` shows the default, and `vesper doctor`'s dry call checks that the
+  CLI accepts the model and says which model each brain runs. Nothing moves to a
+  cheaper model on its own.
 
 Supervised mode uses the current assistant and the local runner. Unattended
 mode uses a separately authenticated agent CLI (a brain) and the operator's approved

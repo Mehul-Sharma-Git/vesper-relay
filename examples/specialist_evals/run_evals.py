@@ -1,21 +1,22 @@
 """Run matched synthetic specialist/control trials with an independent blind grader."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
-from pathlib import Path
 import random
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from eval_cases import CAS
+
 from builder.brains import brain, command, environment, load_settings, resolve
 from builder.contracts import fingerprint
 from builder.team import catalog, profile, render
-from eval_cases import CAS
 
 CATEGORIES = ('correctness', 'grounding', 'usefulness', 'failure_handling', 'proportionality')
 
@@ -43,7 +44,7 @@ def invoke(prompt, args, output):
         with (output / 'session.log').open('w') as log:
             try:
                 status = subprocess.run(argv, cwd=temp, input=prompt, text=True, stdout=log, stderr=log,
-                                        env=environment(args.brain, None), timeout=args.timeout).returncode
+                                        env=environment(args.brain, None), timeout=args.timeout, check=False).returncode
             except subprocess.TimeoutExpired:
                 status = 'timeout'
         data = {'command': argv, 'brain': args.brain.name, 'adapter': args.brain.adapter.name,

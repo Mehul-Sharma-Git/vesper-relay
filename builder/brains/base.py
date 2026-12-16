@@ -8,6 +8,12 @@ to the adapter's declared capabilities:
 - no ``usage_report``: nothing but wall time is recorded for the call;
 - no ``run_shell``: no brain process gets the shell tool, even inside a sandbox.
 
+Models (P4-T12): an adapter that accepts a model declares ``top_model``, the model a brain that
+names none runs: its AI's most capable model, unless the owner chose otherwise for that AI
+(Codex, 5 Dec 2026), and ``default_label`` says which. The vendor's model name lives only in the
+adapter. ``top_model`` is the id the CLI reports for the call where it reports one (Claude
+Code's ``modelUsage``), so a call is logged and projected under the same key.
+
 Tools (P1-T10) come from the role (``team.PROFILES``) as names: read, edit, write, search,
 shell. The core grants shell only inside a real sandbox backend and never gives a reviewer
 or consultant edit or write; each adapter translates the granted names into its own flags.
@@ -33,6 +39,9 @@ class Capabilities(NamedTuple):
     effort_select: bool   # accepts an effort choice
     usage_report: bool    # reports tokens or usage per call
     sandbox_login: tuple  # ("env", NAME) or ("file", PATH mounted read-only) inside the sandbox
+    mcp_servers: bool = False  # can be given MCP servers per call (P4-T2; used only inside a sandbox)
+    # starts Vesper's hand-off server for a worker and calls submit_handoff (P4-T9; sandbox only)
+    typed_handoff: bool = False
 
 
 class Adapter:
@@ -43,6 +52,8 @@ class Adapter:
     credentials = ()      # host variables that carry this brain's login (never given to gates)
     sandbox_hosts = ()    # the only hosts the brain may reach from the sandbox (HTTPS, through a proxy)
     sandbox_env = ()      # (name, value) pairs set inside the sandbox
+    top_model = None      # the model a brain that names none runs (P4-T12); only with model_select
+    default_label = "the top model"  # what top_model is, in setup, doctor and the plan sheet
     login_help = ""       # how to create the sandbox login named by capabilities.sandbox_login
     install_help = ""     # how to install the CLI on this machine
     # `vesper doctor` runs ``binary *help_command`` and checks that every flag the adapter's
@@ -62,7 +73,9 @@ class Adapter:
     # executable; the sandbox passes the bare name found on the image's PATH.
     # ``tools`` is the set of granted tool names (see the module docstring); "shell" in it
     # means the brain may run any command, which the core allows only inside a sandbox.
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    # ``mcp`` is the role's MCP servers (``mcp.Server``), given only to an adapter that declares
+    # ``mcp_servers`` and only inside a sandbox (P4-T2); reviewers never get any.
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         """Edit the approved paths in the workspace (the current directory); prompt on stdin."""
         raise NotImplementedError
 
@@ -73,7 +86,7 @@ class Adapter:
         raise NotImplementedError
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
+                        tools=READ_TOOLS, mcp=()):
         """Read-only consultation that returns a handoff as text."""
         raise NotImplementedError
 
@@ -82,13 +95,19 @@ class Adapter:
         from ..review_gate import decode_provider_report
         return decode_provider_report(text)
 
-    def summary(self, text):
-        """The human-readable part of a worker's output (for failure reasons and the log)."""
+    def summary(self, text, whole=False):
+        """The human-readable part of a worker's output (for failure reasons and the log).
+        ``whole`` says the text is the whole log, not a tail read that may start mid-line."""
         return text
 
     def usage(self, text):
         """Token counts from a call's reply file or log, or None. Called only when ``usage_report``."""
-        return None
+        return
+
+    def model(self, text):
+        """The model that ran the call, from the same reply or log as ``usage``, or None when the
+        adapter does not say (P4-T0). The ledger uses it when the brain names no model."""
+        return
 
     def environment(self, launcher, environ=None):
         """The variables the brain's process sees. A launcher logs in on its own side."""

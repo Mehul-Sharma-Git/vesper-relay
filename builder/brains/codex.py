@@ -33,6 +33,10 @@ Consultants (never granted shell) and every reviewer on the host stay ``read-onl
 ``vesper doctor`` (P1-T11) checks these flags against ``codex exec --help`` (all listed in
 codex-cli 0.170.0, the image's pinned version).
 
+Typed hand-off (P4-T9): a sandboxed worker gets Vesper's hand-off server as
+``-c mcp_servers.vesper_handoff.*`` overrides. With ``approval_policy="never"`` codex-cli 0.170.0
+called it without asking (live in the Docker sandbox, 6 Dec 2026).
+
 Inside a sandbox it logs in through ``~/.codex/auth.json`` mounted read-only (or
 ``OPENAI_API_KEY``).
 """
@@ -57,30 +61,51 @@ def events(text):
         yield (event if isinstance(event, dict) else None), line
 
 
+def mcp_overrides(servers):
+    """``-c mcp_servers.NAME.*`` overrides (TOML values; ``--ignore-user-config`` keeps them): a
+    stdio server as command and args, a hosted one as its streamable-HTTP url (P4-T2)."""
+    flags = []
+    for server in servers:
+        key = f"mcp_servers.{server.name}"
+        if server.url:
+            flags += ["-c", f"{key}.url={json.dumps(server.url)}"]
+        else:
+            flags += ["-c", f"{key}.command={json.dumps(server.command[0])}",
+                      "-c", f"{key}.args={json.dumps(list(server.command[1:]))}"]
+    return flags
+
+
 class Codex(Adapter):
     name = "codex"
     binary = "codex"
     capabilities = Capabilities(edit_files=True, run_shell=True, strict_output=False, model_select=True,
                                 effort_select=True, usage_report=True,
-                                sandbox_login=("file", "~/.codex/auth.json"))
+                                sandbox_login=("file", "~/.codex/auth.json"), mcp_servers=True,
+                                typed_handoff=True)
     credentials = ("OPENAI_API_KEY", "CODEX_HOME")
     # The API, plus ChatGPT sign-in (chatgpt.com) and its token refresh (auth.openai.com).
     sandbox_hosts = ("api.openai.com", "chatgpt.com", "auth.openai.com")
+    # The owner's choice (5 Dec 2026): a step below Codex's top model by default. codex-cli
+    # 0.171.0's model list (~/.codex/models_cache.json, read 2026-12-05) calls gpt-6.2-sol "Fast,
+    # go-to model for coding and everyday work" and gpt-6.2-astra "Our most capable model"; a
+    # brain names gpt-6.2-astra to run that. Codex reports no model per call.
+    top_model = "gpt-6.2-sol"
+    default_label = "the fast everyday model"
     login_help = "run `codex login` on this machine (it writes ~/.codex/auth.json)"
     install_help = "npm install -g @openai/codex"
     help_command = ("exec", "--help")
     reply_in_log = False  # with --json the log is the event stream, never the reply
 
-    def command(self, mode, response, model, effort, program):
+    def command(self, mode, response, model, effort, program, mcp=()):
         output = ["--output-last-message", str(response)] if response else []
         choice = (["-m", model] if model else []) + (
             ["-c", f'model_reasoning_effort="{effort}"'] if effort else [])
         return [program or self.executable(), "exec", "-c", 'approval_policy="never"', "--skip-git-repo-check",
-                "--sandbox", mode, "--ignore-user-config", "--json", *output, *choice, "-"]
+                "--sandbox", mode, "--ignore-user-config", "--json", *output, *choice, *mcp_overrides(mcp), "-"]
 
-    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS):
+    def worker_command(self, *, model=None, effort=None, max_turns=20, program=None, tools=WORKER_TOOLS, mcp=()):
         mode = "danger-full-access" if "shell" in tools else "workspace-write"
-        return self.command(mode, None, model, effort, program)
+        return self.command(mode, None, model, effort, program, mcp)
 
     def reviewer_command(self, *, response=None, schema=None, model=None, effort=None, max_turns=20,
                          program=None, tools=READ_TOOLS):
@@ -88,8 +113,8 @@ class Codex(Adapter):
         return self.command(mode, response, model, effort, program)
 
     def consult_command(self, *, response=None, model=None, effort=None, max_turns=20, program=None,
-                        tools=READ_TOOLS):
-        return self.command("read-only", response, model, effort, program)
+                        tools=READ_TOOLS, mcp=()):
+        return self.command("read-only", response, model, effort, program, mcp)
 
     def usage(self, text):
         """Input and output tokens summed over every turn's usage block in the event log."""
@@ -104,12 +129,18 @@ class Codex(Adapter):
                     found = True
         return totals if found else None
 
-    def summary(self, text):
+    def summary(self, text, whole=False):
         """The agent's messages and errors, plus any plain lines (stderr); never raw events."""
         said = []
-        for event, line in events(text):
+        for index, (event, line) in enumerate(events(text)):
             if event is None:
-                if not line.endswith("}"):  # a line ending in } is a cut-off event
+                # Only a tail read's first line can be a cut-off event. It ends like JSON: a '"key":'
+                # inside, or a string or object closing ('"}', '}}'), as when the cut falls in an
+                # event's last text field. A plain stderr line ending in "}" is kept (PR #52's note;
+                # review round 1 on PR #88).
+                # A whole log starts at its beginning, so its first line is never cut (review
+                # round 2 on PR #88).
+                if whole or not (index == 0 and line.endswith("}") and ('":' in line or line.endswith(('"}', "}}")))):
                     said.append(line)
                 continue
             item = event.get("item") if isinstance(event.get("item"), dict) else {}

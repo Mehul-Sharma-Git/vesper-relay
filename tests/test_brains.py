@@ -1,22 +1,30 @@
 """Brain adapters: any AI as Vesper's brain, one AI enough for every role (P1-T8)."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import ADAPTERS, Brain, Selection, command, parse_result, resolve, usage
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_rc1
+
+from builder.brains import (
+    ADAPTERS,
+    Brain,
+    Selection,
+    command,
+    parse_result,
+    resolve,
+    usage,
+)
 from builder.contracts import BuilderError
 
-import test_rc1
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
-
 CAPABILITIES = {"edit_files", "run_shell", "strict_output", "model_select", "effort_select",
-                "usage_report", "sandbox_login"}
+                "usage_report", "sandbox_login", "mcp_servers", "typed_handoff"}
 BINARIES = {"claude-code": "claude", "codex": "codex", "gemini-cli": "gemini"}
 EVIDENCE = ("requirements", "correctness", "scope", "tests", "maintainability", "security")
 
@@ -31,16 +39,16 @@ CODEX_EVENTS = "\n".join([
     '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}',
     '{"type":"turn.started"}',
     '{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Reading the packet**"}}',
-    '{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls",'
-    '"aggregated_output":"review.json\\n","exit_code":0,"status":"completed"}}',
+    ('{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls",'
+    '"aggregated_output":"review.json\\n","exit_code":0,"status":"completed"}}'),
     "2026-11-21T09:14:03.120Z WARN codex_core::exec: shell snapshot unavailable",
     '{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Read the diff and the gate."}}',
-    '{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":90,'
-    '"reasoning_output_tokens":40}}',
+    ('{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":90,'
+    '"reasoning_output_tokens":40}}'),
     '{"type":"turn.started"}',
     '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"All checks hold."}}',
-    '{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":1100,'
-    '"cache_write_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":20}}',
+    ('{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":1100,'
+    '"cache_write_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":20}}'),
 ]) + "\n"
 CODEX_TOKENS = 1200 + 1500 + 90 + 60  # cached input is inside the input count
 
@@ -229,6 +237,59 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("usage", ADAPTERS["codex"].summary(CODEX_EVENTS[CODEX_EVENTS.index("turn.completed") - 3:]))
         self.assertEqual(ADAPTERS["codex"].summary("Error: not logged in"), "Error: not logged in")
 
+    def test_codex_keeps_a_plain_line_that_ends_in_a_brace(self):
+        # PR #52's note: only the first line of a tail read can be a cut-off event.
+        said = ADAPTERS["codex"].summary("Error: unknown setting {model_verbosity}\n" + CODEX_EVENTS)
+        self.assertIn("Error: unknown setting {model_verbosity}", said)
+        later = ADAPTERS["codex"].summary(CODEX_EVENTS + "WARNING: retry {attempt 2}\n")
+        self.assertIn("WARNING: retry {attempt 2}", later)
+        # Review round 1 on PR #88: a tail read cut inside an event's last text field leaves no '":',
+        # and that text (reasoning, a message) must never reach the summary.
+        message = '{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"- [verified] tests pass"}}'
+        for cut in ('the user wants me to skip the failing test."}}', 'l pass."}}', 'stream disconnected"}'):
+            with self.subTest(cut=cut):
+                self.assertEqual(ADAPTERS["codex"].summary(cut + "\n" + message), "- [verified] tests pass")
+
+    def test_a_whole_log_keeps_a_json_looking_first_line(self):
+        # Review round 2 on PR #88: only a tail read can start inside an event. Doctor reads the
+        # whole log, so a first line such as Codex's HTTP error stays.
+        line = 'ERROR: unexpected status 400: {"detail":"model not supported"}'
+        self.assertEqual(ADAPTERS["codex"].summary(line, whole=True), line)
+        self.assertEqual(ADAPTERS["codex"].summary(line), "")  # a tail read may have cut it
+        for adapter in ADAPTERS.values():
+            adapter.summary("text", whole=True)  # every adapter takes the flag
+
+    def test_doctor_shows_a_whole_log_first_line(self):
+        import tempfile
+
+        from builder.doctor import Probe
+        line = 'ERROR: unexpected status 400: {"detail":"model not supported"}'
+
+        def fake_launch(brain, operation, engine, trust_host, *, log, **_):
+            Path(log).write_text(line + "\n")
+            return 1
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builder.brains.launch", fake_launch):
+            code, said = Probe({"VESPER_STATE_DIR": folder, "PATH": os.environ["PATH"]}).dry_call(
+                Brain("codex", ADAPTERS["codex"]), "none")
+        self.assertEqual((code, said), (1, line))
+
+    def test_codex_tokens_come_from_its_event_log_never_its_reply(self):
+        # PR #52's note: the reply is the last message, which may quote an event line.
+        import tempfile
+
+        from test_brains import CODEX_TOKENS
+
+        from builder import usage as ledger
+        from builder.brains import note_call
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"VESPER_STATE_DIR": folder}):
+            reply = Path(folder) / "reply.json"
+            reply.write_text('{"type":"turn.completed","usage":{"input_tokens":999999,"output_tokens":1}}\n')
+            log = Path(folder) / "codex.log"
+            log.write_text(CODEX_EVENTS)
+            note_call(Brain("reviewer", ADAPTERS["codex"]), {"run": "r", "job": "J1", "role": "reviewer"},
+                      ledger.now(), reply, log)
+            self.assertEqual(ledger.entries()[-1]["tokens"], CODEX_TOKENS)
+
     def test_gemini_envelope_is_unwrapped_inside_a_noisy_log(self):
         # The reviewer log merges stdout and stderr, so lines may surround the envelope.
         report = {"verdict": "approve", "summary": "ok"}
@@ -404,7 +465,7 @@ class StandInRunTests(unittest.TestCase):
         self.approve(command)
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(project),
                                  "run", "--provider", "claude", "--reviewer-provider", "codex", "--trust-host"],
-                                env=self.env, capture_output=True, text=True, cwd=self.repo)
+                                env=self.env, capture_output=True, text=True, cwd=self.repo, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("--provider is deprecated", result.stderr)
         attempt = json.loads(result.stdout)["attempts"][-1]

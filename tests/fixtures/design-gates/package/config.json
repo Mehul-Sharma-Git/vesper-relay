@@ -1,0 +1,11 @@
+{
+  "source": ["src", "index.html"],
+  "token_files": ["src/tokens.css"],
+  "build": null,
+  "serve": ".",
+  "dark_class": null,
+  "widths": [375, 1280],
+  "themes": ["light", "dark"],
+  "settle_ms": 200,
+  "screens": {"home": {"path": "/", "mock": "mocks/home.html", "threshold": 0.03}}
+}

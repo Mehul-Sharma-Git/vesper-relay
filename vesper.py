@@ -3,25 +3,52 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shlex
 import shutil
 import sys
-from uuid import uuid4
 import tempfile
+from pathlib import Path
+from uuid import uuid4
 
-from build_local import (boundary_options, brain_options, chosen, initialize, resolve_boundary,
-                         review_limit_options)
+from build_local import (
+    boundary_options,
+    brain_options,
+    chosen,
+    initialize,
+    resolve_boundary,
+    review_limit_options,
+)
 from builder.brains import Selection, launch, reply_path
+from builder.brains.mcp import servers_for
 from builder.contracts import BuilderError, fingerprint, inventory, read_json, require
 from builder.git_bridge import apply_change, change, repository, seed_repository
-from builder.learning import RULES, guidance, memory, promote, record, record_repair, state_home, summary
+from builder.learning import (
+    RULES,
+    guidance,
+    memory,
+    promote,
+    record,
+    record_repair,
+    state_home,
+    summary,
+)
 from builder.maintenance import MAINTENANCE_GATE
 from builder.planning import PLAN_REVIEW_TIMEOUT
+from builder.repair import (
+    commit_repair,
+    incident_report,
+    repair_paths,
+    reproduce,
+    validate_failure_id,
+)
+from builder.repair import draft as draft_repair
 from builder.runner import Runner, atomic_json, copy_tree
-from builder.repair import commit_repair, draft as draft_repair, incident_report, repair_paths, reproduce, validate_failure_id
+from builder.sandbox import BACKENDS
+from builder.seeds import draft_decisions
+from builder.seeds import manifest as seed_manifest
+from builder.seeds import names as seed_names
+from builder.seeds import place as place_seed
 from builder.team import catalog, profile, render
-
 
 ROOT = Path(__file__).resolve().parent
 CORE = {"init", "brief", "review", "approve", "prepare", "submit", "abandon", "retry",
@@ -57,9 +84,26 @@ def install(target):
             "checkout": str(ROOT)}
 
 
+def widths(value):
+    """--widths 375,1280: whole pixel widths, checked while parsing."""
+    try:
+        return tuple(int(item) for item in value.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("takes comma-separated widths in px, for example 375,1280") from None
+
+
+def themes(value):
+    """--themes light,dark."""
+    return tuple(item.strip() for item in value.split(","))
+
+
 def start(args):
     home = state_home()
     mode = "maintenance" if args.command in {"maintain", "repair"} else args.mode
+    seed = getattr(args, "seed", None)
+    require(not seed or mode == "build", "--seed starts a build run only: vesper start --mode build --seed NAME")
+    if seed:
+        seed_manifest(seed)  # a broken seed is refused before any folder is made
     idea = (args.idea or "Investigate the repeated failure patterns and propose the smallest verified Vesper Relay improvement.").strip()
     require(idea, "Provide a specific request")
     meta = repository(ROOT if mode == "maintenance" else args.repo.resolve()) if mode != "build" else None
@@ -73,8 +117,15 @@ def start(args):
         home.mkdir(parents=True, mode=0o700, exist_ok=True)
         root.mkdir(parents=True, mode=0o700)
     initialize(root, idea)
-    (root / "plan" / "contract.json").write_text(json.dumps(
-        {"team": 1, "title": "", "delivery": "", "requirements": [], "checks": [], "jobs": []}, indent=2) + "\n")
+    contract = {"team": 1, "title": "", "delivery": "", "requirements": [], "checks": [], "jobs": []}
+    if seed:
+        # P4-T8: the seed's files, and its build step and command gates for the planner to assign.
+        manifest = place_seed(seed, root / "seed")
+        contract.update(checks=manifest["checks"], build=manifest["build"])
+        # P4-T14: the seed's choices are proposals, drafted as open decisions for the owner.
+        draft = {"version": 2, "decisions": draft_decisions(manifest)}
+        (root / "plan" / "planning.json").write_text(json.dumps(draft, indent=2) + "\n")
+    (root / "plan" / "contract.json").write_text(json.dumps(contract, indent=2) + "\n")
     if meta:
         seed_repository(meta, root / "seed")
         (root / "plan" / "repository.json").write_text(json.dumps(meta, indent=2) + "\n")
@@ -90,6 +141,8 @@ def start(args):
         (root / "checks" / "vesper_regression.py").write_text(MAINTENANCE_GATE)
     intake = {"mode": mode, "repository": meta, "guidance": suggestions, "planning_version": 2}
     intake["team_contract"] = 1
+    if seed:
+        intake["seed"] = seed
     (root / "plan" / "intake.json").write_text(json.dumps(intake, indent=2) + "\n")
     atomic_json(root / ".vesper.json", {"intake": intake, "seed_digest": fingerprint(inventory(root / "seed"))})
     if args.command == "repair":
@@ -120,7 +173,8 @@ def consult(project, args):
     role = profile(args.role, args.skill)
     require(role["access"] != "review", "Use review-candidate for independent review")
     require(args.task.strip(), "Describe the consultation task")
-    brain = Selection(worker=chosen(args)).worker(args.role)
+    selection = Selection(worker=chosen(args))
+    brain = selection.worker(args.role)
     seed = project / "seed"
     require(seed.is_dir(), "Initialize a project before consulting a specialist")
     launcher, trust_host = resolve_boundary(args)
@@ -138,7 +192,8 @@ def consult(project, args):
         response, log = directory / "response.md", directory / "consult.log"
         code = launch(brain, "consult", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                       timeout=180, response=response, role=args.role,
-                      ledger={"run": project, "job": None, "role": "consult"})
+                      ledger={"run": project, "job": None, "role": "consult"},
+                      mcp=servers_for(args.role, selection.values()))
         require(code == 0, f"Consultation failed with exit {code}")
         require(inventory(workspace) == before, "Consultation changed its read-only baseline copy")
         report = reply_path(brain, response, log, launcher)  # never an event-stream log (P2-T10)
@@ -189,6 +244,8 @@ def main():
     intake.add_argument("--mode", required=True, choices=MODES[:-1])
     intake.add_argument("--repo", type=Path, default=Path.cwd())
     intake.add_argument("--idea", required=True)
+    intake.add_argument("--seed", choices=seed_names(),
+                        help="Start a build from a starter project in seeds/ (with its build step and gates)")
     commands.add_parser("maintain").add_argument("--idea")
     repair = commands.add_parser("repair")
     repair.add_argument("--idea", required=True)
@@ -209,12 +266,38 @@ def main():
     boundary_options(drafting)
     drafting.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                           help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
+                                    "over a copy of plan/, before approval")
+    brain_options(designing)
+    boundary_options(designing)
+    designing.add_argument("--task", help="The owner's note for this round (for example the direction they picked)")
+    designing.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
+                           help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    rendering = commands.add_parser("render", help="Screenshot a page or URL at each width and theme (PNGs)")
+    rendering.add_argument("target", metavar="PATH_OR_URL", help="An .html file, a folder with index.html, "
+                           "or an http(s) URL")
+    rendering.add_argument("--widths", type=widths, default=(375, 1280), help="Viewport widths in px (default 375,1280)")
+    rendering.add_argument("--themes", type=themes, default=("light", "dark"),
+                           help="Colour schemes: light, dark or both (default light,dark)")
+    rendering.add_argument("--out", type=Path, required=True, help="Folder for the PNGs")
+    render_boundary = rendering.add_mutually_exclusive_group()
+    render_boundary.add_argument("--sandbox", choices=BACKENDS,
+                                 help="Sandbox backend (default: sandbox.backend in the config)")
+    render_boundary.add_argument("--trust-host", action="store_true",
+                                 help="Render with this machine's python3 and Playwright (the same as --sandbox none)")
     exploring = commands.add_parser("explore", help="QA explores a frontend job's tested candidate "
                                     "(focused and full depth) and reports bugs with repro steps")
     brain_options(exploring)
     boundary_options(exploring)
     exploring.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                            help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    spiking = commands.add_parser("spike", help="A time-boxed throwaway prototype that answers one question for "
+                                  "the plan; runs only after you confirm its plan-limit estimate (P4-T7)")
+    spiking.add_argument("--question", required=True, help="The one question the spike answers")
+    brain_options(spiking)
+    boundary_options(spiking)
+    spiking.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
+                         help="The time box, 1 to 1800 seconds (default %(default)s)")
     commands.add_parser("incidents")
     boundary_options(commands.add_parser("repair-reproduce"))
     commands.add_parser("repair-commit").add_argument("--digest", required=True)
@@ -270,7 +353,7 @@ def main():
     checkup.add_argument("--json", action="store_true", help="Print the report as JSON")
     usage_command = commands.add_parser("usage", help="Plan usage readings for estimates").add_subparsers(
         dest="action", required=True)
-    reading = usage_command.add_parser("record", help="Log observed plan usage % (calibrates estimates)")
+    reading = usage_command.add_parser("record", help="Log observed plan usage %% (calibrates estimates)")
     reading.add_argument("--account", required=True, help="claude, chatgpt or gemini")
     reading.add_argument("--session", required=True, type=float, help="Current session usage %%")
     reading.add_argument("--week", required=True, type=float, help="Current weekly usage %%")
@@ -336,6 +419,23 @@ def main():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
                 result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout)
+        elif args.command == "draft-design":
+            from builder.design import draft_design
+            require(args.project, "Pass --project PATH before the command")
+            runner = Runner(args.project.resolve())
+            with runner.lock():
+                selection = Selection(worker=chosen(args))
+                brain = selection.worker("designer")
+                launcher, trust_host = resolve_boundary(args)
+                result = draft_design(runner, brain, launcher, trust_host, timeout=args.timeout, task=args.task,
+                                      servers=servers_for("designer", selection.values()))
+        elif args.command == "render":
+            from builder.design import render as render_page
+            from builder.sandbox import Sandbox
+            args.launcher = None
+            launcher, _ = resolve_boundary(args)
+            require(launcher is None or isinstance(launcher, Sandbox), "Render runs in a sandbox backend or on this machine")
+            result = render_page(args.target, args.widths, args.themes, args.out, sandbox=launcher)
         elif args.command == "explore":
             from builder.exploratory import explore
             require(args.project, "Pass --project PATH before the command")
@@ -344,6 +444,14 @@ def main():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
                 result = explore(runner, brain, launcher, trust_host, timeout=args.timeout)
+        elif args.command == "spike":
+            from builder.spike import spike
+            require(args.project, "Pass --project PATH before the command")
+            runner = Runner(args.project.resolve())
+            with runner.lock():
+                brain = Selection(worker=chosen(args)).worker("technical-lead")
+                launcher, trust_host = resolve_boundary(args)
+                result = spike(runner, brain, launcher, trust_host, question=args.question, timeout=args.timeout)
         elif args.command == "incidents":
             require(args.project, "Pass --project PATH before the command")
             result = incident_report(Runner(args.project.resolve()))
@@ -362,6 +470,7 @@ def main():
             return int(report["status"] != "ok")
         elif args.command == "setup":
             import getpass
+
             from builder.wizard import setup
 
             def hidden(prompt):

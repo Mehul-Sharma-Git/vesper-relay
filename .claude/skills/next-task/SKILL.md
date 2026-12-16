@@ -31,7 +31,7 @@ Done when the environment is ready and every DRIFT line is explained or handled.
      resumes it.
    - A board task (`plan/<id>-<slug>`, ID without `-G`): continue it from where it
      stopped. Read its commits, PR, CI and review comments before acting.
-2. Otherwise pick the first `todo` task whose dependencies are all `done`.
+2. Otherwise pick the first `todo` task whose dependencies are all `done` (a `blocked` dependency counts as `done` only where `00-context.md` says so, as for P4-G).
 3. If that task is a phase gate (ID ends in `-G`), stop and tell the owner to run
    `/phase-gate`.
 
@@ -47,8 +47,8 @@ proceed, unless it conflicts with `00-context.md`; then stop and ask.
    the task to `doing` on the board, commit, and push, so the work can be resumed.
 2. Write the failing tests named in "Acceptance". Run them and watch them go red.
 3. Implement until they go green, staying inside the files the task names.
-4. Run README step 6 (tests and the three replays with `.venv/bin/python3`) plus every
-   command in the task's "Acceptance".
+4. Run the tests for what you changed, every command in the task's "Acceptance", and
+   `.venv/bin/ruff check .`. The full checks (README step 6) run once, in step 6 below.
 
 Done when every one of those passes. Keep the outputs for the PR.
 
@@ -62,13 +62,16 @@ Done when every one of those passes. Keep the outputs for the PR.
 
 ## 6. Ship
 
-1. Commit, push, and `gh pr create --base dev`. The body gets what changed, the step-6
-   and acceptance outputs, and the approach for L tasks.
-2. Wait for CI (`gh pr checks <n>`). If it goes red, fix, push, and wait again. A macOS
-   job that never got a runner doesn't count (README, "CI and macOS").
-3. Run the independent review from README. Fix blockers, re-run checks, and re-review, at
-   most 2 rounds.
-4. Merge with `gh pr merge <n> --squash --delete-branch` only when README's three
+1. Commit, push, and `gh pr create --base dev`. The body gets what changed, the
+   acceptance outputs, and the approach for L tasks.
+2. Start the independent review from README and wait for CI (`gh pr checks <n>`) at the
+   same time. If CI goes red, fix, push, and wait again. A macOS job that never got a
+   runner doesn't count (README, "CI and macOS").
+3. Fix the review's blockers (and its notes: fix them now or in a housekeeping PR), push,
+   and re-review, at most 2 rounds.
+4. On the final commit, run README step 6 (`sh scripts/step6.sh`) and add its summary to
+   the PR body. A later code change means running it again, and the review again.
+5. Merge with `gh pr merge <n> --squash --delete-branch` only when README's three
    conditions hold, then `git switch dev && git pull --ff-only`.
 
 ## When the owner is needed

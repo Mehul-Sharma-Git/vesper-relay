@@ -1,13 +1,14 @@
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
+
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,7 @@ class BuilderTests(unittest.TestCase):
         return [*CLI, "--project", str(self.project), *args]
 
     def command(self, *args, code=0, env=None):
-        result = subprocess.run(self.args(*args), capture_output=True, text=True, env=env)
+        result = subprocess.run(self.args(*args), capture_output=True, text=True, env=env, check=False)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return json.loads(result.stdout) if result.stdout else result.stderr
 
@@ -129,22 +130,25 @@ class BuilderTests(unittest.TestCase):
         self.assertIn("protected", result["reason"])
         self.assertIn("unexpected", result["reason"])
 
-    def test_gate_mutation_is_caught_before_the_next_gate(self):
+    def test_a_gates_writes_stay_in_its_own_copy(self):
+        # Each gate writes only its own throwaway copy (P4-G finding 107): the next gate and the
+        # snapshot see the candidate as submitted.
         (self.project / "checks" / "first.py").write_text(
             "from pathlib import Path\nimport sys\n"
             "(Path(sys.argv[1]) / 'second.txt').write_text('temporary')\n")
         (self.project / "checks" / "last.py").write_text(
             "from pathlib import Path\nimport sys\n"
-            "(Path(sys.argv[1]) / 'second.txt').write_text('two')\n")
+            "assert (Path(sys.argv[1]) / 'second.txt').read_text() == 'two'\n")
         self.plan["jobs"] = [dict(self.plan["jobs"][0], paths=["first.txt", "second.txt"], checks=["G1", "G2"])]
         self.write_plan()
         self.approve()
         attempt, workspace = self.candidate("J1")
         (workspace / "first.txt").write_text("one")
         (workspace / "second.txt").write_text("two")
-        result = self.command("submit", attempt["id"], code=1)
-        self.assertEqual([check["id"] for check in result["checks"]], ["G1"])
-        self.assertEqual(self.command("status")["completed"], [])
+        result = self.command("submit", attempt["id"])
+        self.assertEqual([check["id"] for check in result["checks"]], ["G1", "G2"])
+        self.assertEqual(result["outcome"], "accepted", result.get("reason"))
+        self.assertEqual((Path(self.command("status")["snapshot"]) / "second.txt").read_text(), "two")
 
     def test_retry_grant_is_explicit_and_preserves_failed_attempt(self):
         self.plan["jobs"][0]["max_attempts"] = 1

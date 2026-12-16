@@ -6,19 +6,20 @@ engine can see Vesper's state folder, where runs live); then, for
 every brain in the config, its adapter's CLI (inside the image when a sandbox runs it, on
 this machine with ``none``), whether ``--help`` still lists every flag the adapter uses
 (CLIs change their flags over time), the sandbox login, and a tiny dry call per distinct
-brain (``--no-call`` skips it).
+brain (``--no-call`` skips it). Each brain's check says which model it runs: the one it names,
+else its adapter's default model (P4-T12), which the dry call passes to the CLI.
 
 Everything the checks ask the machine goes through ``Probe``, so tests can give it a fake
 environment. ``vesper setup`` (builder/wizard.py) shares the probe and the fix texts.
 """
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from uuid import uuid4
 
 from .contracts import BuilderError
@@ -37,6 +38,11 @@ SHARE_FIX = ("Runs must live in a folder the engine shares. Colima shares only y
              "File sharing)")
 ARCHES = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "amd64": "amd64"}
 
+
+
+def model_hint(model):
+    """What to check about the dry call's model; an adapter without a model choice runs its own."""
+    return f"that the CLI accepts the model {model}" if model else "that the CLI runs its default model"
 
 def host_arch(machine):
     """A machine name (``platform.machine()``, an image's Architecture) as arm64 or amd64."""
@@ -75,7 +81,7 @@ class Probe:
         """Run quietly; return (exit status, combined output). 127: not found, 124: timed out."""
         try:
             result = subprocess.run(list(map(str, argv)), env=self.environ, capture_output=True, text=True,
-                                    timeout=timeout, stdin=subprocess.DEVNULL)
+                                    timeout=timeout, stdin=subprocess.DEVNULL, check=False)
         except FileNotFoundError as exc:
             return 127, str(exc)
         except subprocess.TimeoutExpired:
@@ -87,7 +93,7 @@ class Probe:
     def show(self, argv):
         """Run with the output on the terminal (installs, builds); return the exit status."""
         try:
-            return subprocess.run(list(map(str, argv)), env=self.environ).returncode
+            return subprocess.run(list(map(str, argv)), env=self.environ, check=False).returncode
         except OSError as exc:
             print(f"vesper: {exc}", file=sys.stderr)
             return 127
@@ -131,7 +137,7 @@ class Probe:
             reply = reply_path(brain, response, log, engine)  # never an event-stream log (P2-T10)
             if reply is None:  # no reply; a failed call still shows why
                 return code, "" if code == 0 or not log.is_file() else brain.adapter.summary(
-                    log.read_text(encoding="utf-8", errors="replace"))
+                    log.read_text(encoding="utf-8", errors="replace"), whole=True)
             return code, reply.read_text(encoding="utf-8", errors="replace") if reply.is_file() else ""
 
 
@@ -170,16 +176,20 @@ def build_fix(name, platform_arch=None):
 
 
 def used_flags(adapter):
-    """Every flag the adapter's worker, reviewer and consult commands use, minus the hidden ones."""
+    """Every flag the adapter's worker, reviewer and consult commands use, minus the hidden ones. A
+    worker on a ``typed_handoff`` adapter is built with the hand-off server, as the sandbox starts
+    it (P4-T9)."""
     from .brains import Brain, arguments
+    from .brains.mcp import HANDOFF
     from .team import TOOLS
     capabilities = adapter.capabilities
     brain = Brain(adapter.name, adapter, "model" if capabilities.model_select else None,
                   "high" if capabilities.effort_select else None)
     flags = set()
     for operation in ("worker", "reviewer", "consult"):
+        servers = (HANDOFF,) if operation == "worker" and capabilities.typed_handoff else ()
         argv = arguments(brain, operation, response="/out/response.json", schema={"type": "object"},
-                         program=adapter.binary, tools=frozenset(TOOLS))
+                         program=adapter.binary, tools=frozenset(TOOLS), mcp=servers)
         flags.update(item for item in argv[1:] if FLAG.fullmatch(item))
     return frozenset(flags - set(adapter.hidden_flags))
 
@@ -193,6 +203,15 @@ def configured_brains(values):
     names = sorted({key.split(".")[1] for key in values if key.startswith("brains.") and key.count(".") >= 2})
     return [brain(name, values[f"brains.{name}.use"], values.get(f"brains.{name}.model"),
                   values.get(f"brains.{name}.effort")) for name in names]
+
+
+def model_text(brain, values):
+    """Which model a brain runs, for its dry-call check (P4-T12)."""
+    if not brain.model:
+        return "the CLI's own default model"
+    if values.get(f"brains.{brain.name}.model") is None and brain.model == brain.adapter.top_model:
+        return f"{brain.model} ({brain.adapter.default_label}, the default)"
+    return brain.model
 
 
 def doctor(config=None, call=True, probe=None, project=None):
@@ -301,21 +320,24 @@ def doctor(config=None, call=True, probe=None, project=None):
         if key in seen:
             continue
         seen.add(key)
+        runs = model_text(item, values)
         if not call:
-            add(label, SKIP, "skipped (--no-call)")
+            add(label, SKIP, f"skipped (--no-call); runs {runs}")
         elif not usable[item.adapter.name]:
-            add(label, SKIP, f"{item.adapter.name} is not ready (see above)")
+            add(label, SKIP, f"{item.adapter.name} is not ready (see above); would run {runs}")
         else:
             try:
                 code, output = probe.dry_call(item, backend)
             except (BuilderError, OSError) as exc:
                 code, output = 1, str(exc)
+            other = (f"; to run another model, set model under [brains.{item.name}]"
+                     if values.get(f"brains.{item.name}.model") is None and item.model else "")
             add(label, OK if code == 0 and output.strip() else FAIL,
-                f"{item.adapter.name} answered" if code == 0 and output.strip()
-                else f"exit {code}: {tail(output) or 'no reply'}",
+                f"{item.adapter.name} answered; runs {runs}" if code == 0 and output.strip()
+                else f"exit {code}: {tail(output) or 'no reply'} (model {runs})",
                 "" if code == 0 and output.strip() else
-                f"Check the login ({item.adapter.login_help}), the model name and your plan limits, then run "
-                "vesper doctor again")
+                f"Check the login ({item.adapter.login_help}), {model_hint(item.model)} "
+                f"and your plan limits{other}, then run vesper doctor again")
 
     failed = any(item["status"] == FAIL for item in checks)
     return {"status": "failed" if failed else "ok", "checks": checks}

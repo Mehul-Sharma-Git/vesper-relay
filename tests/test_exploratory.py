@@ -9,22 +9,23 @@ the candidate's review finishes); a bug that matters comes with a proposed check
 add-check (P2-T6), never automatically. `run --explore` counts the session against the reserve."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from builder import decisions, exploratory, review_gate, usage
-from builder.brains import Selection
-from builder.contracts import BuilderError, fingerprint, inventory
-from builder.planning import review_plan
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 import test_agent_foundation
 import test_planning
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
+from builder import decisions, exploratory, review_gate, usage
+from builder.brains import Selection
+from builder.contracts import BuilderError, fingerprint
+from builder.planning import review_plan
 
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 SOLUTION = ("server.py", "index.html", "app.js", "styles.css")

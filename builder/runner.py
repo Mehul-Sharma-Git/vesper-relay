@@ -1,43 +1,105 @@
 """Single-writer state machine with frozen checks and verified snapshots."""
-from contextlib import ExitStack, contextmanager
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
 import sys
 import tempfile
+from contextlib import ExitStack, contextmanager
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
-from .amendments import package as checks_package  # the approved checks plus any added after (P2-T6)
-from .contracts import (BuilderError, fingerprint, inventory, owned, read_json,
-                        require, review_bundle, reviewed_contract, safe_path)
-from .knowledge import MOUNT as KNOWLEDGE_MOUNT, write_tree
-from .process import run_process
-from .brains import REPLY_LIMIT, command as brain_command, launch, parse_result, reply_path, \
-    tools as brain_tools, usage
-from .providers import GATES_DIR, labelled_claims, review_limits, worker_prompt
-from .review_gate import (LENSES, LENS_FOCUS, LENS_PASSAGES, changed_line_count, downgrade, merge as merge_lenses,
-                          needs_security, prompt as review_prompt, report_schema, size_note, touched_code,
-                          validate_report, write_diff)
+from . import handoff_mcp
+from .amendments import (
+    package as checks_package,  # the approved checks plus any added after (P2-T6)
+)
+from .brains import REPLY_LIMIT, launch, parse_result, reply_path, typed_handoff, usage
+from .brains import command as brain_command
+from .brains import tools as brain_tools
+from .brains.mcp import servers_for
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    inventory,
+    owned,
+    read_json,
+    require,
+    review_bundle,
+    reviewed_contract,
+    safe_path,
+)
+from .knowledge import MOUNT as KNOWLEDGE_MOUNT
+from .knowledge import write_tree
+from .process import kept_awake, run_process
+from .providers import (
+    CLAIM_LENGTH,
+    CUT_MARK,
+    GATES_DIR,
+    design_deviations,
+    labelled_claims,
+    review_limits,
+    worker_prompt,
+)
+from .review_gate import (
+    DESIGN_LENS,
+    LENS_FOCUS,
+    LENS_PASSAGES,
+    LENSES,
+    SECURITY_BASELINE,
+    changed_line_count,
+    downgrade,
+    needs_security,
+    report_schema,
+    security_checklist,
+    size_note,
+    touched_code,
+    validate_report,
+    with_design,
+    write_diff,
+)
+from .review_gate import merge as merge_lenses
+from .review_gate import prompt as review_prompt
 from .sandbox import Sandbox, check_job, command_job
 
-# VESPER_REGRESSION runs Vesper's whole baseline suite; 300 s stopped fitting on a Mac at P1-G.
-REGRESSION_TIMEOUT = 900
+# VESPER_REGRESSION runs Vesper's whole baseline suite; 300 s stopped fitting on a Mac at P1-G
+# (finding 40), and 900 s by P4-T13 (finding 82). 1800 s is the most a check may set.
+REGRESSION_TIMEOUT = 1800
 # The reviewer's copy of each gate's log and of what gates saved (P2-T1).
 REVIEW_LOG_LIMIT = 256_000
 REVIEW_ARTIFACTS_LIMIT = 20_000_000
 # A retry's review lists the blockers earlier reviews of its job raised (newest kept).
 EARLIER_BLOCKERS_LIMIT = 20
+DESIGN_SCREENS_LIMIT = 400  # side-by-side screenshots listed for the designer's review (P4-T3)
 EARLIER_EVIDENCE_LIMIT = 600
+HANDOFF_FOLDER = "handoff"  # an attempt's typed hand-off folder, mounted at /handoff (P4-T9)
 # A retry's brief carries every earlier failure of its job, each cut to an equal share of this.
 HISTORY_LIMIT = 12_000
 FAILURE_LABELS = {"check": "failed a gate", "review": "rejected by the independent reviewer",
                   "provider": "the worker failed or timed out", "scope": "changed files outside the job's paths",
                   "integrity": "failed an integrity check", "environment": "hit a runner error",
-                  "process": "skipped a required step"}
+                  "process": "skipped a required step",
+                  "dependencies": "added a package no owner decision approves"}
+TIMED_OUT = 124  # builder.process.run_process: the call hit its time limit
+
+
+class ReviewTimedOut(BuilderError):
+    """A launched review hit its time limit and wrote no reply: never a verdict (P4-T13)."""
+
+
+def review_label(lens):
+    return "Designer review" if lens == DESIGN_LENS else f"Reviewer ({lens} lens)" if lens else "Reviewer"
+
+
+def replied(brain, response, log, launcher):
+    """Whether a review call left a reply (its reply file, or a log that is its reply)."""
+    output = reply_path(brain, response, log, launcher)
+    try:
+        return output is not None and output.is_file() and output.stat().st_size > 0
+    except OSError:
+        return False
 
 
 def scope_changes(base, proposed, paths):
@@ -129,7 +191,7 @@ def attempt_history(previous, limit=HISTORY_LIMIT):
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def sync_dir(path):
@@ -179,6 +241,11 @@ def copy_file(source, destination):
     return destination
 
 
+PLAN_NOTE = ("\n\nThe approved plan's files are in /plan, read-only: a path this brief writes as plan/X is "
+             "/plan/X. Read the design there (screens, renders, components.json) and copy into your copy what "
+             "the plan tells you to (fonts, images); copy nothing else from plan/ into the app.\n")
+
+
 def copy_tree(source, destination, ignore=()):
     # copytree's directory copystat preserves extended attributes. Build the
     # tree from its recorded representation instead. Ignored top-level build
@@ -196,6 +263,26 @@ def copy_tree(source, destination, ignore=()):
     destination.chmod(stat.S_IMODE(source.stat().st_mode))
 
 
+def remove_tree(path):
+    """shutil.rmtree that also removes what sits in a folder without write permission (an approved
+    snapshot may hold a read-only docs/; review note on #98)."""
+    def opened(function, name, _):
+        parent = Path(name).parent
+        parent.chmod(stat.S_IMODE(parent.stat().st_mode) | stat.S_IRWXU)
+        function(name)
+    if path.exists():
+        shutil.rmtree(path, **({"onexc": opened} if sys.version_info >= (3, 12) else {"onerror": opened}))
+
+
+def discard_tree(path):
+    """remove_tree as cleanup after a failure or a finished export: best effort, so it never hides the
+    error that is already on its way out (round-1 note on #100)."""
+    try:
+        remove_tree(path)
+    except OSError:
+        pass
+
+
 def gate_environment(temp, gate_env, path=os.defpath, dependencies=None):
     """The same fixed environment for every gate: home and tool caches live in the gate's temp dir.
 
@@ -204,7 +291,7 @@ def gate_environment(temp, gate_env, path=os.defpath, dependencies=None):
     cache = Path(temp) / ".cache"
     env = {**{name: os.environ[name] for name in gate_env if name in os.environ},
            "PATH": path, "HOME": str(temp), "TMPDIR": str(temp),
-           "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
+           "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "GOTOOLCHAIN": "local",
            "XDG_CACHE_HOME": str(cache), "GOCACHE": str(cache / "go-build"), "GOPATH": str(Path(temp) / "go")}
     if dependencies is not None:
         # pnpm 10+ reads only pnpm_config_store_dir; older releases read npm_config_store_dir.
@@ -252,29 +339,37 @@ def copy_build_dirs(source, target, ignore):
 
 
 def execute_check(script_name, package_source, checks_manifest, candidate, candidate_manifest, log, launcher,
-                  timeout=45, gate_env=(), artifacts=None):
-    """Give every gate the same isolated input layout, including baseline reproducers."""
+                  timeout=45, gate_env=(), artifacts=None, prepared=None, ignore=(), dependencies=None):
+    """Give every gate the same isolated input layout, including baseline reproducers.
+
+    The gate gets its own copy of the candidate, which it may write (a build's dist/, say), like a
+    command gate's copy: prepared is the copy build setup ran in, whose ignored directories
+    (node_modules and the like) are copied in too, and dependencies is the shared cache, read-only
+    (P4-G finding 107). intact reports whether the check package and the verified candidate are
+    unchanged afterwards."""
+    mode = stat.S_IMODE(candidate.stat().st_mode)
     with tempfile.TemporaryDirectory(dir=log.parent, prefix="gate-") as temp:
         home = Path(temp)
         package, isolated = home / "checks", home / "candidate"
         copy_tree(package_source, package)
-        copy_tree(candidate, isolated)
-        require(inventory(package) == checks_manifest and inventory(isolated) == candidate_manifest,
+        copy_tree(candidate, isolated, ignore)
+        require(inventory(package) == checks_manifest and inventory(isolated, ignore) == candidate_manifest,
                 "Gate inputs changed during preparation")
+        if prepared is not None:
+            copy_build_dirs(prepared, isolated, ignore)
         script = package / script_name
-        mode = stat.S_IMODE(isolated.stat().st_mode)
         if isinstance(launcher, Sandbox):
-            code = launcher.run(check_job(home, script_name, gate_env, artifacts), input_text="", log=log,
-                                timeout=timeout)
+            code = launcher.run(check_job(home, script_name, gate_env, artifacts, dependencies), input_text="",
+                                log=log, timeout=timeout)
         else:
             command = ([launcher, "check", str(script), str(isolated)] if launcher
                        else [sys.executable, "-I", "-B", str(script), str(isolated)])
-            env = gate_environment(temp, gate_env)
+            env = gate_environment(temp, gate_env, dependencies=dependencies)
             if artifacts is not None:
                 env["VESPER_ARTIFACTS"] = str(artifacts)
             code = run_process(command, cwd=home, input_text="", env=env, log=log, timeout=timeout)
-        intact = (inventory(package) == checks_manifest and inventory(isolated) == candidate_manifest
-                  and stat.S_IMODE(isolated.stat().st_mode) == mode)
+        intact = (inventory(package) == checks_manifest and inventory(candidate, ignore) == candidate_manifest
+                  and stat.S_IMODE(candidate.stat().st_mode) == mode)
         return code, intact
 
 
@@ -355,8 +450,38 @@ class Runner:
             yield
 
     def review(self):
+        from .planning import hosting_warnings
         contract, bundle = review_bundle(self.root)
-        return {"digest": fingerprint(bundle), "packet_digest": fingerprint({k: v for k, v in bundle.items() if k != "plan_critique"}), "contract": contract, "files": bundle}
+        # P4-T7: the hosting pack's warnings, outside the digest-bound bundle; P4-T11: the CI's.
+        warnings = hosting_warnings(bundle["planning"]["manifest"]) if "planning" in bundle else []
+        warnings += self.ci_review(contract, bundle)
+        return {"digest": fingerprint(bundle), "packet_digest": fingerprint({k: v for k, v in bundle.items() if k != "plan_critique"}), "contract": contract, "files": bundle,
+                "warnings": warnings}
+
+    def ci_review(self, contract, bundle):
+        """The plan's CI (P4-T11). A build: a warning when the seed's ci.yml does not run the contract's
+        command gates yet. Git mode: the repository's workflows read against the CI rule set, each gap an
+        advisory in the backlog (listed once however often the plan is reviewed); its CI is never edited."""
+        from .ci import CI_FILE, RULES, is_workflow, plan_warnings, rule_gaps
+        seed = self.root / "seed"
+        if bundle.get("intake", {}).get("mode") == "maintenance":
+            return []  # Vesper's own checkout: its CI is P4-T10's, not the run's
+        if bundle.get("intake", {}).get("repository"):
+            files = {path: (seed / path).read_bytes().decode("utf-8", errors="replace")
+                     for path, entry in bundle["seed"].items() if is_workflow(path) and entry[0] is not None}
+            gaps = rule_gaps(files)
+            if not gaps:
+                return []
+            from .decisions import record_ci_gaps
+            # review runs unlocked, like plan_sheet's critique sync: a write lost to a racing command is
+            # written again by the next review, since each gap's item is keyed by file and rule.
+            ids = record_ci_gaps(self.root, gaps)
+            return [(f"CI: the repository's workflows have {len(ids)} gaps against the CI rule set ({RULES}), "
+                    f"listed as advisories {', '.join(ids)}. Vesper leaves its CI as it is unless the task is "
+                    "about CI.")]
+        if bundle["seed"].get(CI_FILE, [None])[0] is None:
+            return []
+        return plan_warnings(contract, (seed / CI_FILE).read_bytes().decode("utf-8", errors="replace"))
 
     def review_sheet(self):
         """The plain-language plan sheet (P2-T2). Printing it never moves the "what changed" baseline."""
@@ -365,6 +490,7 @@ class Runner:
         from .usage import for_project, render
         contract, bundle = review_bundle(self.root)
         sheet = plan_sheet(self.root, contract, bundle, fingerprint(bundle), run_store(self.root)).full
+        sheet += "".join(line + "\n" for line in self.ci_review(contract, bundle))
         estimate = for_project(contract, bundle)
         return sheet + "\n" + (render(estimate) if "error" not in estimate
                                 else "Estimate: unavailable (" + estimate["error"] + ")") + "\n"
@@ -381,6 +507,13 @@ class Runner:
         require(not self.state_file.exists(), "A contract is already approved for this run")
         contract, bundle = review_bundle(self.root)
         require(fingerprint(bundle) == digest, "Approval digest changed. Review the current draft again.")
+        # P4-T6: the owner decides; no job starts on a decision the owner has not answered.
+        from .planning import waiting_decisions
+        waiting = waiting_decisions(bundle.get("planning", {}).get("manifest", {}))
+        require(not waiting, "Approval waits for the owner's answer to: " + "; ".join(
+            f"{name} (jobs {', '.join(jobs)})" for name, jobs in waiting.items()) + ". Put each decision to the "
+            "owner (team/skills/owner-decisions/SKILL.md), record the answer in plan/adr/, set its record in "
+            "plan/planning.json decisions, and have the changed plan critiqued again (review-plan)")
         critique = bundle.get("plan_critique")
         if bundle.get("planning", {}).get("depth") in ("full", "focused"):
             # P2-T7: a blocker no longer only refuses; the owner accepts it (decide --accept-risk) or
@@ -480,6 +613,66 @@ class Runner:
         require(fingerprint(contents) == state["snapshot_digest"], "Accepted snapshot has changed")
         return contents
 
+    def delivery(self, state):
+        """What Vesper delivers (export, the Git patch): the accepted snapshot plus the approved plan's
+        decision records under docs/adr/ (P4-T7). Without records it is the snapshot itself."""
+        from .planning import (
+            ADR_DELIVERED,
+            decision_records,
+            delivered_records,
+            record_numbers,
+        )
+        contents = self.check_snapshot(state)
+        records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
+        if not records:
+            return self.snapshot(state)
+        # Checked here too, so a run without a planning manifest never delivers an unchecked record.
+        numbers = decision_records(self.approval(state), state["bundle"]["plan"], state["bundle"]["seed"])
+        clash = sorted(name for name in records if name in contents)
+        require(not clash, "A decision record must be a new file, but the accepted snapshot already has "
+                + ", ".join(clash))
+        blocked = sorted(folder for folder in ("docs", ADR_DELIVERED)
+                         if folder in contents and contents[folder][0] is not None)
+        require(not blocked, f"The accepted snapshot has a file at {', '.join(blocked)}, where the decision "
+                f"records go ({ADR_DELIVERED}/)")
+        prefix = ADR_DELIVERED + "/"
+        made = record_numbers([name[len(prefix):] for name, entry in contents.items()
+                               if name.startswith(prefix) and "/" not in name[len(prefix):] and entry[0] is not None])
+        shared = sorted(set(made) & set(numbers))
+        require(not shared, "The accepted snapshot already has " + ", ".join(
+            f"{prefix}{made[number]}" for number in shared) + ", with the number of a plan record ("
+            + ", ".join(f"ADR-{number}" for number in shared) + "); renumber the plan's record")
+        target = self.control / "delivery" / state["snapshot_id"]
+        remove_tree(target)
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        try:
+            copy_tree(self.snapshot(state), target)
+            # A folder on a record's path keeps the mode it was approved with (docs/ may be read-only):
+            # open it to write the record, then put the mode back (review note on #98).
+            modes = {}
+            try:
+                for name, source in records.items():
+                    destination = target / name
+                    for folder in (target, *(target / parent for parent in reversed(Path(name).parents[:-1]))):
+                        if folder.is_dir() and folder not in modes:
+                            modes[folder] = stat.S_IMODE(folder.stat().st_mode)
+                            folder.chmod(modes[folder] | stat.S_IRWXU)
+                        folder.mkdir(exist_ok=True)
+                    copy_file(source, destination)
+                    destination.chmod(0o644)
+                    relative = source.relative_to(self.approval(state) / "plan").as_posix()
+                    require(sha256(destination.read_bytes()).hexdigest() == state["bundle"]["plan"][relative][0],
+                            f"Approved decision record changed: plan/{relative}")
+            finally:
+                for folder, mode in reversed(list(modes.items())):
+                    folder.chmod(mode)
+            require(fingerprint(inventory(self.snapshot(state))) == state["snapshot_digest"],
+                    "Accepted snapshot changed while the delivery was prepared")
+        except BaseException:
+            discard_tree(target)
+            raise
+        return target
+
     def ready(self, state, contract):
         done = set(state["completed"])
         return next((job for job in contract["jobs"]
@@ -554,7 +747,8 @@ class Runner:
     def attempt_dir(self, attempt):
         return self.control / "attempts" / attempt["id"]
 
-    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False):
+    def begin(self, state, contract, provider, adapter=None, shell=False, sandboxed=False, model=None,
+              handoff=False):
         from .decisions import open_decisions
         job = self.ready(state, contract)
         previous = self.attempts_for(state, job) if job else []
@@ -568,11 +762,15 @@ class Runner:
         base = self.check_snapshot(state)
         require(GATES_DIR not in base, f"{GATES_DIR} is reserved for the workers' copy of the gates; "
                                        "rename it in the seed")
+        # P4-T12: a launched attempt records the adapter and the model that ran.
         attempt = {"id": uuid4().hex, "job": job["id"], "provider": provider,
-                   **({"adapter": adapter} if adapter else {}),
+                   **({"adapter": adapter, "model": model} if adapter else {}),
                    "started_at": stamp(), "base": state["snapshot_id"], "checks": []}
         directory = self.attempt_dir(attempt)
         directory.mkdir(parents=True)
+        if handoff:
+            # P4-T9: the worker's hand-off server writes handoff.json here (mounted at /handoff).
+            (directory / HANDOFF_FOLDER).mkdir()
         workspace = directory / "workspace"
         carried = self.carried_candidate(state, job, previous, base)
         if carried:
@@ -609,7 +807,7 @@ class Runner:
         prompt = worker_prompt(contract, job, self.approval(state) / "plan", state["bundle"]["plan"],
                                attempt_history(previous), state["bundle"].get("intake"), specialist,
                                state["bundle"].get("planning"), shell=shell, gates=gates, origin=origin,
-                               knowledge_path=knowledge_path)
+                               knowledge_path=knowledge_path, typed_handoff=handoff)
         if "repair" in state["bundle"]:
             proof = state["repair_reproduction"]
             incident = state["bundle"]["repair"].get("source_incident")
@@ -721,14 +919,18 @@ class Runner:
             require(inventory(candidate) == proposed, "Attempt changed while copying")
             # A retry of this job starts from this candidate (finding 48).
             attempt["candidate"] = {"path": str(candidate.relative_to(self.root)), "digest": fingerprint(proposed)}
-            self.run_gates(state, contract, job, candidate, proposed, directory, launcher)
+            self.check_dependencies(state, candidate, proposed, base)  # P4-T14: before build setup and the gates
+            self.run_gates(state, contract, job, candidate, proposed, directory, launcher, changed)
             self.frozen_contract(state)
             attempt["changed"] = changed
             if "team" in state["bundle"]:
                 return self.stage_review(state, job, candidate, directory, proposed)
             return self.accept_candidate(state, job["id"], candidate, proposed)
         except BuilderError as exc:
-            if any((item["exit_code"] and item.get("blocking", True)) or item.get("evidence_error")
+            from .dependencies import DependenciesRefused
+            if isinstance(exc, DependenciesRefused):
+                kind = "dependencies"
+            elif any((item["exit_code"] and item.get("blocking", True)) or item.get("evidence_error")
                    for item in attempt["checks"] + attempt.get("setup", [])):
                 kind = "check"
             elif str(exc).startswith("Changes outside job scope:"):
@@ -738,6 +940,21 @@ class Runner:
             return self.finish(state, "rejected", str(exc), kind)
         except OSError as exc:
             return self.finish(state, "rejected", str(exc), "environment")
+
+    def check_dependencies(self, state, candidate, proposed, base):
+        """P4-T14 (builder/dependencies.py): every direct dependency, override, alias and registry the
+        candidate's package-manager files name must be one an accepted owner decision approves. In
+        Git mode only what the candidate adds over the accepted snapshot counts. A run whose plan has
+        no version-2 manifest has no decisions and is not checked."""
+        from .dependencies import DependenciesRefused, approved, check, refusal
+        allowed = approved((state["bundle"].get("planning") or {}).get("manifest"))
+        if allowed is None:
+            return
+        git_mode = bool(state["bundle"].get("intake", {}).get("repository"))
+        problems = check(candidate, proposed, *allowed, baseline=(self.snapshot(state), base),
+                         git_mode=git_mode)
+        if problems:
+            raise DependenciesRefused(refusal(problems))
 
     def promote(self, state, job_id, candidate, manifest):
         # Leave the staged candidate intact until the new snapshot and state are durable.
@@ -808,6 +1025,11 @@ class Runner:
             packet["earlier_blockers"] = earlier[-EARLIER_BLOCKERS_LIMIT:]
         if state["bundle"].get("design_review") and job["role"] == "frontend":
             packet["design_review"] = True
+        baseline = state["bundle"]["team"].get("knowledge", {}).get("backend", {}).get(SECURITY_BASELINE)
+        if job["role"] == "backend" and baseline:
+            # P4-T5: the reviewer works through the approved backend security baseline, item by item.
+            packet["security_checklist"] = {"depth": state["bundle"].get("planning", {}).get("depth"),
+                                            "items": security_checklist(baseline)}
         if "adapter" in attempt:
             # A launched worker's labelled claims, never a note-shaped section (P3-T1, P3-T1b;
             # 00-context, "One AI is enough": the reviewer has no access to the worker's reasoning).
@@ -837,6 +1059,20 @@ class Runner:
             # The gates' raw folder may hold links or pipes; only the checked copy stays. A folder a
             # gate left unremovable must not reject the candidate (sync_tree skips non-files anyway).
             shutil.rmtree(directory / "artifacts", ignore_errors=True)
+        if packet.get("design_review"):
+            # P4-T3: the fidelity gate's mock-beside-candidate screenshots, and (P4-T4) the stories
+            # gate's screenshot of every component story, for the designer's review.
+            screens = sorted(path.relative_to(workspace).as_posix()
+                             for pattern in ("*/*-side-by-side.png", "*/*-story.png")
+                             for path in (workspace / "artifacts").glob(pattern))
+            packet["design_screens"] = screens[:DESIGN_SCREENS_LIMIT]
+            if len(screens) > DESIGN_SCREENS_LIMIT:
+                # The designer names what it could not see, as for artifacts_omitted.
+                packet["design_screens_omitted"] = screens[DESIGN_SCREENS_LIMIT:][:50]
+            if attempt.get("deviations"):
+                # P4-T4: what the worker departed from on purpose, for the designer to decide.
+                packet["deviations"] = [{"id": name, "deviation": text} for name, text
+                                        in zip(attempt["deviation_ids"], attempt["deviations"])]
         # The code the change touches, which the reviewer sweeps too (P2-T8, finding 53).
         packet["touched"] = touched_code(workspace / "base", workspace / "candidate", attempt["changed"])
         write_diff(workspace / "diff.patch", workspace / "base", workspace / "candidate", attempt["changed"],
@@ -859,8 +1095,13 @@ class Runner:
         return {**attempt, "outcome": "awaiting_review"}
 
     def review_candidate(self, report=None, *, brain=None, launcher=None, trust_host=False,
-                         external_attested=False, review_timeout=180, review_max_turns=20):
-        """Accept or reject the staged candidate on an attested report or a launched reviewer brain."""
+                         external_attested=False, review_timeout=180, review_max_turns=20, designer=None,
+                         retry_timed_out=False):
+        """Accept or reject the staged candidate on an attested report or a launched reviewer brain.
+        ``designer`` (a Brain, or a callable giving one, asked only when the design review runs) is
+        the brain for the designer's review of a frontend candidate; the reviewer brain by default.
+        With ``retry_timed_out`` (``run``, P4-T13) a review that timed out with no reply is launched
+        once more with the same limits."""
         review_limits(review_timeout, review_max_turns)
         from .decisions import open_decisions
         state = self.state()
@@ -889,19 +1130,43 @@ class Runner:
         downgraded = 0
         if report is None:
             require(brain, "Provide an independent JSON report or choose a reviewer brain")
-            # P3-T4: at full depth four lens reviews, merged deterministically; otherwise one review.
-            lenses = LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)
+            design = None
+            if packet.get("design_review") and "designer" in state["bundle"]["team"]:
+                # P4-T3: gates, then the designer, then the code reviewer. The designer runs with its
+                # own frozen role on the designer brain (roles.designer, else the reviewer brain); a
+                # design blocker returns the job here.
+                look = (designer() if callable(designer) else designer) or brain
+                raw, used = self.launch_review(state, attempt, packet, directory, workspace, look, launcher,
+                                               trust_host, review_timeout, review_max_turns, DESIGN_LENS,
+                                               retry=retry_timed_out)
+                validate_report(raw, packet)
+                design, count = downgrade(raw)
+                downgraded += count
+                design["findings"] = [{**item, "lenses": [DESIGN_LENS]} for item in design["findings"]]
+                design_spent = {"provider": look.name, "adapter": look.adapter.name, "model": look.model,
+                                "reported_verdict": raw["verdict"], "verdict": design["verdict"],
+                                "findings": len(raw["findings"]), **({"usage": used} if used else {})}
+                if packet.get("deviations"):
+                    # P4-T4: the designer's accept or block, written back to each deviation's item.
+                    from .decisions import designer_decides
+                    designer_decides(self.root, packet["deviations"], design["findings"], attempt["id"])
+            lenses = (LENSES if state["bundle"].get("planning", {}).get("depth") == "full" else (None,)) \
+                if not (design and design["verdict"] == "request_changes") else ()
             reports, spent = {}, []
             for lens in lenses:
                 raw, used = self.launch_review(state, attempt, packet, directory, workspace, brain, launcher,
-                                               trust_host, review_timeout, review_max_turns, lens)
+                                               trust_host, review_timeout, review_max_turns, lens,
+                                               retry=retry_timed_out)
                 validate_report(raw, packet)
                 reports[lens], count = downgrade(raw)
                 downgraded += count
                 spent.append({"lens": lens, "reported_verdict": raw["verdict"], "verdict": reports[lens]["verdict"],
                               "findings": len(raw["findings"]), **({"usage": used} if used else {})})
-            launched = {"provider": brain.name, "adapter": brain.adapter.name}
-            if lenses == LENSES:
+            launched = {"provider": brain.name, "adapter": brain.adapter.name, "model": brain.model}
+            if not lenses:
+                # The design review blocked: the code reviewer does not run on this candidate.
+                report, reported = design, design_spent["reported_verdict"]
+            elif lenses == LENSES:
                 report = merge_lenses(reports, packet)
                 reported = "request_changes" if any(item["reported_verdict"] == "request_changes"
                                                     for item in spent) else "approve"
@@ -910,6 +1175,12 @@ class Runner:
                 report, reported = reports[None], spent[0]["reported_verdict"]
                 if "usage" in spent[0]:
                     launched["usage"] = spent[0]["usage"]
+            if design is not None:
+                launched["design"] = design_spent
+                if lenses:
+                    report = with_design(report, design)
+                    if design_spent["reported_verdict"] == "request_changes":
+                        reported = "request_changes"
         require(len(json.dumps(report)) <= 256_000, "Reviewer output exceeded the report limit")
         if reported is None:
             # An attested report: checked as given, then its blockers without repro downgraded (P3-T4).
@@ -971,9 +1242,40 @@ class Runner:
         return result
 
     def launch_review(self, state, attempt, packet, directory, workspace, brain, launcher, trust_host,
-                      review_timeout, review_max_turns, lens=None):
-        """One launched review of the staged candidate, in a fresh read-only copy of the review
-        workspace, as one lens (P3-T4) or the whole review. Returns (report, usage or None)."""
+                      review_timeout, review_max_turns, lens=None, retry=False):
+        """One launched review of the staged candidate, as one lens (P3-T4) or the whole review.
+        Returns (report, usage or None). With ``retry`` (``run``, P4-T13) a review that timed out
+        with no reply (a sleeping Mac, finding 71) is launched once more in a fresh copy with the
+        same limits; a second timeout leaves the candidate pending. A review that returned, or
+        wrote a reply, is never relaunched, and neither call is one of the job's attempts."""
+        arguments = (state, attempt, packet, directory, workspace, brain, launcher, trust_host,
+                     review_timeout, review_max_turns, lens)
+        try:
+            return self.review_session(*arguments)
+        except ReviewTimedOut:
+            if not retry:
+                raise
+        label = review_label(lens)
+        note = f"{label} timed out after {review_timeout} s with no reply; it was launched once more"
+        print(f"{attempt['job']} | warning: {note}", file=sys.stderr, flush=True)
+        warnings = attempt.setdefault("warnings", [])
+        if note not in warnings:  # a later run's timeouts on the same candidate add nothing new
+            warnings.append(note)
+        self.save(state)
+        try:
+            return self.review_session(*arguments)
+        except ReviewTimedOut:
+            pass
+        reason = (f"{label} timed out twice with no reply (after {review_timeout} s, then again after "
+                  f"{review_timeout} s). Tested candidate remains pending.")
+        if reason not in warnings:
+            warnings.append(reason)
+        self.save(state)
+        raise BuilderError(reason)
+
+    def review_session(self, state, attempt, packet, directory, workspace, brain, launcher, trust_host,
+                       review_timeout, review_max_turns, lens):
+        """One review call in a fresh read-only copy of the review workspace."""
         with tempfile.TemporaryDirectory(prefix="review-session-", dir=directory) as temp:
             session = Path(temp)
             view = session / "workspace"
@@ -985,6 +1287,8 @@ class Runner:
             # Rebuild the prompt and evidence from the frozen role and recorded packet.
             role_key = "security_reviewer" if packet["reviewer_revision"] == (
                 state["bundle"]["team"]["security_reviewer"]["revision"]) else "reviewer"
+            if lens == DESIGN_LENS:
+                role_key = "designer"  # P4-T3: the frozen designer reviews the design
             profile = state["bundle"]["team"][role_key]
             (view / "review.json").write_text(json.dumps({key: value for key, value in packet.items()
                                                        if key not in ("workspace", "directory")}, indent=2))
@@ -997,7 +1301,7 @@ class Runner:
             sandboxed = isinstance(launcher, Sandbox)
             knowledge_path = (KNOWLEDGE_MOUNT if sandboxed else str(packs)) if packs else None
             passages = ()
-            if lens:
+            if lens in LENS_FOCUS:
                 from .knowledge import search
                 files = state["bundle"].get("team", {}).get("knowledge", {}).get("reviewer")
                 passages = search(files, LENS_FOCUS[lens][1], LENS_PASSAGES) if files else ()
@@ -1013,7 +1317,10 @@ class Runner:
                           response=response, schema=schema, max_turns=review_max_turns,
                           ledger={"run": self.root, "job": attempt["job"], "role": "reviewer"},
                           knowledge=packs)
-            label = f"Reviewer ({lens} lens)" if lens else "Reviewer"
+            label = review_label(lens)
+            # P4-T13: only a call that hit its limit and wrote nothing is a timeout to retry.
+            if code == TIMED_OUT and not replied(brain, response, log, launcher):
+                raise ReviewTimedOut(f"{label} exited {code}. Tested candidate remains pending.")
             require(code == 0, f"{label} exited {code}. Tested candidate remains pending.")
             require(fingerprint(inventory(view)) == view_digest, f"{label} modified its read-only input copy")
             # An adapter whose log is an event stream has no reply without the file (P2-T10).
@@ -1067,40 +1374,90 @@ class Runner:
             row.pop("at", None)
         calibration.append(self.root, rows)
 
+    def typed_claims(self, attempt):
+        """The claims of a typed hand-off (P4-T9) as the reviewer gets them, or None when the attempt
+        had no hand-off tool or its hand-off is missing or invalid; then the attempt records why in a
+        warning and the final message's labelled claims stand in."""
+        folder = self.attempt_dir(attempt) / HANDOFF_FOLDER
+        if not folder.is_dir():
+            return None  # no hand-off tool: the final message is the hand-off, as before P4-T9
+        data, problem = handoff_mcp.read(folder / "handoff.json")
+        if data is None:
+            attempt["handoff"] = {"via": "final message"}
+            reason = (f"The worker's submit_handoff hand-off was invalid ({problem[:500]})" if problem
+                      else "The worker gave no hand-off through submit_handoff")
+            self.warn(attempt, reason + "; its claims were read from its final message instead")
+            return None
+        attempt["handoff"] = {"via": "submit_handoff", "summary": data["summary"],
+                              **{key: data[key] for key in ("changed", "blocked") if key in data}}
+        if "blocked" in data:
+            self.warn(attempt, f"The worker reported it was blocked: {data['blocked']}")
+        return handoff_mcp.claim_lines(data)
+
+    @staticmethod
+    def warn(attempt, warning):
+        attempt.setdefault("warnings", []).append(warning)
+        print(f"{attempt['job']} | warning: {warning}", file=sys.stderr, flush=True)
+
     def keep_claims(self, state, job, brain, log):
-        """Keep the labelled claims of a launched worker's hand-off for the reviewer (P3-T1). Workers
-        write no reasoning note (P3-T1b, finding 65), so nothing else is kept and nothing is
-        rejected here: a hand-off with no labelled claim gives the attempt a warning at any depth."""
+        """Keep the labelled claims of a launched worker's hand-off for the reviewer (P3-T1): the
+        typed hand-off's (P4-T9) when the worker had the tool and used it, else the final message's.
+        Workers write no reasoning note (P3-T1b, finding 65), so nothing else reaches the reviewer and
+        nothing is rejected here: a hand-off with no labelled claim gives the attempt a warning at any
+        depth."""
         attempt = state["active"]
         said = brain.adapter.summary(read_tail(log, limit=200_000) if log.is_file() else "")  # may keep no log
-        attempt["claims"], left_out = labelled_claims(said)
+        typed = self.typed_claims(attempt)
+        attempt["claims"], left_out = (typed, 0) if typed is not None else labelled_claims(said)
+        deviations = design_deviations(said)
+        if deviations:
+            # P4-T4: each declared design deviation is a design backlog item the designer's review decides.
+            from .decisions import record_deviations
+            attempt["deviations"] = deviations
+            attempt["deviation_ids"] = record_deviations(self.root, attempt, deviations)
         warnings = []
         if left_out:  # P3-T1c: a lone label with no list item above it is never sent bare
             warnings.append(f"{left_out} label{'s' if left_out > 1 else ''} in the worker's final message "
                             "stood alone with no list item above to label and "
                             f"{'were' if left_out > 1 else 'was'} left out of the claims")
+        shortened = sum(claim.endswith(CUT_MARK) or CUT_MARK + " [" in claim for claim in attempt["claims"])
+        if shortened:  # finding 73: say a claim was cut, so the owner and the reviewer know
+            warnings.append(f"{shortened} claim{'s' if shortened > 1 else ''} in the worker's final message "
+                            f"{'were' if shortened > 1 else 'was'} cut to {CLAIM_LENGTH} characters; the reviewer "
+                            "sees each marked (cut)")
         if not attempt["claims"]:
-            warnings.append("The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
+            warnings.append("The worker's hand-off (submit_handoff) carried no claims; the reviewer treats "
+                            "everything it says as unverified" if typed is not None else
+                            "The worker's final message labelled no claims ([verified], [inferred] or [assumed]); "
                             "the reviewer treats everything it says as unverified")
         for warning in warnings:
-            attempt.setdefault("warnings", []).append(warning)
-            print(f"{job['id']} | warning: {warning}", file=sys.stderr, flush=True)
+            self.warn(attempt, warning)
         self.save(state)
 
-    def run_gates(self, state, contract, job, candidate, proposed, directory, launcher):
+    def run_gates(self, state, contract, job, candidate, proposed, directory, launcher, changed=()):
         """The job's gates (every gate on the final job). Build setup runs once, before the
-        first command gate, in a prepared copy that is removed afterwards."""
+        first gate, script or command (P4-G finding 107), in a prepared copy that is removed afterwards. The runner's own CI
+        gates run first (P4-T11, builder/ci.py): vesper.ci and vesper.actionlint."""
+        from .ci import CI_GATE, actionlint_check, runner_gates
         build = contract.get("build", {})
         gate_env = contract.get("gate_env", ())
         dependencies = self.control / "cache" if build.get("setup") else None
         mode = stat.S_IMODE(candidate.stat().st_mode)
         final = len(state["completed"]) + 1 == len(contract["jobs"])
+        git_mode = bool(state["bundle"].get("intake", {}).get("repository"))
+        for gate in runner_gates(git_mode=git_mode, final=final, changed=changed, candidate=proposed):
+            if gate == CI_GATE:
+                self.run_ci_gate(state, contract, candidate, directory)
+            else:
+                self.run_check(state, actionlint_check(proposed), candidate, directory, launcher, gate_env=gate_env)
+            require(inventory(candidate) == proposed and stat.S_IMODE(candidate.stat().st_mode) == mode,
+                    f"Check {gate} modified the candidate")
         with ExitStack() as cleanup:
             prepared = None
             for check in contract["checks"]:
                 if not (final or check["id"] in job["checks"]):
                     continue
-                if "command" in check and dependencies and prepared is None:
+                if dependencies and prepared is None:
                     temp = cleanup.enter_context(tempfile.TemporaryDirectory(dir=directory, prefix="setup-"))
                     prepared = Path(temp) / "work"
                     self.run_setup(state, build, candidate, proposed, prepared, directory, launcher,
@@ -1109,6 +1466,24 @@ class Runner:
                                prepared=prepared, ignore=build.get("ignore", ()), dependencies=dependencies)
                 require(inventory(candidate) == proposed and stat.S_IMODE(candidate.stat().st_mode) == mode,
                         f"Check {check['id']} modified the candidate")
+
+    def run_ci_gate(self, state, contract, candidate, directory):
+        """vesper.ci (P4-T11): the candidate's .github/workflows/ci.yml runs exactly the contract's
+        command gates. Read by the runner, no process; recorded and logged like a gate."""
+        from .ci import CI_FILE, CI_GATE, gate_report
+        logs = directory / "logs"
+        logs.mkdir(exist_ok=True)
+        log = logs / (CI_GATE + ".log")
+        path = candidate / CI_FILE
+        text = path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else None
+        from .amendments import verified
+        later = frozenset(record["check"]["id"] for record, _ in verified(self, state))  # add-check (P2-T6)
+        report, passed = gate_report(contract, text, later)
+        log.write_text(report, encoding="utf-8")
+        state["active"]["checks"].append({"id": CI_GATE, "exit_code": 0 if passed else 1,
+                                          "log": str(log.relative_to(self.root))})
+        self.save(state)
+        require(passed, f"Check {CI_GATE} exited 1\n{read_tail(log)}")
 
     def run_setup(self, state, build, candidate, manifest, prepared, directory, launcher, gate_env, dependencies):
         """Install toolchain dependencies (pnpm install, go mod download) into a copy of the
@@ -1155,7 +1530,8 @@ class Runner:
                                                  ignore=ignore, dependencies=dependencies, artifacts=artifacts)
         else:
             code, intact = execute_check(check["script"], package, manifest, candidate, inventory(candidate), log,
-                                         launcher, timeout=limit, gate_env=gate_env, artifacts=artifacts)
+                                         launcher, timeout=limit, gate_env=gate_env, artifacts=artifacts,
+                                         prepared=prepared, ignore=ignore, dependencies=dependencies)
         result = {"id": check["id"], "exit_code": code, "log": str(log.relative_to(self.root))}
         if check.get("blocking", True) is False:
             result["blocking"] = False  # recorded only, such as a mutation score (P3-T3)
@@ -1174,7 +1550,7 @@ class Runner:
                 raise
 
     def run(self, selection, launcher=None, *, trust_host=False, review_timeout=180, review_max_turns=20,
-            start_after=None, clock=None, sleep=None, reserve=None, explore=False):
+            start_after=None, clock=None, sleep=None, reserve=None, explore=False, ignore_limits=False):
         """Run every ready job unattended. ``selection`` (brains.Selection) picks each job's
         worker brain by role and the reviewer brain (by default the job's worker brain).
 
@@ -1182,11 +1558,24 @@ class Runner:
         full depth gets an exploratory QA session (the qa brain) before its review; a session
         that fails is a warning on the attempt, and the review goes on.
 
-        Before a job's first attempt the plan limits are checked (P2-T4): a job that would cross
-        the reserve is not started and the run returns ``paused_for_limits``; a started job is
-        never stopped. ``start_after`` ("HH:MM") waits for that local time first."""
-        from . import usage as plan_usage
+        Before every attempt of a job, a retry included, the plan limits are checked (P2-T4,
+        P4-T0): an attempt that would cross the reserve is not started and the run returns
+        ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
+        stopped. ``start_after`` ("HH:MM") waits for that local time first. With ``ignore_limits`` (the
+        owner's override, P4-G, 15 Dec 2026, for this run only) the check still runs, but an attempt it
+        would pause starts, and ``limit_notes`` names each limit it would cross.
+
+        On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
+        timed out with no reply is launched once more in the same run."""
         review_limits(review_timeout, review_max_turns)
+        with kept_awake():
+            return self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
+                                 review_max_turns=review_max_turns, start_after=start_after, clock=clock,
+                                 sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
+
+    def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
+                 sleep, reserve, explore, ignore_limits=False):
+        from . import usage as plan_usage
         if start_after:
             plan_usage.wait_until(start_after, clock=clock, sleep=sleep)
         if reserve is None:
@@ -1196,7 +1585,7 @@ class Runner:
             except BuilderError:
                 reserve = 25
         notes = []
-        limits = {"review_timeout": review_timeout, "review_max_turns": review_max_turns}
+        limits = {"review_timeout": review_timeout, "review_max_turns": review_max_turns, "retry_timed_out": True}
         state = self.state()
         contract = self.frozen_contract(state)
         if "repair" in state["bundle"]:
@@ -1206,13 +1595,21 @@ class Runner:
         def reviewer_for(job):
             return selection.reviewer(lambda: selection.worker(job["role"]))
 
+        def designer_for(job):
+            """The designer review's brain, or None when the job gets no design review (P4-T3)."""
+            from .usage import design_reviewed
+            if not design_reviewed(state["bundle"], job):
+                return None
+            return selection.designer(lambda: reviewer_for(job))
+
         from .decisions import open_decisions
         if state["active"] and open_decisions(state["active"]):
             return {**self.status(), **({"limit_notes": notes} if notes else {})}
         if state["active"]:
             if "review" in state["active"]:
-                self.review_candidate(brain=reviewer_for(jobs[state["active"]["job"]]), launcher=launcher,
-                                      trust_host=trust_host, **limits)
+                active_job = jobs[state["active"]["job"]]
+                self.review_candidate(brain=reviewer_for(active_job), launcher=launcher, trust_host=trust_host,
+                                      designer=lambda: designer_for(active_job), **limits)
                 state = self.state()
             else:
                 active = state["active"]
@@ -1224,21 +1621,26 @@ class Runner:
                 break
             # Choose and check every brain the job needs before it starts.
             ready = self.ready(state, contract)
-            if not self.attempts_for(state, ready):
-                current = ready
-                pause, found = plan_usage.limit_check(
-                    contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
-                    brains=lambda role: reviewer_for(current) if role == "reviewer" else selection.worker(role),
-                    now=clock() if clock else datetime.now(timezone.utc))
-                notes += found
-                if pause:
-                    return {**self.status(), "status": "paused_for_limits", "pause": pause,
-                            **({"limit_notes": notes} if notes else {})}
+            current = ready
+            pause, found = plan_usage.limit_check(
+                contract, state["bundle"], ready, plan_usage.entries(), reserve=reserve, explore=explore,
+                brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
+                                                      else designer_for(current) if role == "design-review"
+                                                      else selection.worker(role)),
+                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1,
+                ignore_limits=ignore_limits)
+            notes += [note for note in found if note not in notes]
+            if pause:
+                return {**self.status(), "status": "paused_for_limits", "pause": pause,
+                        **({"limit_notes": notes} if notes else {})}
             brain = selection.worker(ready["role"])
             brain_command(brain, "worker", launcher, trust_host, role=ready["role"])
             reviewer = reviewer_for(ready) if "team" in state["bundle"] else None
             if reviewer:
                 brain_command(reviewer, "reviewer", launcher, trust_host, max_turns=review_max_turns)
+            designer = designer_for(ready) if reviewer else None
+            if designer:
+                brain_command(designer, "reviewer", launcher, trust_host, max_turns=review_max_turns)
             explorer = None
             if explore and reviewer:
                 from .exploratory import why_not
@@ -1247,20 +1649,64 @@ class Runner:
                     brain_command(explorer, "worker", launcher, trust_host)
             # Shell only inside a real sandbox backend (P1-T10); the prompt says so only then.
             shell = "shell" in brain_tools(brain, "worker", ready["role"], isinstance(launcher, Sandbox))
+            typed = typed_handoff(brain, launcher)  # P4-T9: the hand-off tool, inside a sandbox only
             job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
-                                                         sandboxed=isinstance(launcher, Sandbox))
+                                                         sandboxed=isinstance(launcher, Sandbox), model=brain.model,
+                                                         handoff=typed)
             pack_copy = self.attempt_dir(attempt) / "knowledge"
             log = self.attempt_dir(attempt) / "worker.log"
             print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}", file=sys.stderr, flush=True)
 
-            def record_child(pid):
+            def record_child(pid, attempt=attempt, state=state):
                 attempt["child_pid"] = pid
                 self.save(state)
 
-            code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
-                          timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
-                          ledger={"run": self.root, "job": job["id"], "role": job["role"]},
-                          knowledge=pack_copy if pack_copy.is_dir() else None)
+            # P4-G finding 94: in a sandbox Vesper (no AI) installs the job's dependencies in its copy first,
+            # reaching the package registries only; the worker then works offline with them.
+            from .worker_dependencies import prepare as prepare_dependencies
+            prepared = prepare_dependencies(
+                state["bundle"], contract, job, workspace, launcher=launcher, directory=self.attempt_dir(attempt),
+                cache=self.control / "cache", baseline=(self.snapshot(state), self.check_snapshot(state)),
+                git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
+            attempt["dependencies"] = [{**step, "log": str(Path(step["log"]).relative_to(self.root))}
+                                       for step in prepared["steps"]]
+            if prepared["skipped"]:
+                attempt.setdefault("warnings", []).append(f"Dependencies not prepared: {prepared['skipped']}")
+            if not prepared["ok"]:
+                # Never terminal: the worker starts without them and is told why; the gates' setup decides.
+                attempt.setdefault("warnings", []).append(prepared["reason"][:2000])
+                prompt += ("\n\nVesper could not prepare this job's dependencies before you started, so some "
+                           "packages may be missing from your copy; you have no network to install them. What "
+                           "failed:\n" + prepared["reason"][-1500:] + "\n")
+            elif prepared["cache"] is not None:
+                from .worker_dependencies import OFFLINE_NOTE
+                prompt += OFFLINE_NOTE
+                if prepared["skipped"]:
+                    prompt += f"Its packages were not installed: {prepared['skipped']}.\n"
+            elif prepared["skipped"]:
+                from .worker_dependencies import SKIPPED_NOTE
+                prompt += SKIPPED_NOTE.format(reason=prepared["skipped"])
+            # P4-G finding 96: the worker reads the approved plan (screens, renders) and copies what it
+            # names (fonts, images) from its own checked copy, read-only at /plan in a sandbox.
+            plan_copy = self.attempt_dir(attempt) / "plan"
+            try:  # the copy goes on every path, the worker done or never started; the approval keeps the plan
+                copy_tree(self.approval(state) / "plan", plan_copy)
+                require(inventory(plan_copy) == state["bundle"]["plan"],
+                        "The approved plan changed before the worker started")
+                if isinstance(launcher, Sandbox):
+                    prompt += PLAN_NOTE
+                self.save(state)
+                # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
+                servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
+                code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
+                              timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
+                              ledger={"run": self.root, "job": job["id"], "role": job["role"]},
+                              knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
+                              handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
+                              dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None,
+                              plan=plan_copy)
+            finally:
+                discard_tree(plan_copy)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))
@@ -1272,7 +1718,8 @@ class Runner:
                 if result["outcome"] == "awaiting_review" and explorer:
                     self.explore_candidate(state, explorer, launcher, trust_host)
                 if result["outcome"] == "awaiting_review":
-                    self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host, **limits)
+                    self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host,
+                                          designer=designer, **limits)
                     state = self.state()
         return {**self.status(), **({"limit_notes": notes} if notes else {})}
 
@@ -1293,15 +1740,36 @@ class Runner:
     def export(self, destination):
         state = self.state()
         self.frozen_contract(state)
-        self.check_snapshot(state)
+        known = self.check_snapshot(state)
         require(destination != self.root and self.root not in destination.parents,
                 "Export outside the project directory")
         require(not destination.exists(), "Export destination already exists")
         destination.parent.mkdir(parents=True, exist_ok=True)
+        delivered = self.delivery(state)  # the snapshot and the plan's decision records (P4-T7)
+        try:
+            return self.export_delivery(state, known, delivered, destination)
+        finally:
+            if delivered != self.snapshot(state):
+                discard_tree(delivered)  # rebuilt by every delivery; nothing reads it after (note on #98)
+
+    def export_delivery(self, state, known, delivered, destination):
+        from .planning import delivered_records
+        records = delivered_records(self.approval(state) / "plan", state["bundle"]["plan"])
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".builder-export-") as staging:
             copy = Path(staging) / "app"
-            copy_tree(self.snapshot(state), copy)
-            require(fingerprint(inventory(copy)) == state["snapshot_digest"], "Snapshot changed during export")
+            copy_tree(delivered, copy)
+            # End to end: without the records, the copy is the approved snapshot; each record is its
+            # approved plan file.
+            contents = inventory(copy)
+            folders = {parent.as_posix() for name in records for parent in Path(name).parents} - {"."}
+            snapshot = {name: entry for name, entry in contents.items()
+                        if name not in records and (name not in folders or name in known)}
+            require(fingerprint(snapshot) == state["snapshot_digest"], "Snapshot changed during export")
+            plan = state["bundle"]["plan"]
+            for name, source in records.items():
+                relative = source.relative_to(self.approval(state) / "plan").as_posix()
+                require(contents.get(name, [None])[0] == plan[relative][0],
+                        f"Decision record changed during export: {name}")
             require(not destination.exists(), "Export destination already exists")
             copy.rename(destination)
         return {"snapshot": state["snapshot_id"], "destination": str(destination),

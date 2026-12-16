@@ -2,15 +2,15 @@
 """Local Builder command-line entry point."""
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from builder.brains import ADAPTERS, LEGACY, Selection, legacy, load_settings
 from builder.contracts import BuilderError, read_json, require
-from builder.providers import check_launcher
-from builder.sandbox import BACKENDS, backend
-from builder.runner import Runner
 from builder.learning import record
+from builder.providers import check_launcher
+from builder.runner import Runner
+from builder.sandbox import BACKENDS, backend
 
 
 def review_limit_options(parser):
@@ -133,6 +133,8 @@ def main():
     run = commands.add_parser("run")
     run.add_argument("--start-after", metavar="HH:MM", type=clock_time,
                      help="Wait for this local time first, for example after a plan window resets")
+    run.add_argument("--ignore-limits", action="store_true",
+                     help="For this run only, start attempts the plan-limit check would pause; the result notes each one")
     brain_options(run, reviewer=True)
     run.add_argument("--explore", action="store_true",
                      help="Give each frontend candidate that passes its gates (focused and full depth) an "
@@ -172,11 +174,15 @@ def main():
                         require(args.report.stat().st_size <= 256_000, "Review report exceeds the size limit")
                         result = engine.review_candidate(read_json(args.report), external_attested=args.attest_independent)
                     else:
-                        brain = Selection(reviewer=chosen(args)).reviewer()
+                        selection = Selection(reviewer=chosen(args))
+                        brain = selection.reviewer()
                         launcher, trust_host = resolve_boundary(args)
+                        # The designer's review of a frontend candidate runs on roles.designer, else
+                        # this reviewer brain (P4-T3).
                         result = engine.review_candidate(brain=brain, launcher=launcher, trust_host=trust_host,
                                                          review_timeout=args.review_timeout,
-                                                         review_max_turns=args.review_max_turns)
+                                                         review_max_turns=args.review_max_turns,
+                                                         designer=lambda: selection.designer(lambda: brain))
                 elif args.command == "prove-checks":
                     # Gates run sandboxed: the config's backend unless a flag chooses (like submit).
                     result = engine.prove_checks(against=args.against, launcher=resolve_boundary(args)[0])
@@ -199,7 +205,7 @@ def main():
                     result = engine.run(selection, launcher, trust_host=trust_host,
                                         review_timeout=args.review_timeout,
                                         review_max_turns=args.review_max_turns, start_after=args.start_after,
-                                        explore=args.explore)
+                                        explore=args.explore, ignore_limits=args.ignore_limits)
                 else:
                     result = engine.prepare()
                 if args.command in {"submit", "run", "review-candidate", "decide"} and (

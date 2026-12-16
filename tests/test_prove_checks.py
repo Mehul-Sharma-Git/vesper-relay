@@ -8,23 +8,23 @@ checks/; checks may be recorded only (`"blocking": false`, mutation scores)."""
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_planning
+
 from builder import qa
 from builder.brains import Selection
 from builder.contracts import BuilderError, inventory, validate
 from builder.planning import review_plan
-from builder.runner import Runner
-import test_planning
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 GATE = "from pathlib import Path\nimport sys\nassert 'VERSION_CHECK = True' in (Path(sys.argv[1]) / 'server.py').read_text()\n"
@@ -80,6 +80,14 @@ class PatchTests(unittest.TestCase):
     def test_a_hunk_that_does_not_match_is_refused_and_changes_nothing(self):
         with self.assertRaisesRegex(BuilderError, "does not apply"):
             qa.apply_patch(self.tree, "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-zwei\n+TWO\n")
+        self.assertEqual((self.tree / "a.txt").read_text(), "one\ntwo\nthree\n")
+
+    def test_a_patch_that_lists_a_file_twice_is_refused(self):
+        # PR #58's note: Git never writes one; applying it would silently keep only the second entry.
+        twice = ("--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+ONE\n"
+                 "--- a/a.txt\n+++ b/a.txt\n@@ -3 +3 @@\n-three\n+THREE\n")
+        with self.assertRaisesRegex(BuilderError, "twice"):
+            qa.apply_patch(self.tree, twice)
         self.assertEqual((self.tree / "a.txt").read_text(), "one\ntwo\nthree\n")
 
     def test_unsafe_paths_and_empty_patches_are_refused(self):
@@ -226,6 +234,93 @@ class ProveChecksTests(unittest.TestCase):
             self.project({"G_CMD": {"change.patch": BREAKS}}, gates=[{"id": "G_CMD", "command": command}])
             self.assertEqual(self.outcomes(self.runner.prove_checks())["G_CMD"], "proven")
 
+    def screens_run(self, said):
+        """A full-depth run with the design gates, whose screens check prints ``said`` and exits 1
+        when it holds FAIL, 2 when it holds CANNOT, else 0. Returns the file that holds ``said``."""
+        python = Path(sys.executable).name
+        command = [python, "-c", "import pathlib; assert 'VERSION_CHECK = True' in pathlib.Path('server.py').read_text()"]
+        screens = [python, "-c", ("import pathlib, sys; said = pathlib.Path('.vesper-design/screens.txt').read_text(); "
+                                  "print(said); sys.exit(2 if 'CANNOT' in said else 1 if 'FAIL' in said else 0)")]
+        path = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", os.defpath)
+        self.enterContext(mock.patch.dict(os.environ, {"PATH": path}))
+        self.enterContext(mock.patch.object(qa, "MOCKS_COMMAND", screens))
+        package = self.root / "checks" / "design-gates"
+        package.mkdir()
+        (package / "screens.txt").write_text(said)
+        self.project({"DESIGN_ANTIPATTERNS": {"change.patch": BREAKS}},
+                     gates=[{"id": "DESIGN_ANTIPATTERNS", "command": command,
+                             "overlay": {"from": "design-gates", "to": ".vesper-design"}}])
+        return package / "screens.txt"
+
+    def test_approved_screens_that_fail_the_design_rules_block_approval(self):
+        # P4-G finding 97: the screens are checked by the design gates' own dom rules before
+        # approval, so a rule the approved design fails is caught while the design can change.
+        said = self.screens_run("FAIL AP-05 Nested cards: home mock at 375px light\n")
+        proof = self.runner.prove_checks()
+        self.assertEqual(self.outcomes(proof), {"G": "missing", "DESIGN_ANTIPATTERNS": "proven"})
+        self.assertEqual(proof["mocks"]["exit_code"], 1)
+        self.assertIn("AP-05 Nested cards", (self.root / proof["mocks"]["log"]).read_text())
+        self.assertFalse(proof["passed"])
+        self.assertIn("Approved screens against the design gates' rules: fail (blocks approval; see "
+                      + proof["mocks"]["log"], self.runner.review_sheet())
+        self.critique()
+        with self.assertRaisesRegex(BuilderError, "The approved screens fail the design gates' own rules"):
+            self.runner.approve(self.runner.review()["digest"])
+        self.assertFalse(self.runner.state_file.exists())
+        said.write_text("design gate mocks: passed\n")
+        self.full()
+        proof = self.runner.prove_checks()
+        self.assertEqual((proof["mocks"]["exit_code"], proof["passed"]), (0, True))
+        (self.root / proof["mocks"]["log"]).write_text("edited\n")
+        self.critique()
+        with self.assertRaisesRegex(BuilderError, "Check proof evidence changed"):
+            self.runner.approve(self.runner.review()["digest"])
+        proof = self.runner.prove_checks()
+        self.critique()
+        self.runner.approve(self.runner.review()["digest"])
+        self.assertEqual(self.runner.state()["check_proof"]["mocks"]["exit_code"], 0)
+
+    def test_failing_screens_block_approval_at_skip_depth_too(self):
+        # Review note on PR #120: skip depth needs no proof, but a proof that shows failing screens still blocks.
+        self.screens_run("FAIL AP-05 Nested cards: home mock at 375px light\n")
+        test_planning.narrow(self.root)
+        self.runner.prove_checks()
+        with self.assertRaisesRegex(BuilderError, "The approved screens fail the design gates' own rules"):
+            self.runner.approve(self.runner.review()["digest"])
+
+    def test_a_run_with_design_gates_needs_its_screens_checked_at_skip_depth(self):
+        # Review round 2 on PR #120: skip depth needs no proof of the checks, but the screens must
+        # still be checked before approval (a design run can come out at skip depth).
+        self.screens_run("FAIL AP-05 Nested cards: home mock at 375px light\n")
+        test_planning.narrow(self.root)
+        with self.assertRaisesRegex(BuilderError, "run prove-checks so the approved screens are checked"):
+            self.runner.approve(self.runner.review()["digest"])
+        self.assertFalse(self.runner.state_file.exists())
+
+    def test_a_screens_check_that_could_not_run_says_so(self):
+        self.screens_run("CANNOT: config.json names no screens to check\n")
+        proof = self.runner.prove_checks()
+        self.assertEqual((proof["mocks"]["exit_code"], proof["passed"]), (2, False))
+        self.assertIn("Approved screens against the design gates' rules: could not run (blocks approval; see",
+                      self.runner.review_sheet())
+        self.critique()
+        with self.assertRaisesRegex(BuilderError, "The design gates could not check the approved screens"):
+            self.runner.approve(self.runner.review()["digest"])
+
+    def test_a_proof_made_before_the_screens_check_is_redone(self):
+        self.screens_run("design gate mocks: passed\n")
+        self.runner.prove_checks()
+        record = json.loads((self.runner.control / qa.RECORD).read_text())
+        self.critique()
+        for edited in ({key: value for key, value in record.items() if key != "mocks"}, {**record, "mocks": None}):
+            (self.runner.control / qa.RECORD).write_text(json.dumps(edited))
+            with self.assertRaisesRegex(BuilderError, "predates the check of the approved screens"):
+                self.runner.approve(self.runner.review()["digest"])
+
+    def test_a_run_without_design_gates_proves_no_screens(self):
+        self.project({"G": {"change.patch": BREAKS}})
+        self.assertIsNone(self.runner.prove_checks()["mocks"])
+
     def test_prove_checks_is_refused_after_approval(self):
         self.project()
         test_planning.narrow(self.root)
@@ -238,14 +333,14 @@ class ProveChecksTests(unittest.TestCase):
         self.project({"G": {"change.patch": COSMETIC}})
         command = [sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(self.root), "prove-checks",
                    "--sandbox", "none"]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertEqual(json.loads(done.stdout)["checks"][0]["outcome"], "passes_broken")
         (self.root / "checks" / "_broken" / "G" / "change.patch").write_text(BREAKS)
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual((done.returncode, json.loads(done.stdout)["passed"]), (0, True), done.stderr)
         helped = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "draft-checks", "--help"],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, check=False)
         self.assertIn("--brain", helped.stdout)
 
     def test_the_plan_sheet_shows_the_proof(self):
@@ -255,6 +350,32 @@ class ProveChecksTests(unittest.TestCase):
         sheet = self.runner.review_sheet()
         self.assertIn("Checks proven to fail: 1 of 2", sheet)
         self.assertIn("G2: no broken variant", sheet)
+
+
+class ScriptGateSetupTests(unittest.TestCase):
+    """P4-G finding 107: prove-checks gives a script gate build setup and a copy it may write."""
+
+    def test_a_script_gate_is_proven_after_build_setup(self):
+        from builder import qa
+        from builder.contracts import inventory
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checks, tree, logs, cache = root / "checks", root / "tree", root / "logs", root / "cache"
+            for folder in (checks, tree, logs, cache):
+                folder.mkdir()
+            (checks / "built.py").write_text(
+                "import pathlib, sys\n"
+                "root = pathlib.Path(sys.argv[1])\n"
+                "assert (root / 'node_modules' / 'marker').read_text() == 'set up', 'no build setup'\n"
+                "(root / 'dist').mkdir()\n")
+            (tree / "a.txt").write_text("a")
+            setup = ["python3", "-c", ("import pathlib; p = pathlib.Path('node_modules'); p.mkdir(); "
+                                       "(p / 'marker').write_text('set up')")]
+            contract = {"build": {"ignore": ["node_modules", "dist"], "setup": [setup]}}
+            code, log = qa.run_one({"id": "G", "script": "built.py"}, contract, checks, inventory(checks), tree,
+                                   logs, "base", None, cache)
+            self.assertEqual(code, 0, log.read_text())
+            self.assertEqual(sorted(path.name for path in tree.iterdir()), ["a.txt"])
 
 
 class RecordOnlyCheckTests(unittest.TestCase):

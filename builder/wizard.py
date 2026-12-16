@@ -5,15 +5,18 @@ enough; a different reviewer is optional), checks the sandbox engine and offers 
 and start commands, builds the sandbox image, walks through the sandbox login of each brain
 in use (secrets go to the macOS Keychain or the private secrets file, never the config), asks
 for the plan-usage reserve, writes the personal config, and finishes with `vesper doctor`.
+Each brain runs its adapter's default model (the AI's top model; for Codex its fast everyday
+model, owner 5 Dec 2026) unless the config names another (P4-T12); the wizard says
+which, and the config shows it as a comment.
 
 ``ask``, ``hidden`` (for secrets) and ``say`` are the terminal; tests pass scripted ones.
 Running commands for the user (Homebrew installs, ``colima start``, the image build) is
 always offered, never done without a yes, and never uses sudo.
 """
-from datetime import date
 import os
-from pathlib import Path
 import tempfile
+from datetime import date
+from pathlib import Path
 
 from .brains import ADAPTERS
 from .config import DEFAULTS, load_config, personal_path
@@ -68,6 +71,11 @@ def pick_brains(ask, say, probe):
     say("One AI is enough for every role; the reviewer stays independent through a fresh, read-only process.")
     main = choose(ask, say, "Which AI should do the work?", ADAPTERS, found[0] if found else next(iter(ADAPTERS)))
     reviewer = choose(ask, say, "Which AI should review? (optional: a different one)", ADAPTERS, main)
+    for name, use in ((WORKER_BRAIN, main), (REVIEWER_BRAIN, reviewer)):
+        top = ADAPTERS[use].top_model
+        if top:
+            say(f"Brain {name} runs {top} ({ADAPTERS[use].default_label} of {use}) by default; set model under "
+                f"[brains.{name}] to choose another.")
     return main, reviewer
 
 
@@ -163,14 +171,20 @@ def pick_reserve(ask, say):
         say("Please answer a whole number from 0 to 100.")
 
 
+def model_comment(use):
+    """The default model as a comment under a brain (P4-T12): uncomment and change it to choose another."""
+    top = ADAPTERS[use].top_model
+    return f'# model = "{top}"  # the default: {ADAPTERS[use].default_label} of {use}\n' if top else ""
+
+
 def config_text(main, reviewer, backend, reserve, today=None):
     roles = "".join(f'{role} = "{REVIEWER_BRAIN if role == "reviewer" else WORKER_BRAIN}"\n'
                     for role in sorted(PROFILES))
     return (f"# Personal Vesper Relay config, written by `vesper setup` on {(today or date.today()).isoformat()}.\n"
             "# Edit freely; `vesper config show` explains every value. Secrets never go here: they\n"
             "# live in the macOS Keychain or ~/.config/vesper/secrets.env (mode 600).\n\n"
-            f'[brains.{WORKER_BRAIN}]\nuse = "{main}"\n\n'
-            f'[brains.{REVIEWER_BRAIN}]\nuse = "{reviewer}"\n\n'
+            f'[brains.{WORKER_BRAIN}]\nuse = "{main}"\n{model_comment(main)}\n'
+            f'[brains.{REVIEWER_BRAIN}]\nuse = "{reviewer}"\n{model_comment(reviewer)}\n'
             f"[roles]\n{roles}\n"
             f'[sandbox]\nbackend = "{backend}"\n\n'
             f"[limits]\nreserve_percent = {reserve}\n")

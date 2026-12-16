@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corner Bakery</title>
+  <link rel="stylesheet" href="/src/tokens.css">
+  <link rel="stylesheet" href="/src/app.css">
+  <style>
+    .card, .tile, .disc, .btn { border: var(--border-width) solid var(--color-muted); border-radius: var(--radius-sm); }
+    .card { background: var(--color-raised); padding: var(--space-4); max-width: 24rem; }
+    h2 { font-family: var(--font-display); }
+    .tile { display: block; background: var(--color-raised); padding: var(--space-2); }
+    .disc { display: inline-block; width: var(--size-spinner); height: var(--size-spinner); background: var(--color-surface); }
+    .btn { display: inline-block; background: var(--color-accent); color: var(--color-on-accent); padding: var(--space-2); }
+  </style>
+</head>
+<body>
+  <header><strong>Corner Bakery</strong></header>
+  <main>
+    <h1>Bread out of the oven at 7:00</h1>
+    <!-- Controls inside a card are not nested cards: a button, a link styled as one, and a
+         radio tile whose indicator disc has its own border and fill. -->
+    <section class="card" aria-labelledby="order-h">
+      <h2 id="order-h">Set a loaf aside</h2>
+      <button type="button">Set it aside</button>
+      <a class="btn" href="#map">Get directions</a>
+    </section>
+    <fieldset>
+      <legend>Size</legend>
+      <label class="tile"><input type="radio" name="size" checked> <span class="disc" aria-hidden="true"></span> Small</label>
+      <label class="tile"><input type="radio" name="size"> <span class="disc" aria-hidden="true"></span> Large</label>
+    </fieldset>
+  </main>
+</body>
+</html>

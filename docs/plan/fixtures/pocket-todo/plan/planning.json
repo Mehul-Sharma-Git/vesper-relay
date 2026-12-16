@@ -16,7 +16,7 @@
   "architecture": {
     "owner": "technical-lead",
     "author": "architecture-session",
-    "revision": "a65ffd721b3c4c0c932c290f27bd30631c659c3cf2f4923befb5c060a65316a2",
+    "revision": "ac995a5e703ab722e531ad74a2be511c98c001308d12b51ae44b3205b8747dc7",
     "artifact": "architecture.md",
     "inputs": [
       "product.md",
@@ -979,6 +979,44 @@
     {
       "name": "UI",
       "goal": "J_UI: the browser UI against the approved API, direction B, phone and laptop"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_API",
+        "J_UI"
+      ],
+      "recommended": "Python standard library server, SQLite and static files",
+      "alternatives": [
+        "Default stack: Go API, Vite + React + TypeScript"
+      ]
+    },
+    {
+      "id": "database",
+      "record": "ADR-0002",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "SQLite file on the laptop",
+      "alternatives": [
+        "Neon Free (hosted Postgres)",
+        "Supabase Free (hosted Postgres)",
+        "Turso Free (hosted SQLite)"
+      ]
+    },
+    {
+      "id": "hosting",
+      "record": "ADR-0003",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "Not hosted: the laptop runs server.py",
+      "alternatives": [
+        "Render free web service for the API, Vercel Hobby for the page"
+      ]
     }
   ]
 }

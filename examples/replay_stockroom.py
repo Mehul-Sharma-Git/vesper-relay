@@ -3,11 +3,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -24,7 +23,7 @@ def replay(destination):
         # A replay has no person at hand: protected actions go to the test-only stand-in (P2-T2).
         env = dict(os.environ, VESPER_TEST_CONFIRMER=str(EXAMPLES / "stand_in_confirmer.py"))
         result = subprocess.run([sys.executable, "-B", str(ROOT / "build_local.py"),
-                                 "--project", str(project), *args], capture_output=True, text=True, env=env)
+                                 "--project", str(project), *args], capture_output=True, text=True, env=env, check=False)
         if result.returncode != exit_code:
             raise RuntimeError(result.stderr or result.stdout)
         return json.loads(result.stdout)

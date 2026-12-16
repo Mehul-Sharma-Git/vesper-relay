@@ -1,16 +1,22 @@
 """Turn a reproduced Vesper defect into an isolated, reviewed Git commit."""
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
-import sys
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
 from .brains import ADAPTERS
-from .contracts import BuilderError, fingerprint, inventory, nonempty, read_json, require, review_bundle, safe_path
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    nonempty,
+    read_json,
+    require,
+    review_bundle,
+    safe_path,
+)
 from .git_bridge import change, file_entries, git, git_file_entries
-
 
 REPRO = "vesper_repro.py"
 RESULT_PREFIX = "VESPER_REPRO "
@@ -53,7 +59,8 @@ def repair_paths(paths):
 def incident_report(runner):
     labels = {"scope": "worker scope", "check": "failed acceptance evidence", "review": "review finding",
               "integrity": "snapshot or workspace integrity", "environment": "environment or runner I/O",
-              "provider": "provider or launcher", "interrupted": "interrupted execution"}
+              "provider": "provider or launcher", "interrupted": "interrupted execution",
+              "dependencies": "a package no owner decision approves"}
     incidents = []
     for attempt in runner.status().get("attempts", []):
         if attempt["outcome"] == "accepted":

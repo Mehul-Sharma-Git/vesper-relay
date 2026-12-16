@@ -4,9 +4,9 @@ The commands for each kind of AI live in ``builder/brains/`` (P1-T8). Brain outp
 diagnostic only."""
 import json
 import os
-from pathlib import Path
 import re
 import shlex
+from pathlib import Path
 
 from .contracts import require, reviewed_text
 from .playbook import matching_guidance
@@ -47,19 +47,31 @@ REASONING_FIELDS = ("Understanding", "Assumptions", "Options considered", "Choic
 # or at its first field, and ends at the blank line after its last field has content, at a
 # heading, or at the end of the message. Review of PR #56: the hand-off may follow the note with
 # no heading, and a note in another form must not reach the reviewer either.
-NOTE_MARKER = re.compile(r"^[ \t>#*_-]*reasoning note\b", re.I)
+NOTE_MARKER = re.compile(r"^[ \t>#*_-]*reasoning note\b", re.IGNORECASE)
 ANY_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]")
 FIELD_LABEL = r"^[ \t]*(?:[-*+][ \t]+)?[*_]*({})[*_]*[ \t]*:[*_]*"
-FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.I)
-LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.I)
+FIELD_LINE = re.compile(FIELD_LABEL.format("|".join(map(re.escape, REASONING_FIELDS))), re.IGNORECASE)
+LAST_FIELD = re.compile(FIELD_LABEL.format(re.escape(REASONING_FIELDS[-1])), re.IGNORECASE)
 HANDOFF_PROMPT = ("In your final summary, label each factual claim [verified], [inferred] or [assumed], as the "
                   "critical-thinking skill describes. Write one claim per bullet, with its label on the same "
                   "line as the claim. The independent reviewer checks the labelled claims against the evidence.")
+# P4-T9: a worker given the typed hand-off tool hands off through it; the final message is the
+# fallback when the call fails.
+TOOL_HANDOFF_PROMPT = ("When your work is done, call the submit_handoff tool once: a short summary, then each factual "
+                       "claim about your work labelled verified, inferred or assumed, as the critical-thinking skill "
+                       "describes, with its evidence (the command and its result, or the file you read). The "
+                       "independent reviewer checks those claims against the evidence. If the tool refuses your "
+                       "input, fix what its error names and call it again. After the call, finish with your "
+                       "final summary as usual, with any section your role asks for (such as ## Design deviations). "
+                       "If the tool is unavailable, label each claim in that final summary instead: one claim per "
+                       "bullet, with [verified], [inferred] or [assumed] on the same line.")
 # What the reviewer gets: the hand-off's labelled claims, never the reasoning (00-context, "One AI
 # is enough": no access to the worker's reasoning; owner, 21 Nov 2026).
-CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.I)
+CLAIM_LABEL = re.compile(r"\[(?:verified|inferred|assumed)\b[^\]\n]*\]", re.IGNORECASE)
 CLAIMS_LIMIT = 60
 CLAIM_LENGTH = 500
+# Ends a claim cut to CLAIM_LENGTH, before the label it keeps (finding 73, PR #69's note).
+CUT_MARK = " …(cut)"
 LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 
 
@@ -139,7 +151,9 @@ def group_end(lines, index, inside):
     if LIST_ITEM.match(line):
         depth, items = indent(line), False
     elif (line.rstrip(" \t*_").endswith(":") and start < len(lines) and start not in inside
-          and LIST_ITEM.match(lines[start])):
+          and LIST_ITEM.match(lines[start]) and indent(lines[start]) >= indent(line)):
+        # Only a list at the line's own depth or deeper is its list; a shallower one is a new
+        # topic (PR #73's note; owner, 5 Dec 2026).
         depth, items = indent(lines[start]), True  # the list's own items belong to the group
     else:
         return start
@@ -168,7 +182,7 @@ def labelled_claims(text):
     the lines that belong to it (see group_end; P3-T1d, finding 70); a label alone on its line
     labels the list item above it with every line nested under that item (P3-T1c, finding 67).
     Either way the lines are joined into one claim. A lone label with no list item to attach to is
-    left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH, at most
+    left out and counted, never sent bare. Each claim is cut to CLAIM_LENGTH (see cut), at most
     CLAIMS_LIMIT."""
     lines = (text or "").replace("\u2019", "'").splitlines()
     inside = {index for start, end in note_spans(lines) for index in range(start, end)}
@@ -185,12 +199,81 @@ def labelled_claims(text):
             left_out += 1
             continue
         claims.append(" ".join(part.strip() for part in lines[start:index + 1] if part.strip()))
-    return [claim[:CLAIM_LENGTH] for claim in claims][:CLAIMS_LIMIT], left_out
+    return [cut(claim) for claim in claims][:CLAIMS_LIMIT], left_out
+
+
+def cut(claim):
+    """A claim of at most CLAIM_LENGTH characters. A longer one ends with CUT_MARK, and keeps its
+    last label when the cut would drop it (a lone label closes its group; finding 73)."""
+    if len(claim) <= CLAIM_LENGTH:
+        return claim
+    labels = CLAIM_LABEL.findall(claim)
+    room = CLAIM_LENGTH - len(CUT_MARK)
+    if labels and not CLAIM_LABEL.search(claim[:room]):
+        tail = " " + labels[-1]
+        if len(tail) > room // 2:  # a long label keeps only its kind, so the cap holds (review of PR #89)
+            tail = " [" + re.match(r"\[(\w+)", labels[-1]).group(1).lower() + "]"
+        return claim[:room - len(tail)] + CUT_MARK + tail
+    return claim[:room] + CUT_MARK
 
 
 def handoff_claims(text):
     """The labelled claims of a worker's final message (see labelled_claims)."""
     return labelled_claims(text)[0]
+
+
+# P4-T4: a frontend worker that departs from the approved design on purpose says so under this
+# heading, one list item each; the designer's review decides each one.
+DEVIATIONS_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+design deviations[ \t:]*$", re.IGNORECASE)
+DEVIATIONS_LIMIT = 20
+DEVIATION_LENGTH = 600
+NOTHING = re.compile(r"^(?:none|nothing|n/?a|no deviations?)[ \t.!]*$", re.IGNORECASE)
+
+
+def design_deviations(text):
+    """The deviations in the final message's `## Design deviations` section (any heading level).
+    A list item is one deviation with the lines under it, nested items included (a blank line
+    inside it keeps it whole); an item at its own depth or shallower starts the next. Prose is one
+    deviation per paragraph, and prose after a blank line below an item is its own. The sentence
+    that introduces a list ("Two deviations:", even wrapped onto two lines) is not a deviation, and
+    neither is "None". Each is joined into one line, at most DEVIATIONS_LIMIT, each cut to
+    DEVIATION_LENGTH."""
+    lines = (text or "").replace("\u2019", "'").splitlines()
+    start = next((index + 1 for index, line in enumerate(lines) if DEVIATIONS_HEADING.match(line)), None)
+    if start is None:
+        return []
+    end = next((index for index in range(start, len(lines)) if ANY_HEADING.match(lines[index])), len(lines))
+    chunks, kind, depth, blank = [], None, 0, False  # chunks: [kind, lines], kind "item" or "prose"
+    for line in lines[start:end]:
+        if not line.strip():
+            blank = True
+            if kind == "prose":
+                kind = None
+            continue
+        listed = bool(LIST_ITEM.match(line))
+        if listed and (kind != "item" or indent(line) <= depth):
+            chunks.append(["item", [LIST_ITEM.sub("", line, count=1).strip()]])
+            kind, depth = "item", indent(line)
+        elif kind == "prose" or (kind == "item" and (listed or not blank or indent(line) > depth)):
+            # Prose goes on until a blank line; an item takes its nested lines, and a line after
+            # a blank line only when it is indented under the item.
+            chunks[-1][1].append(line.strip())
+        else:
+            chunks.append(["prose", [line.strip()]])
+            kind = "prose"
+        blank = False
+    for index, (kind, parts) in enumerate(chunks):
+        if kind == "prose" and index + 1 < len(chunks) and chunks[index + 1][0] == "item" \
+                and parts[-1].endswith(":"):
+            # Drop the introducing sentence: its line ending in ":" and the lines of that sentence
+            # above it; an earlier sentence (ending . ! or ?) is a deviation of its own.
+            parts.pop()
+            while parts and not parts[-1].endswith((".", "!", "?")):
+                parts.pop()
+    found = [" ".join(parts) for _, parts in chunks if parts]
+    found = [item for item in found if not NOTHING.match(item)]
+    return [item if len(item) <= DEVIATION_LENGTH else item[:DEVIATION_LENGTH - len(CUT_MARK)] + CUT_MARK
+            for item in found][:DEVIATIONS_LIMIT]
 
 
 def gate_lines(gates):
@@ -207,21 +290,22 @@ def gate_lines(gates):
 
 
 def worker_prompt(contract, job, plans, manifest, failure, intake=None, specialist=None, planning=None,
-                  shell=False, gates=(), origin=None, knowledge_path=None):
+                  shell=False, gates=(), origin=None, knowledge_path=None, typed_handoff=False):
     """The job brief. ``shell`` (granted only inside a real sandbox) adds the run-your-code
     instruction. ``gates`` are the checks this job must pass, copied into the workspace under
     GATES_DIR; ``failure`` is every earlier failure of the job and ``origin`` says which files
     the workspace starts from. The brief carries the top passages of the role's frozen pack for the
-    goal; ``knowledge_path`` is where the run's frozen packs are readable (/knowledge in the sandbox)."""
+    goal; ``knowledge_path`` is where the run's frozen packs are readable (/knowledge in the sandbox).
+    ``typed_handoff`` (P4-T9) asks for the hand-off through the submit_handoff tool."""
     ids = set(job["checks"])
     requirements = [item for item in contract["requirements"] if ids.intersection(item["checks"])]
     sections = [
         f"Job {job['id']} | Role {job['role']}\n{job['goal']}",
-        "You are in a disposable product workspace. Edit only the approved writable paths. "
+        ("You are in a disposable product workspace. Edit only the approved writable paths. "
         "Use workspace files as context. Keep secrets and external actions out of this job. "
         "The coordinator independently checks and publishes your changes. "
-        "Finish with a short summary or explain the blocker.",
-        HANDOFF_PROMPT,
+        "Finish with a short summary or explain the blocker."),
+        TOOL_HANDOFF_PROMPT if typed_handoff else HANDOFF_PROMPT,
         *([SHELL_PROMPT] if shell else []),
         "Approved contract (task subset)\n" + json.dumps({
             "title": contract["title"], "delivery": contract["delivery"], "requirements": requirements,

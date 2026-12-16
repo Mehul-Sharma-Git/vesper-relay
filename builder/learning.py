@@ -1,8 +1,8 @@
 """Local feedback from verified runs. Only shipped, typed rules become guidance."""
-from collections import Counter
-from contextlib import contextmanager
 import fcntl
 import os
+from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 from .contracts import read_json, require

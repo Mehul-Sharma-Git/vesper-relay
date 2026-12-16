@@ -1,11 +1,11 @@
 """Materialize a Git baseline and deliver a guarded patch to its checkout."""
-from hashlib import sha256
 import os
-from pathlib import Path
 import shutil
 import stat
 import subprocess
 import tempfile
+from hashlib import sha256
+from pathlib import Path
 
 from .contracts import BuilderError, inventory, require, safe_path
 
@@ -18,7 +18,7 @@ def git(cwd, *args, data=None, valid=(0,), index_file=None):
         env["GIT_INDEX_FILE"] = str(index_file)
     try:
         result = subprocess.run(["git", "--literal-pathspecs", "-C", str(cwd), *args],
-                                input=data, capture_output=True, timeout=120, env=env)
+                                input=data, capture_output=True, timeout=120, env=env, check=False)
     except FileNotFoundError as exc:
         raise BuilderError("Git is required for repository mode") from exc
     except subprocess.TimeoutExpired as exc:
@@ -72,9 +72,11 @@ def file_entries(contents):
 def change(runner, state, meta):
     require(runner.status()["status"] == "complete", "Finish verification before reviewing a Git patch")
     before = runner.control / "snapshots" / state["approval_id"]
-    after = runner.snapshot(state)
+    # The accepted snapshot plus the approved plan's decision records under docs/adr/ (P4-T7), so the
+    # reviewed patch and its digest cover the records too.
+    after = runner.delivery(state)
     require(inventory(before) == state["bundle"]["seed"], "Original Git baseline has changed")
-    before_entries, after_entries = state["bundle"]["seed"], runner.check_snapshot(state)
+    before_entries, after_entries = state["bundle"]["seed"], inventory(after)
     old, new = file_entries(before_entries), file_entries(after_entries)
     paths = sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
     require(paths, "Verified snapshot has no Git file changes")
@@ -103,7 +105,7 @@ def apply_change(runner, state, meta, approved_digest):
     from .sheets import patch_sheet
     head = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD", valid=(0, 1)).decode().strip()
     sheet = patch_sheet(repository_store(), str(repo), head or f"detached at {meta['commit'][:12]}", summary,
-                        runner.control / "snapshots" / state["approval_id"], runner.snapshot(state), state)
+                        runner.control / "snapshots" / state["approval_id"], runner.delivery(state), state)
     confirmation = confirm("apply-patch", str(repo), summary["digest"], sheet)
     require(repository(repo) == meta, "Repository HEAD changed while the patch was being confirmed")
     old = file_entries(state["bundle"]["seed"])

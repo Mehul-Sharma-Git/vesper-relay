@@ -1,17 +1,21 @@
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.contracts import BuilderError
-from builder.brains import ADAPTERS, Brain, LEGACY, command as brain_command
-from builder.review_gate import decode_provider_report, prompt, report_schema
+from typing import ClassVar
+
 import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
+from builder.brains import ADAPTERS, LEGACY, Brain
+from builder.brains import command as brain_command
+from builder.contracts import BuilderError
+from builder.review_gate import decode_provider_report, prompt, report_schema
 
 REPLIES = ROOT / "docs/plan/fixtures/pocket-todo/reviewer-replies"
 STRICT_ENDING = "Return only the JSON object. No text before or after it."
@@ -146,7 +150,7 @@ class PlanReportSchemaTests(unittest.TestCase):
 
 
 class ReviewerCommandTests(unittest.TestCase):
-    schema = {"type": "object", "required": ["verdict"]}
+    schema: ClassVar[dict] = {"type": "object", "required": ["verdict"]}
 
     def command(self, name, operation="reviewer", schema=None, launcher=None):
         adapter = LEGACY[name]
@@ -237,6 +241,9 @@ class PlanCritiqueStrictOutputTests(unittest.TestCase):
         self.assertIn("never a folder", seen["prompt"])
         # P1-G: Codex twice blocked a plan because it read the role revision as an architecture digest.
         self.assertIn(PLANNING_NOTE, seen["prompt"])
+        # P4-T7: the critic checks the plan follows or supersedes earlier decision records.
+        for words in ("seed/docs/adr/", "Supersedes: ADR-NNNN", "takes silence as a choice"):
+            self.assertIn(words, seen["prompt"])
         # P1-G: each critique round found new items of the same kinds, and Claude and Codex
         # disagreed on what blocks; the critic now sweeps each kind and blocks by a stated rule.
         for kind in ("who and what can reach the system", "concurrent changes to the same record",

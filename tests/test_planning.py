@@ -1,21 +1,21 @@
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
 from build_local import initialize
 from builder.brains import ADAPTERS, Brain
 from builder.contracts import BuilderError
 from builder.runner import Runner
 from builder.team import profile
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
-
 
 SKIP_SECTIONS = ("problem", "assumptions", "estimate")
 FOCUSED_SECTIONS = ("risks", "stack", "threat_model", "reachability", "concurrency", "failure_paths")
-FULL_SECTIONS = ("options", "components", "phases")
+FULL_SECTIONS = ("options", "components", "phases", "decisions")
 
 
 def skip_sections(jobs=1):
@@ -48,7 +48,41 @@ def full_sections():
                                        {"name": "Row lock", "tradeoffs": "Blocks the second device"}],
                         "recommendation": "Version column", "reason": "No waiting, detects stale writes"},
             "components": components,
-            "phases": [{"name": "Fix", "goal": "Restore the version check"}]}
+            "phases": [{"name": "Fix", "goal": "Restore the version check"}],
+            # P4-T6: the owner's decisions (none pending for this fix; tests/test_planner_role.py).
+            "decisions": []}
+
+
+# P4-T7: a full-depth architecture artifact follows the options-memo and component-table templates.
+FULL_ARCHITECTURE = """# Architecture
+
+## Options memo
+
+### Numbers
+- Users: one owner, two devices.
+- Requests: about 20 a minute at peak.
+- Storage: 5,000 rows, under 2 MB a year.
+- Hosting fit: not hosted; a laptop.
+
+### Approaches
+| Approach | Tradeoffs |
+| --- | --- |
+| Version column | One integer per row |
+| Row lock | Blocks the second device |
+
+### Recommendation
+Version column, because nothing waits.
+
+## Components
+| Component | Decision | Why |
+| --- | --- | --- |
+| Cache | no | Reads are cheap |
+| Queue | no | Nothing outlives a request |
+| CDN | no | Local only |
+| Realtime | no | Reload is enough |
+| Search | no | Short lists |
+| Storage | now | Neon Postgres (ADR-0001) |
+"""
 
 
 def narrow(root, version=2):
@@ -93,6 +127,7 @@ class PlanningTests(unittest.TestCase):
         data["handoff"] = {"canonical_contract": "architecture.md", "acknowledged_by": ["backend", "qa"]}
         if version == 2:
             data.update(focused_sections(), **full_sections())
+            (self.root / "plan" / "architecture.md").write_text(FULL_ARCHITECTURE)
         self.write(data)
         return data
 
@@ -136,6 +171,28 @@ class PlanningTests(unittest.TestCase):
         state = self.runner.state()
         self.assertEqual(state["bundle"]["planning"]["depth"], "skip")
         self.assertIn("reviewer", state["bundle"]["team"])
+
+    def test_a_finding_may_cite_an_item_id_in_a_supplied_file(self):
+        # Finding 72: a critique citing plan/architecture.md:A11 was refused and cost an attempt.
+        from builder.contracts import review_bundle
+        from builder.planning import validate_critique
+        self.full()
+        packet = self.runner.review()["packet_digest"]
+        _, bundle = review_bundle(self.root, include_critique=False)
+        report = self.report("request_changes")
+        report["packet_digest"] = packet
+        for path in ("plan/architecture.md:A11", "plan/architecture.md:C5-C8", "architecture.md:A9",
+                     "plan/architecture.md:12-20", "plan/architecture.md", "plan/contract.json:J",
+                     "plan/contract.json:J_API", "checks/gate.py:G_API", "plan/planning.json:RISK1",
+                     "plan/architecture.md:R-1"):
+            with self.subTest(path=path):
+                report["findings"][0]["path"] = path
+                validate_critique(report, bundle, packet)
+        for path in ("plan/missing.md:A11", "plan/architecture.md:A11:extra", "plan/missing.md:J_API",
+                     "plan/architecture.md:"):
+            with self.subTest(path=path), self.assertRaisesRegex(BuilderError, "cite a supplied file"):
+                report["findings"][0]["path"] = path
+                validate_critique(report, bundle, packet)
 
     def test_backend_security_requires_architect_and_critique(self):
         data = narrow(self.root)

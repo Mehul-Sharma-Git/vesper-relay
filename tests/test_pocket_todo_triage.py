@@ -5,16 +5,16 @@ Every finding the owner accepted in the four P2-G Pocket Todo runs (exported to
 gate assertion that now catches it, **covered** names the assertion that already did, and a **risk**
 cites the decision or plan item that keeps it out of the gates. The plan's two failure-path matrices
 (`plan/acceptance.md` and `planning.json`'s `failure_paths`) stay row for row in step."""
-from collections import Counter
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
@@ -40,6 +40,13 @@ def triage_rows():
         if line.startswith("| 2026-") and len(cells) == 5:
             rows.append(dict(zip(("run", "id", "group", "decision", "basis"), cells)))
     return rows
+
+
+class KeyboardStepTests(unittest.TestCase):
+    def test_the_focus_step_tabs_until_the_toggle_has_focus(self):
+        # PR #61's note: a skip link before the toggle must not fail the browser gate.
+        text = (FIXTURE / "checks" / "browser.py").read_text()
+        self.assertIn("for _ in range(", text[text.index("keyboard focus is visible"):][:600])
 
 
 class TriageTableTests(unittest.TestCase):
@@ -112,7 +119,7 @@ class GateMessageTests(unittest.TestCase):
             page = candidate / "index.html"
             page.write_text(page.read_text().replace("<button ", '<button onclick="go()" ', 1))
             done = subprocess.run([sys.executable, "-B", str(FIXTURE / "checks" / "ui.py"), str(candidate)],
-                                  capture_output=True, text=True, timeout=60)
+                                  capture_output=True, text=True, timeout=60, check=False)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("AssertionError: No inline style or handlers: ['button onclick']", done.stderr)
 

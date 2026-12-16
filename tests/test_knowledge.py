@@ -1,29 +1,28 @@
 """Knowledge packs (P3-T2): front matter, BM25 search over paragraphs, the top passages in the
 worker's brief with the pack mounted read-only at /knowledge, the pack in the role's revision,
 and a staleness warning for facts not rechecked in 180 days."""
-from datetime import date, timedelta
-import io
 import json
-import os
-from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import warnings
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+import test_agent_foundation as foundation
+
 from builder import knowledge, team
-from builder.brains import Selection
 from builder.contracts import BuilderError
 from builder.providers import worker_prompt
 from builder.sandbox import agent_job
-import test_agent_foundation as foundation
 
 TODAY = date.today().isoformat()
 
@@ -54,7 +53,8 @@ class FrontMatterTests(unittest.TestCase):
         meta, body = knowledge.front_matter(CORPUS["csrf.md"], "csrf.md")
         self.assertEqual(meta["title"], "CSRF and Origin")
         self.assertEqual(meta["tags"], ["security", "web"])
-        self.assertEqual(meta["last_checked"], date.today())
+        # The page carries TODAY from import time: a run that crosses midnight must not fail.
+        self.assertEqual(meta["last_checked"], date.fromisoformat(TODAY))
         self.assertEqual(meta["sources"], ["https://owasp.org/www-community/attacks/csrf"])
         self.assertTrue(body.startswith("# CSRF and Origin"))
         block = page("Body\n", sources="\n  - https://a.example/one\n  - https://b.example/two")
@@ -159,17 +159,19 @@ class PromptTests(unittest.TestCase):
         brief = self.brief({**team.profile("backend"), "knowledge": many}, knowledge_path="/knowledge")
         self.assertEqual(knowledge.PROMPT_PASSAGES, 5)
         self.assertEqual(brief.count("Origin check number"), 5)
-        self.assertNotIn("Knowledge passages", self.brief(team.profile("backend")))
+        # P4-T5 gave the backend a pack; the frontend still has none.
+        self.assertNotIn("Knowledge passages", self.brief(team.profile("frontend")))
         unrelated = {"x.md": page("# Fonts\n\nPick two typefaces.\n")}
         self.assertNotIn("Knowledge passages", self.brief({**team.profile("backend"), "knowledge": unrelated},
                                                           knowledge_path="/knowledge"))
 
     def test_a_role_without_a_pack_still_learns_where_the_packs_are(self):
-        # Review of PR #57: a backend worker can read the reviewer's failure catalogue too.
-        brief = self.brief(team.profile("backend"), knowledge_path="/knowledge")
+        # Review of PR #57: a worker can read the reviewer's failure catalogue too. The frontend has
+        # no pack of its own (the backend has had one since P4-T5).
+        brief = self.brief(team.profile("frontend"), knowledge_path="/knowledge")
         self.assertNotIn("Knowledge passages", brief)
         self.assertIn("read-only in /knowledge/", brief)
-        self.assertNotIn("/knowledge", self.brief(team.profile("backend")))
+        self.assertNotIn("/knowledge", self.brief(team.profile("frontend")))
 
     def test_the_reviewer_prompt_names_the_packs_only_when_mounted(self):
         from builder.review_gate import prompt
@@ -198,7 +200,7 @@ class FingerprintTests(unittest.TestCase):
     def test_a_pack_file_change_changes_the_role_revision(self):
         before = team.profile("qa")
         self.assertTrue(before["knowledge"])
-        name = sorted(before["knowledge"])[0]
+        name = min(before["knowledge"])
         path = self.team / "knowledge" / "qa" / name
         path.write_text(path.read_text() + "\nOne more line.\n")
         after = team.profile("qa")
@@ -207,12 +209,12 @@ class FingerprintTests(unittest.TestCase):
         self.assertEqual(after["knowledge"][name], path.read_text())
 
     def test_a_role_without_a_pack_keeps_its_revision(self):
-        # The approved Pocket Todo plan names the technical-lead revision (verify-facts.sh).
-        before = team.profile("technical-lead")
+        # The frontend has no pack (the technical lead got one in P4-T7).
+        before = team.profile("frontend")
         self.assertNotIn("knowledge", before)
         (self.team / "knowledge" / "designer").mkdir(parents=True, exist_ok=True)
         (self.team / "knowledge" / "designer" / "a.md").write_text(CORPUS["logs.md"])
-        self.assertEqual(team.profile("technical-lead")["revision"], before["revision"])
+        self.assertEqual(team.profile("frontend")["revision"], before["revision"])
         self.assertIn("a.md", team.profile("designer")["knowledge"])
 
     def test_the_frozen_team_binds_every_pack(self):
@@ -226,8 +228,9 @@ class FingerprintTests(unittest.TestCase):
         self.assertNotIn("knowledge", team.freeze_team(contract))
 
     def test_the_tree_refuses_a_linked_pack_folder(self):
-        (self.team / "knowledge" / "designer").symlink_to(self.team / "knowledge" / "qa")
-        with self.assertRaisesRegex(BuilderError, "designer"):
+        # A folder name no role has (since P4-T1 the designer has a real pack).
+        (self.team / "knowledge" / "linked").symlink_to(self.team / "knowledge" / "qa")
+        with self.assertRaisesRegex(BuilderError, "linked"):
             knowledge.tree(self.team / "knowledge")
 
 
@@ -267,6 +270,136 @@ class ShippedPackTests(unittest.TestCase):
         self.assertIn("csrf", (hits[0]["heading"] + hits[0]["text"]).lower())
 
 
+DESIGNER_FILES = {
+    "typography.md", "color.md", "layout-patterns.md", "motion.md", "motion-library-notes.md", "data-viz.md",
+    "component-map.md", "anti-patterns.md", "references.md",
+    # The plan's directions/ playbooks, one flat file each: a pack is one folder of *.md files (P3-T2).
+    "directions-local-business.md", "directions-saas.md", "directions-portfolio.md", "directions-dashboard.md",
+    "directions-content-site.md"}
+ANTI_PATTERN = re.compile(r"^## (AP-\d{2}) (.+)$", re.MULTILINE)
+JSON_BLOCK = re.compile(r"^```json\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
+# Patterns run in Python here and in TypeScript in the P4-T3 gate: no lookbehind, named groups
+# or inline flags, which the two engines spell differently (ignore_case is a field instead).
+NOT_PORTABLE = re.compile(r"\(\?(?!:|=|!)|\\[AZz]|\\[pP]\{")
+
+
+def anti_patterns():
+    """The anti-pattern entries as {id: (title, section text)}, in file order."""
+    text = knowledge.front_matter(knowledge.pack("designer")["anti-patterns.md"], "anti-patterns.md")[1]
+    heads = list(ANTI_PATTERN.finditer(text))
+    return {head.group(1): (head.group(2), text[head.end():heads[index + 1].start() if index + 1 < len(heads)
+                                                else len(text)])
+            for index, head in enumerate(heads)}
+
+
+def flags(rule):
+    return re.IGNORECASE if rule.get("ignore_case") else 0
+
+
+def share(rule, texts):
+    """(count of the rule's pattern, its share of the `among` matches) across the texts."""
+    hits = sum(len(re.findall(rule["pattern"], text, flags(rule))) for text in texts)
+    among = sum(len(re.findall(rule["among"], text, flags(rule))) for text in texts)
+    return hits, hits / among if among else 0.0
+
+
+class DesignerPackTests(unittest.TestCase):
+    """P4-T1: the designer's knowledge pack, and anti-pattern rules the design gates (P4-T3) can run."""
+
+    def test_the_pack_has_every_planned_file_with_valid_front_matter(self):
+        files = knowledge.pack("designer")
+        self.assertEqual(set(files), DESIGNER_FILES)
+        for name, text in files.items():
+            meta = knowledge.front_matter(text, name)[0]
+            self.assertTrue(meta["licence"].strip(), name)
+            self.assertGreaterEqual(meta["last_checked"].year, 2026, name)
+
+    def test_the_pack_covers_the_plan(self):
+        files = {name: text.lower() for name, text in knowledge.pack("designer").items()}
+        topics = {
+            "typography.md": ("pairing", "type scale", "measure", "inter", "roboto", "arial"),
+            "color.md": ("neutral", "accent", "semantic", "contrast", "dark mode", "4.5:1"),
+            "layout-patterns.md": ("landing", "pricing", "feature", "dashboard", "form", "settings", "onboarding",
+                                   "empty state", "narrow", "wide"),
+            "motion.md": ("duration", "easing", "enter", "exit", "layout", "scroll", "reduced motion",
+                          "transform", "opacity"),
+            "motion-library-notes.md": ("motion/react", "animatepresence", "anime.js", "v4", "createtimeline",
+                                        "migration"),
+            "data-viz.md": ("area", "bar", "candlestick", "choropleth", "composed", "funnel", "gauge", "line",
+                            "live line", "pie", "radar", "ring", "scatter", "sankey", "density"),
+            "component-map.md": ("shadcn", "@kokonutui", "@bklit", "react aria", "custom", "licence",
+                                 "accessib", "bklit studio", "kokonut ui pro", "motion+"),
+            "references.md": ("brief", "mobbin", "never copy"),
+        }
+        for name, words in topics.items():
+            for word in words:
+                with self.subTest(file=name, topic=word):
+                    self.assertIn(word, files[name])
+        for kind in ("local-business", "saas", "portfolio", "dashboard", "content-site"):
+            text = files[f"directions-{kind}.md"]
+            for part in ("audience", "jobs", "directions that work", "traps"):
+                with self.subTest(file=kind, part=part):
+                    self.assertIn(part, text)
+
+    def test_kb_search_for_a_pricing_page_returns_layout_guidance(self):
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
+                                 "designer", "pricing page"], capture_output=True, text=True, check=True)
+        top = json.loads(result.stdout)["passages"][0]
+        self.assertEqual(top["file"], "layout-patterns.md")
+        self.assertIn("pricing", (top["heading"] + top["text"]).lower())
+
+    def test_the_named_generic_looks_are_all_listed(self):
+        titles = " ".join(title for title, _ in anti_patterns().values()).lower()
+        for look in ("indigo", "purple", "gradient", "centred hero", "three identical cards", "stock shadcn",
+                     "emoji", "nested cards", "grey text on colour", "default fonts", "rounded-lg"):
+            self.assertIn(look, titles)
+
+    def test_every_anti_pattern_has_a_machine_check_or_is_review_only(self):
+        entries = anti_patterns()
+        self.assertGreaterEqual(len(entries), 12)
+        self.assertEqual(len(entries), len(ANTI_PATTERN.findall(knowledge.pack("designer")["anti-patterns.md"])),
+                         "anti-pattern ids repeat")
+        for ident, (title, section) in entries.items():
+            with self.subTest(entry=ident, title=title):
+                blocks = JSON_BLOCK.findall(section)
+                review = re.findall(r"^Review only: (.+)$", section, re.MULTILINE)
+                self.assertEqual(len(blocks) + len(review), 1, "one check block or one 'Review only:' line")
+                if review:
+                    self.assertGreater(len(review[0]), 20, "say why a machine cannot judge it")
+                    continue
+                rule = json.loads(blocks[0])
+                self.check_rule(rule)
+
+    def check_rule(self, rule):
+        kind = rule["check"]
+        self.assertIn(kind, ("source", "share", "dom"))
+        if kind == "dom":
+            self.assertEqual(set(rule), {"check", "widths", "test"})
+            self.assertTrue(rule["widths"] and all(width in (375, 1280) for width in rule["widths"]))
+            self.assertGreater(len(rule["test"]), 40)
+            return
+        self.assertTrue(rule["files"] and all(re.fullmatch(r"[a-z]+", ext) for ext in rule["files"]))
+        self.assertTrue(rule["fails"] and rule["passes"])
+        patterns = [rule["pattern"]] + ([rule["among"]] if kind == "share" else [])
+        for pattern in patterns:
+            self.assertIsNone(NOT_PORTABLE.search(pattern), pattern)
+            re.compile(pattern)
+        if kind == "source":
+            self.assertLessEqual(set(rule), {"check", "files", "pattern", "ignore_case", "fails", "passes"})
+            for text in rule["fails"]:
+                self.assertTrue(re.search(rule["pattern"], text, flags(rule)), f"should fail: {text}")
+            for text in rule["passes"]:
+                self.assertFalse(re.search(rule["pattern"], text, flags(rule)), f"should pass: {text}")
+            return
+        self.assertLessEqual(set(rule), {"check", "files", "pattern", "among", "max_share", "min_count",
+                                         "ignore_case", "fails", "passes"})
+        self.assertTrue(0 < rule["max_share"] < 1 and rule["min_count"] >= 1)
+        hits, part = share(rule, rule["fails"])
+        self.assertTrue(hits >= rule["min_count"] and part > rule["max_share"], (hits, part))
+        hits, part = share(rule, rule["passes"])
+        self.assertFalse(hits >= rule["min_count"] and part > rule["max_share"], (hits, part))
+
+
 class CommandTests(unittest.TestCase):
     def test_kb_search_prints_passages_with_file_and_heading(self):
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
@@ -275,11 +408,12 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(found["role"], "reviewer")
         self.assertTrue(1 <= len(found["passages"]) <= 5)
         self.assertTrue(all({"file", "heading", "text", "score"} <= set(item) for item in found["passages"]))
+        # Nothing in the pack shares a term with the query: no passages (P4-T1 gave the designer a pack).
         none = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
-                               "designer", "anything"], capture_output=True, text=True, check=True)
+                               "designer", "zyxwv qqqzz"], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(none.stdout)["passages"], [])
         bad = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
-                              "nobody", "x"], capture_output=True, text=True)
+                              "nobody", "x"], capture_output=True, text=True, check=False)
         self.assertNotEqual(bad.returncode, 0)
 
 
@@ -295,7 +429,7 @@ class RunTests(unittest.TestCase):
     def test_the_brief_has_the_passages_and_the_attempt_keeps_the_frozen_pack(self):
         fake = Path(self.temp.name) / "team"
         shutil.copytree(team.ROOT, fake)
-        (fake / "knowledge" / "backend").mkdir(parents=True)
+        (fake / "knowledge" / "backend").mkdir(parents=True, exist_ok=True)  # P4-T5 gave it a pack
         (fake / "knowledge" / "backend" / "versions.md").write_text(page(
             "# Stale writes\n\nCompare the stored version on every stale write and refuse an old one.\n",
             title="Stale writes"))

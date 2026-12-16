@@ -35,28 +35,38 @@ then `/next-task`.
 ## How to work through the plan
 
 1. **One task per session.** Pick the first task on the status board that is `todo`
-   and whose dependencies are `done`. Do not start a second task in the same session.
+   and whose dependencies are `done` (a `blocked` dependency counts as `done` only where
+   `00-context.md` says so, as for P4-G). Do not start a second task in the same session.
    Run the drift check below first.
 2. **Read before writing.** Read `00-context.md`, the task, and every file the task
    lists under "Read first".
 3. **Branch per task.** From an up-to-date `dev` (`git switch dev && git pull`):
    `git switch -c plan/<task-id>-<short-name>`. Set the task to `doing` on the board.
 4. **Tests first.** Write the failing test named in "Acceptance", watch it fail,
-   then implement.
+   then implement. While building, run only the tests for what you change and
+   `.venv/bin/ruff check .`; the full checks run once, in step 6.
 5. **Stay in scope.** Change only the files the task names, plus tests. If another file
    must change, stop and say why before touching it.
-6. **Verify.** Run, and paste the results into the PR description:
+6. **Verify, once, on the final commit.** After the PR is open and the independent
+   review's fixes are in (step 8), run `sh scripts/step6.sh` and paste its summary into
+   the PR description, plus the output of any extra command in the task's "Acceptance".
+   It runs these, the unit tests split into two shards, all at the same time, then
+   `ruff` and `verify-facts.sh`:
    ```sh
    .venv/bin/python3 -B -m unittest discover -s tests -v
    .venv/bin/python3 -B examples/replay_repo_fix.py "$(mktemp -d)/repo-pilot"
    .venv/bin/python3 -B examples/replay_stockroom.py "$(mktemp -d)/build-pilot"
    .venv/bin/python3 -B examples/replay_repair.py "$(mktemp -d)/repair-pilot"
    ```
-   plus any extra command in the task's "Acceptance".
+   Any code change after it, even a review fix, means running it again. The checks are the
+   same as before; only their order and speed changed (owner, 5 Dec 2026).
 7. **Update this board.** Set the task to `done` (or `blocked` with a reason) in the
    same PR. Add any new finding to `appendix-b-test-run-evidence.md`.
-8. **PR and merge into `dev`.** Open the PR into `dev` with the step-6 results, then merge
-   it yourself only as "Branches, PRs and merging" below allows.
+8. **PR and merge into `dev`.** Open the PR into `dev` once the targeted tests and lint
+   pass. CI and the independent review then run at the same time; fix what they find,
+   run step 6 on the final commit, add its results to the PR, and merge it yourself only
+   as "Branches, PRs and merging" below allows. A code change after the review approved
+   (a fix for a failed step 6, say) goes back through the review and step 6.
 9. **Stop and ask** when a task is ambiguous, when a decision in `00-context.md` seems
    wrong, or when finishing would need more than the task allows. Never guess on
    security, licensing, or anything the owner decided.
@@ -69,8 +79,9 @@ and only the owner merges into it.
 - Branch every task from an up-to-date `dev`, and open every PR into `dev`.
 - Merge into `dev` yourself only when all three are true:
   1. every step-6 check passes locally;
-  2. the PR's CI is green: every check in `gh pr checks <n>` passes, except that
-     `verify (macos-latest)` counts only when it actually ran (see "CI and macOS" below);
+  2. the PR's CI is green: every check in `gh pr checks <n>` passes. macOS is not a PR
+     check, and a PR that changes only ignored paths has no checks, which counts as green
+     and is stated in the PR (see "CI and macOS" below);
   3. an independent review passes.
 
   Then run `gh pr merge <n> --squash --delete-branch` (`--merge` only for a `/plan-sync`
@@ -92,16 +103,17 @@ and only the owner merges into it.
 
   The review passes on `VERDICT: APPROVE`. Record each round's verdict in the PR as a
   comment.
-- **CI and macOS:** the step-6 checks run locally on the owner's Mac, so they cover
-  macOS. GitHub's macOS runners are often unavailable, so `verify (macos-latest)` counts
-  only when it actually ran:
-  - It passed: fine.
-  - It ran and a test failed: CI is red. Read the log and fix it.
-  - It is still queued, or ended `cancelled` or failed with no steps run (no runner;
-    check with `gh run view <run> --json jobs`): ignore it and say so in the PR.
-
-  Wait for the other checks, not for a queued macOS job: `gh pr checks <n> --watch` can
-  sit 15 minutes on one.
+- **CI and macOS** (P4-T10): a PR runs every check on Ubuntu: the unit tests in four
+  shards on Python 3.11, 3.12, 3.13 and 3.14, the repo-fix replay, `ruff` lint and the
+  stockroom browser check. A second push to a PR cancels the first push's run.
+  - **macOS is not a PR check.** The step-6 checks run locally on the owner's Mac, so they
+    cover macOS for a PR. `verify (macos-latest)` runs on pushes to `dev` and `main`.
+    If it ran there and a test failed, `dev` is red: fix it in a new task branch. If it is
+    still queued, or ended `cancelled` or failed with no steps run (no runner; check with
+    `gh run view <run> --json jobs`), ignore it.
+  - **Ignored paths.** A PR that changes only `START-HERE.md` or the top-level
+    `docs/plan/*.md` (the `paths-ignore` list in `.github/workflows/checks.yml`: files no
+    test and no runner code reads) gets no checks. That counts as green; say so in the PR.
 - Never push to or merge into `main`. At each phase gate, `/phase-gate` opens a
   `dev` → `main` PR with the gate results; only the owner merges it.
 
@@ -201,19 +213,43 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P3-T5b | Exploratory report survives a bad field; nothing found is lost (P3-G finding 68) | P3-T5 | S | done |
 | P3-T1d | A labelled line takes the lines nested under it (P3-G finding 70) | P3-T1c | S | done |
 | P3-G | Phase 3 gate (rerun criterion 3's claims part after P3-T1d; the 23 Nov 11:17 run's first two criteria and G3's exploratory part stand) | P3-T1..T5, P3-T3b, P3-T1b, P3-T1c, P3-T5b, P3-T1d | S | done |
-| P4-T1 | Designer knowledge pack (content) | P3-T2 | L | todo |
-| P4-T2 | Designer tools and design artifacts | P4-T1 | M | todo |
-| P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | todo |
-| P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | todo |
-| P4-T5 | Backend (Go) role and skills | P3-G | M | todo |
-| P4-T6 | Planner role, templates and estimates | P2-T3, P3-G | M | todo |
-| P4-T7 | Tech lead role, templates and hosting pack | P3-G | M | todo |
-| P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | todo |
-| P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | todo |
-| P4-G | Phase 4 gate | P4-T1..T9 | M | todo |
-| P5-T1 | Local connector (MCP server) | P2-T2, P4-G | M | todo |
+| P4-T10 | Vesper's own CI: one run per commit, shards, macOS on push, pinned actions, ruff | P3-G | S | done |
+| P4-T0 | Estimates the reserve guard can trust (P3-G finding 74) | P3-G | M | done |
+| P4-T12 | Top model by default (adapter `top_model`, recorded and projected per model) | P4-T0 | M | done |
+| P4-T1 | Designer knowledge pack (content) | P3-T2 | L | done |
+| P4-T2 | Designer tools and design artifacts | P4-T1 | M | done |
+| P4-T3 | Design gates (tokens, anti-patterns, accessibility, fidelity) | P4-T2 | L | done |
+| P4-T4 | Frontend role, skills and designer contract | P4-T2 | M | done |
+| P4-T5 | Backend (Go) role and skills | P3-G | M | done |
+| P4-T7 | Tech lead role, templates and hosting pack | P3-G | M | done |
+| P4-T6 | Planner role, templates and estimates | P2-T3, P3-G, P4-T7 | M | done |
+| P4-T8 | Starter seeds: Vite app, Astro site, Go API | P1-T6 | M | done |
+| P4-T9 | Typed worker hand-off over MCP (`submit_handoff`) | P3-G | M | done |
+| P4-T11 | CI runs the gates, not a second list (generated projects; `actionlint`) | P4-T7, P4-T8 | M | done |
+| P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | done |
+| P4-T14 | Every framework and library choice put to the owner (a recommended set; owner, 6 Dec 2026) | P4-T6, P4-T7, P4-T8 | L | done |
+| P4-G | Phase 4 gate | P4-T0..T14 | M | blocked (criterion 1 partial: bakery flow unfinished, Pocket Todo not measured; criteria 3 and 4 not measured: no Pocket Todo pages, no rating, no export; re-run both briefs after P5-T13, owner 15 Dec 2026) |
+| P5-T22 | Stage smoke tests on frozen fixtures (owner, 13 Dec 2026) | P4-G | L | todo |
+| P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22 | M | todo |
+| P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
+| P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
+| P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
+| P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22 | L | todo |
+| P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
+| P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
+| P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P5-T13 | S | todo |
+| P5-T16 | Ceremony levels: the care a project gets is the owner's choice | P5-T13 | M | todo |
+| P5-T17 | Slices: a walking skeleton first, then plan the next slice with evidence | P5-T16 | L | todo |
+| P5-T18 | Controlled change: amendments, diff-only critiques and incremental proofs | P5-T13 | L | todo |
+| P5-T19 | The delivery manager: budgets, triage, colleagues' questions, fewest sittings for the owner | P5-T11, P5-T13, P5-T16 | L | todo |
+| P5-T20 | Retrospectives: the company learns from each run | P5-T3, P5-T12 | M | todo |
+| P5-T21 | Facilities checks: the office is ready before long work | P5-T9, P5-T15 | S | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
-| P5-T4 | Evaluation bench and scorecard | P5-T1, P5-T2 | L | todo |
+| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10, P5-T22 | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
-| P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5 | M | todo |
+| P5-T7 | Each brain's model chosen explicitly for a real project | P4-T12 | M | todo |
+| P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
+| P5-G | Phase 5 gate (the lighter rules of P5-T23) | P5-T1..T5, P5-T7..T23 | M | todo |
+| P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21, P5-G | M | todo |

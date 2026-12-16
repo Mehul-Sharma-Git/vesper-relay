@@ -6,27 +6,35 @@ Docker and the built image are present.
 """
 import json
 import os
-from pathlib import Path
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.brains import ADAPTERS, Brain, job as brain_job
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+import test_rc1
+
+from builder.brains import ADAPTERS, Brain
+from builder.brains import job as brain_job
 from builder.contracts import BuilderError
 from builder.runner import Runner
-from builder.sandbox import (Docker, Job, Podman, Sandbox, agent_job, backend, check_job, command_job, image_tag,
-                             secrets)
-
-import test_rc1
-from test_rc1 import verdict
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
-
+from builder.sandbox import (
+    SANDBOX_UID,
+    Docker,
+    Podman,
+    Sandbox,
+    agent_job,
+    check_job,
+    command_job,
+    hand_over,
+    image_tag,
+    secrets,
+)
 
 ID = "f" * 64  # an engine's full image ID (Docker adds "sha256:", Podman does not)
 
@@ -155,6 +163,18 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(dict(gate.env)["PNPM_STORE_DIR"], "/cache/pnpm-store")
         self.assertEqual(value_after(self.build(docker, setup, "bridge"), "--network"), ["bridge"])
 
+    def test_a_script_gate_writes_its_candidate_copy_and_reads_the_cache_read_only(self):
+        # P4-G finding 107: checks/ stays read-only; candidate/ is the gate's own copy; the cache
+        # from build setup is read-only at /cache, as for a command gate.
+        docker = Docker()
+        gate = check_job(self.work, "gate.py", dependencies=self.root / "cache")
+        mounts = value_after(self.build(docker, gate), "--mount")
+        self.assertIn(f"type=bind,source={self.work / 'candidate'},target=/work/candidate", mounts)
+        self.assertIn(f"type=bind,source={self.root / 'cache'},target=/cache,readonly", mounts)
+        self.assertTrue(gate.work_readonly)
+        self.assertEqual(dict(gate.env)["GOMODCACHE"], "/cache/go-mod")
+        self.assertNotIn("GOMODCACHE", dict(check_job(self.work, "gate.py").env))
+
     def test_gates_get_a_writable_artifacts_folder(self):
         # P2-T1: anything a gate saves in $VESPER_ARTIFACTS reaches the reviewer.
         docker, artifacts = Docker(), self.root / "artifacts"
@@ -233,7 +253,9 @@ class ArgumentTests(unittest.TestCase):
         kept = self.root / "worker.proxy.log"
         self.assertIn('refused on filtered domain "statsig.anthropic.com"', kept.read_text())
         commands = calls.read_text().splitlines()
-        logs = next(i for i, line in enumerate(commands) if line.startswith("logs vesper-"))
+        logs = next(i for i, line in enumerate(commands) if line.startswith("logs "))
+        # Only the end of the log is read (PR #24's note): the engine bounds it, not Python's memory.
+        self.assertTrue(commands[logs].startswith("logs --tail "), commands[logs])
         removed = next(i for i, line in enumerate(commands) if line.startswith("rm -f vesper-") and "-proxy" in line)
         self.assertLess(logs, removed)  # read before the container is gone
 
@@ -268,6 +290,76 @@ class ArgumentTests(unittest.TestCase):
         with self.fake_engine("exit 0\n"):
             self.assertEqual(Docker().run(check_job(self.work, "gate.py"), input_text="", log=log, timeout=30), 0)
         self.assertFalse((self.root / "gate.proxy.log").exists())
+
+
+class RootRunnerTests(unittest.TestCase):
+    """When the runner is root the container runs as the image's uid 10001, so every folder it must
+    write (the worker's /work, the reviewer's /out, the worker's /handoff, the dependency caches) is
+    given to that user first. Read-only mounts stay as they are (housekeeping from #103)."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("work/src", "out", "handoff", "knowledge"):
+            (self.root / name).mkdir(parents=True)
+        (self.root / "work" / "src" / "app.js").write_text("x\n")
+        (self.root / "work" / "link").symlink_to("/etc/hostname")
+        (self.root / "knowledge" / "pack.md").write_text("k\n")
+        self.job = agent_job("worker", ["claude"], self.root / "work", out=self.root / "out",
+                             knowledge=self.root / "knowledge", handoff=self.root / "handoff")
+
+    def owned(self, uid):
+        """(path, ids) of every ownership change hand_over makes as `uid`: the mount itself by path, what
+        is inside it relative to the folder's descriptor, links never followed (review note on #105)."""
+        calls, folders, walk = [], {}, os.fwalk
+        self.roots = []
+
+        def walked(top, **options):
+            self.assertEqual(options, {"follow_symlinks": False})
+            for folder, names, files, descriptor in walk(top, **options):
+                folders[descriptor] = Path(folder)
+                yield folder, names, files, descriptor
+
+        def chown(name, *ids, dir_fd=None, follow_symlinks=True):
+            self.assertFalse(follow_symlinks)
+            calls.append((folders[dir_fd] / name, ids))
+
+        with mock.patch("builder.sandbox.os.getuid", return_value=uid), \
+                mock.patch("builder.sandbox.os.lchown",
+                           side_effect=lambda path, *ids: (calls.append((Path(path), ids)), self.roots.append(Path(path)))), \
+                mock.patch("builder.sandbox.os.fwalk", side_effect=walked), \
+                mock.patch("builder.sandbox.os.chown", side_effect=chown):
+            hand_over(self.job)
+        return calls
+
+    def test_writable_mounts_go_to_the_sandbox_user_when_the_runner_is_root(self):
+        calls = self.owned(0)
+        self.assertEqual({ids for _, ids in calls}, {(SANDBOX_UID, SANDBOX_UID)})
+        given = {path.relative_to(self.root).as_posix() for path, _ in calls}
+        self.assertEqual(given, {"work", "work/src", "work/src/app.js", "work/link", "out", "handoff"})
+        # Only each mount itself is changed by path; what is inside goes through its folder's descriptor.
+        self.assertEqual(sorted(path.name for path in self.roots), ["handoff", "out", "work"])
+
+    def test_a_runner_that_is_not_root_changes_nothing(self):
+        self.assertEqual(self.owned(1000), [])
+
+    def test_the_container_user_and_the_folders_agree(self):
+        with mock.patch("builder.sandbox.os.getuid", return_value=0):
+            self.assertEqual(value_after(Docker().run_argv(self.job, "vesper-test", "none"), "--user"),
+                             [f"{SANDBOX_UID}:{SANDBOX_UID}"])
+        self.assertEqual(SANDBOX_UID, 10001)
+        self.assertIn("USER 10001", (Path(__file__).resolve().parents[1] / "sandbox" / "Dockerfile").read_text())
+
+    def test_run_hands_the_folders_over_before_the_container_starts(self):
+        order = []
+        engine = Docker()
+        with mock.patch("builder.sandbox.hand_over", side_effect=lambda job: order.append("hand_over")), \
+                mock.patch("builder.process.run_process", side_effect=lambda *a, **k: order.append("run") or 0), \
+                mock.patch.object(Docker, "engine"), mock.patch.object(Docker, "cli_environment", return_value={}):
+            engine.run(command_job("check-command", ["go", "test"], self.root / "work"), input_text="",
+                       log=self.root / "log", timeout=5)
+        self.assertEqual(order, ["hand_over", "run"])
 
 
 class SecretStoreTests(unittest.TestCase):
@@ -326,7 +418,7 @@ class FakeSandbox(Sandbox):
         argv = [str(job.work) + item[5:] if item.startswith("/work") else item for item in job.argv]
         argv[0] = sys.executable if argv[0] == "python3" else argv[0]
         with log.open("wb") as output:
-            return subprocess.run(argv, cwd=job.work, stdout=output, stderr=subprocess.STDOUT).returncode
+            return subprocess.run(argv, cwd=job.work, stdout=output, stderr=subprocess.STDOUT, check=False).returncode
 
 
 class RunnerSandboxTests(unittest.TestCase):
@@ -402,6 +494,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("vesper sandbox build", command("run", "--brain", "codex", code=2))
         fake.write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
         self.assertIn("docker could not be reached", command("run", "--brain", "codex", code=2))
+        # PR #20's note: an engine that is down can say "no such file" (its socket); that is not a
+        # missing image.
+        for down in (("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. dial unix "
+                      "/var/run/docker.sock: connect: no such file or directory"),
+                     "Error: unable to connect to Podman socket: no such file or directory"):
+            fake.write_text(f"#!/bin/sh\necho '{down}' >&2\nexit 1\n")
+            said = command("run", "--brain", "codex", code=2)
+            self.assertIn("docker could not be reached", said)
+            self.assertNotIn("vesper sandbox build", said)
 
 
 def engine_ready():
@@ -425,9 +526,9 @@ class SandboxSelftest(unittest.TestCase):
         path = project / "plan" / "contract.json"
         contract = json.loads(path.read_text())
         contract["checks"].append({"id": "G2", "command": [
-            "python3", "-c", "import os, pathlib, sys; sys.exit(0 if os.getuid() and 'false' in "
+            "python3", "-c", ("import os, pathlib, sys; sys.exit(0 if os.getuid() and 'false' in "
             "pathlib.Path('app.js').read_text() and not pathlib.Path(os.path.expanduser('~')).joinpath("
-            "'.ssh').exists() else 1)"]})
+            "'.ssh').exists() else 1)")]})
         contract["requirements"][0]["checks"].append("G2")
         contract["jobs"][0]["checks"].append("G2")
         path.write_text(json.dumps(contract))
@@ -459,7 +560,7 @@ class SandboxSelftest(unittest.TestCase):
 
     def test_selftest_passes(self):
         result = subprocess.run(["sh", str(ROOT / "sandbox" / "selftest.sh"), "docker"],
-                                capture_output=True, text=True, timeout=600)
+                                capture_output=True, text=True, timeout=600, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

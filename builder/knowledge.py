@@ -6,10 +6,10 @@ Each file starts with front matter (``title``, ``tags``, ``last_checked``, ``sou
 approval binds the exact knowledge it used. Search is a standard-library BM25 index over the
 pack's paragraphs; a worker's brief gets the top passages for its job goal, and the pack is
 mounted read-only at /knowledge in the sandbox."""
-from datetime import date, timedelta
 import math
-from pathlib import Path
 import re
+from datetime import date, timedelta
+from pathlib import Path
 
 from .contracts import require
 
@@ -28,9 +28,7 @@ MOUNT = "/knowledge"
 K1, B = 1.5, 0.75
 TOKEN = re.compile(r"[a-z0-9]+(?:\+[a-z0-9]+)*")
 STOPWORDS = frozenset(
-    "a an and are as at be but by can do does for from has have how if in into is it its no not of on or "
-    "so than that the their then there these they this to was we what when which who why will with you "
-    "your".split())
+    ["a", "an", "and", "are", "as", "at", "be", "but", "by", "can", "do", "does", "for", "from", "has", "have", "how", "if", "in", "into", "is", "it", "its", "no", "not", "of", "on", "or", "so", "than", "that", "the", "their", "then", "there", "these", "they", "this", "to", "was", "we", "what", "when", "which", "who", "why", "will", "with", "you", "your"])
 
 
 def default_root():
@@ -195,8 +193,8 @@ def prompt_section(files, goal, role):
     hits = search(files, goal)
     if not hits:
         return None
-    lines = [f"Knowledge passages for this job from the {role} knowledge pack (approved reference, best "
-             "match first)."]
+    lines = [(f"Knowledge passages for this job from the {role} knowledge pack (approved reference, best "
+             "match first).")]
     for hit in hits:
         body = "\n".join("  " + line for line in hit["text"].split("\n"))
         lines.append(f"- {hit['file']} > {hit['heading']}\n{body}")

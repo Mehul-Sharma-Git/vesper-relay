@@ -16,21 +16,34 @@ seed, or the known-good tree given with --against) and on the same copy with the
     fails_on_base  fails on both: it proves little; give --against a known-good tree (reported)
     missing        no variant (reported per check)
 
+A run with the design gates also runs their dom rules on the approved screens themselves
+(`node .vesper-design/gate.ts mocks`): a screen that fails them blocks approval, because no
+candidate built to it could pass (P4-G finding 97).
+
 The proof is bound to the plan packet's digest and to each log's digest. At focused and full
 depth `approve` needs a proof for the exact packet with nothing blocking, and stores it in the
 approval. `draft-checks` runs QA as a writer over a copy of plan/ and checks/ before approval;
 what it changes reaches the run like any plan change, so the owner reviews it and the plan
 critique and proof are redone.
 """
-from hashlib import sha256
+import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import tempfile
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from .contracts import BuilderError, fingerprint, inventory, read_json, require, reviewed_contract, safe_path
+from .contracts import (
+    BuilderError,
+    fingerprint,
+    inventory,
+    read_json,
+    require,
+    reviewed_contract,
+    safe_path,
+)
 
 BROKEN = "_broken"
 RECORD = "check-proof.json"
@@ -38,6 +51,9 @@ BLOCKING = ("passes_broken", "unusable")
 PATCH_LIMIT = 256_000
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 DRAFT_LIMIT = 200_000
+# The design gates' dom rules on the approved screens (P4-G finding 97), with the gates' overlay.
+MOCKS_COMMAND = ["node", ".vesper-design/gate.ts", "mocks"]
+MOCKS_OVERLAY = {"from": "design-gates", "to": ".vesper-design"}
 
 
 # --- broken variants -------------------------------------------------------------------------
@@ -54,13 +70,15 @@ def patch_path(label):
 def parse_patch(text):
     """[(old path or None, new path or None, [(old start, [lines])])] from a unified diff."""
     lines = text.splitlines(keepends=True)
-    files, index = [], 0
+    files, index, seen = [], 0, set()
     while index < len(lines):
         if not (lines[index].startswith("--- ") and index + 1 < len(lines) and lines[index + 1].startswith("+++ ")):
             index += 1
             continue
         old, new = patch_path(lines[index][4:]), patch_path(lines[index + 1][4:])
         require(old or new, "A patch file entry cannot be /dev/null on both sides")
+        require((new or old) not in seen, f"The patch lists {new or old} twice; Git writes each file once")
+        seen.add(new or old)
         require(old is None or new is None or old == new, f"Patch renames are unsupported: {old} -> {new}")
         index += 2
         hunks = []
@@ -192,35 +210,39 @@ def check_timeout(check):
 
 
 def run_one(check, contract, checks_dir, checks_manifest, tree, logs, label, launcher, dependencies):
-    """Run one check on ``tree`` (build setup first, for a command gate when the contract has
-    some). Returns (exit code, log path); a setup failure returns (None, log path)."""
+    """Run one check on ``tree`` (build setup first, for a script or command gate, when the
+    contract has some; P4-G finding 107). Returns (exit code, log path); a setup failure
+    returns (None, log path)."""
     from .runner import execute_check, execute_command_check, launch_command, read_tail
     log = logs / f"{check['id']}-{label}.log"
     build = contract.get("build", {})
     gate_env = contract.get("gate_env", ())
     manifest = inventory(tree, build.get("ignore", ()))
-    if "script" in check:
-        code, intact = execute_check(check["script"], checks_dir, checks_manifest, tree, manifest, log, launcher,
-                                     timeout=check_timeout(check), gate_env=gate_env)
-    else:
-        with tempfile.TemporaryDirectory(dir=logs, prefix="setup-") as temp:
-            prepared = None
-            if build.get("setup"):
-                prepared = Path(temp) / "work"
-                from .runner import copy_tree
-                copy_tree(tree, prepared, build.get("ignore", ()))
-                for name in ("go-mod", "pnpm-store"):
-                    (dependencies / name).mkdir(mode=0o700, parents=True, exist_ok=True)
-                for number, command in enumerate(build["setup"], 1):
-                    setup_log = logs / f"{check['id']}-{label}-setup-{number}.log"
-                    with tempfile.TemporaryDirectory(dir=logs, prefix="setup-home-") as home:
-                        status = launch_command("setup", command, prepared, home, setup_log, launcher,
-                                                build.get("timeout", 600), gate_env, dependencies,
-                                                {"GOFLAGS": "-modcacherw"})
-                    if status != 0:
-                        log.write_text(f"Build setup {command[0]} exited {status}\n{read_tail(setup_log)}\n",
-                                       encoding="utf-8")
-                        return None, log
+    with tempfile.TemporaryDirectory(dir=logs, prefix="setup-") as temp:
+        prepared = None
+        if build.get("setup"):
+            prepared = Path(temp) / "work"
+            from .runner import copy_tree
+            copy_tree(tree, prepared, build.get("ignore", ()))
+            for name in ("go-mod", "pnpm-store"):
+                (dependencies / name).mkdir(mode=0o700, parents=True, exist_ok=True)
+            for number, command in enumerate(build["setup"], 1):
+                setup_log = logs / f"{check['id']}-{label}-setup-{number}.log"
+                with tempfile.TemporaryDirectory(dir=logs, prefix="setup-home-") as home:
+                    status = launch_command("setup", command, prepared, home, setup_log, launcher,
+                                            build.get("timeout", 600), gate_env, dependencies,
+                                            {"GOFLAGS": "-modcacherw"})
+                if status != 0:
+                    log.write_text(f"Build setup {command[0]} exited {status}\n{read_tail(setup_log)}\n",
+                                   encoding="utf-8")
+                    return None, log
+        if "script" in check:
+            # Script gates get build setup too (P4-G finding 107).
+            code, intact = execute_check(check["script"], checks_dir, checks_manifest, tree, manifest, log, launcher,
+                                         timeout=check_timeout(check), gate_env=gate_env, prepared=prepared,
+                                         ignore=build.get("ignore", ()),
+                                         dependencies=dependencies if prepared is not None else None)
+        else:
             code, intact = execute_command_check(check["command"], check.get("overlay"), checks_dir,
                                                  checks_manifest, tree, manifest, log, launcher,
                                                  timeout=check_timeout(check), gate_env=gate_env, prepared=prepared,
@@ -281,6 +303,26 @@ def prove_tree(contract, checks_dir, checks_manifest, base, work, launcher=None,
     return results
 
 
+def prove_mocks(contract, checks_dir, checks_manifest, base, work, launcher=None, dependencies=None):
+    """Run the design gates' dom rules on the approved screens, in a copy of ``base`` with the gate
+    package laid over it and no build: {"exit_code", "log"}; None for a run without the design gates."""
+    from .runner import copy_tree
+    if not any(item["id"] == "DESIGN_ANTIPATTERNS" for item in contract["checks"]):
+        return None
+    check = {"id": "DESIGN_MOCKS", "command": list(MOCKS_COMMAND), "overlay": dict(MOCKS_OVERLAY), "timeout": 600}
+    unbuilt = {**contract, "build": {**contract.get("build", {}), "setup": []}}
+    logs = Path(work) / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    tree = Path(tempfile.mkdtemp(dir=work, prefix="DESIGN_MOCKS-"))
+    try:
+        copy_tree(base, tree / "base", contract.get("build", {}).get("ignore", ()))
+        code, log = run_one(check, unbuilt, checks_dir, checks_manifest, tree / "base", logs, "screens", launcher,
+                            dependencies or Path(work) / "cache")
+    finally:
+        shutil.rmtree(tree, ignore_errors=True)
+    return {"exit_code": code, "log": log}
+
+
 def packet_digest(bundle):
     """The plan packet's digest, as `review` reports it: the bundle without the plan critique."""
     return fingerprint({key: value for key, value in bundle.items() if key != "plan_critique"})
@@ -313,6 +355,8 @@ def prove(runner, against=None, launcher=None):
     work.mkdir(parents=True)
     results = prove_tree(contract, runner.root / "checks", bundle["checks"], base, work, launcher,
                          dependencies=runner.control / "cache")
+    mocks = prove_mocks(contract, runner.root / "checks", bundle["checks"], base, work, launcher,
+                        dependencies=runner.control / "cache")
     require(inventory(base, ignore) == before, "The base tree changed while the checks were proven")
     require(packet_digest(review_bundle(runner.root)[1]) == digest, "The plan changed while the checks were proven")
     for item in results:
@@ -320,9 +364,13 @@ def prove(runner, against=None, launcher=None):
             item["logs"] = {key: str(path.relative_to(runner.root)) for key, path in item["logs"].items()}
             item["log_digests"] = {key: sha256((runner.root / path).read_bytes()).hexdigest()
                                    for key, path in item["logs"].items()}
+    if mocks:
+        mocks["log"] = str(mocks["log"].relative_to(runner.root))
+        mocks["log_digest"] = sha256((runner.root / mocks["log"]).read_bytes()).hexdigest()
     record = {"packet_digest": digest, "at": stamp(), "boundary": boundary(launcher),
               "against": {"path": str(base) if against else None, "digest": fingerprint(before)},
-              "checks": results, "passed": not any(item["outcome"] in BLOCKING for item in results),
+              "checks": results, "mocks": mocks,
+              "passed": not any(item["outcome"] in BLOCKING for item in results) and (not mocks or mocks["exit_code"] == 0),
               "missing": [item["id"] for item in results if item["outcome"] == "missing"],
               "inconclusive": [item["id"] for item in results if item["outcome"] == "fails_on_base"]}
     atomic_json(runner.control / RECORD, record)
@@ -338,12 +386,14 @@ def current_proof(runner, bundle):
     record = read_json(path)
     if not isinstance(record, dict) or record.get("packet_digest") != packet_digest(bundle):
         return None
-    for item in record.get("checks", []):
-        for key, name in item.get("logs", {}).items():
-            log = runner.root / name
-            require(runner.control in log.parents and log.is_file() and not log.is_symlink()
-                    and sha256(log.read_bytes()).hexdigest() == item.get("log_digests", {}).get(key),
-                    f"Check proof evidence changed: {name}")
+    logs = [(name, item.get("log_digests", {}).get(key)) for item in record.get("checks", [])
+            for key, name in item.get("logs", {}).items()]
+    if isinstance(record.get("mocks"), dict):
+        logs.append((record["mocks"].get("log"), record["mocks"].get("log_digest")))
+    for name, digest in logs:
+        log = runner.root / str(name)
+        require(runner.control in log.parents and log.is_file() and not log.is_symlink()
+                and sha256(log.read_bytes()).hexdigest() == digest, f"Check proof evidence changed: {name}")
     return record
 
 
@@ -351,6 +401,8 @@ def approval_proof(runner, bundle):
     """The proof `approve` stores. Focused and full depth need one for this packet in which no
     check passes against its broken variant and every variant applies."""
     record = current_proof(runner, bundle)
+    problem = screens_problem(runner, record)
+    require(not problem, problem)
     if bundle.get("planning", {}).get("depth") not in ("full", "focused"):
         return record
     require(record, "Run prove-checks on this exact plan before approval (focused and full depth): each check "
@@ -360,6 +412,30 @@ def approval_proof(runner, bundle):
         f"{item['id']} passes against its broken variant" if item["outcome"] == "passes_broken"
         else f"{item['id']}'s broken variant is unusable ({item['reason']})" for item in refused))
     return record
+
+
+def screens_problem(runner, record):
+    """Why approval is refused over the approved screens, at any depth, or None. A run with the
+    design gates needs a current proof that checked its screens against their dom rules (P4-G
+    finding 97): none yet, one that predates the check, failing screens, or a check that could not run."""
+    contract = read_json(runner.root / "plan" / "contract.json")
+    if not any(isinstance(item, dict) and item.get("id") == "DESIGN_ANTIPATTERNS" for item in contract.get("checks", [])):
+        return None
+    if record is None:
+        return ("This run has the design gates: run prove-checks so the approved screens are checked against "
+                "their rules before approval")
+    mocks = record.get("mocks")
+    if not isinstance(mocks, dict):
+        return ("This check proof predates the check of the approved screens against the design gates' rules: "
+                "run prove-checks again")
+    if mocks.get("exit_code") == 0:
+        return None
+    if mocks.get("exit_code") == 1:
+        return ("The approved screens fail the design gates' own rules, so no candidate built to them could pass "
+                f"(see {mocks.get('log')}): the designer changes the screens (draft-design), or the rule in "
+                "team/knowledge/designer/anti-patterns.md is wrong")
+    return (f"The design gates could not check the approved screens (exit {mocks.get('exit_code')}; see "
+            f"{mocks.get('log')}): fix checks/design-gates/config.json and run prove-checks again")
 
 
 def sheet_lines(runner, bundle):
@@ -379,6 +455,11 @@ def sheet_lines(runner, bundle):
     words = {"passes_broken": "passes against its broken variant", "unusable": "broken variant unusable",
              "fails_on_base": "fails on the unbroken base too, so proves little", "missing": "no broken variant"}
     lines += [f"  {item['id']}: {words[item['outcome']]}" for item in results if item["outcome"] != "proven"]
+    if record.get("mocks"):
+        code = record["mocks"]["exit_code"]
+        lines.append("Approved screens against the design gates' rules: " + (
+            "pass" if code == 0 else f"{'fail' if code == 1 else 'could not run'} (blocks approval; see "
+            f"{record['mocks']['log']})"))
     return lines
 
 
@@ -402,6 +483,56 @@ change: the owner reviews it, and the plan critique and prove-checks run again.
 """
 
 
+# P4-T5: the Go quality gates QA is offered for a plan with a backend job, as command gates. Each is
+# its own gate, so each fails (and is proven) on its own. `gofmt -l` exits 0 whatever it lists, so
+# its gate fails when the list is not empty.
+GOFMT_SCRIPT = ('unformatted=$(gofmt -l .) || exit 1; [ -z "$unformatted" ] && exit 0; '
+                'printf "gofmt would change:\\n%s\\n" "$unformatted"; exit 1')
+# P4-T8: gates have no network, so govulncheck reads the Go vulnerability database that build setup
+# (the one gate-side step with network) fetched into .vulndb/, an ignored directory. -db needs an
+# absolute file URL. GO_BUILD is the build step a contract with GO_VULN needs.
+VULNDB = ".vulndb"
+GOVULN_SCRIPT = f'govulncheck -db "file://$PWD/{VULNDB}" ./...'
+VULNDB_SCRIPT = (f"rm -rf {VULNDB} && mkdir {VULNDB} && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip "
+                 f"-o {VULNDB}/vulndb.zip && python3 -m zipfile -e {VULNDB}/vulndb.zip {VULNDB} "
+                 f"&& rm {VULNDB}/vulndb.zip")
+GO_BUILD = {"ignore": [VULNDB], "setup": [["go", "mod", "download"], ["sh", "-c", VULNDB_SCRIPT]], "timeout": 900}
+GO_GATES = (
+    {"id": "GO_FMT", "command": ["sh", "-c", GOFMT_SCRIPT], "timeout": 120,
+     "description": "gofmt -l . prints nothing"},
+    {"id": "GO_VET", "command": ["go", "vet", "./..."], "timeout": 600, "description": "go vet is clean"},
+    {"id": "GO_STATICCHECK", "command": ["staticcheck", "./..."], "timeout": 600,
+     "description": "staticcheck is clean"},
+    {"id": "GO_LINT", "command": ["golangci-lint", "run"], "timeout": 600, "description": "golangci-lint is clean"},
+    {"id": "GO_VULN", "command": ["sh", "-c", GOVULN_SCRIPT], "timeout": 600,
+     "description": "No known vulnerability reaches the code (the database build setup fetched)"},
+    {"id": "GO_TEST", "command": ["go", "test", "-race", "./..."], "timeout": 900,
+     "description": "Every Go test passes with the race detector"},
+)
+GO_GATES_TASK = f"""
+This plan has a backend job, built in Go by default. Vesper offers you its six Go quality gates as
+command gates: add each one a Go job must pass to plan/contract.json, assign it to those jobs, and
+give it a broken variant like any check (an unformatted file, a vet or lint finding, a module with a
+known vulnerability, a test that fails under -race). The builders run the same commands
+(team/skills/go-delivery/SKILL.md). Leave them out for a job that is not Go, and say why in
+checks/test-strategy.md.
+GO_VULN has no network in a gate: it reads the vulnerability database that build setup fetches. Put
+this build step in the contract (merge it with any build step already there):
+{json.dumps(GO_BUILD)}
+""" + "".join(f"- {gate['id']} ({gate['description']}): "
+              + json.dumps({"id": gate["id"], "command": gate["command"], "timeout": gate["timeout"]}) + "\n"
+              for gate in GO_GATES)
+
+
+def has_backend_job(plan):
+    """True when the draft's contract has a backend job: QA is then offered the Go gates."""
+    try:
+        jobs = json.loads((plan / "contract.json").read_text(encoding="utf-8")).get("jobs")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(jobs, list) and any(isinstance(job, dict) and job.get("role") == "backend" for job in jobs)
+
+
 def draft_checks(runner, brain, launcher, trust_host, timeout=600):
     """`draft-checks`: QA writes the checks over a copy of plan/ and checks/ (seed/ read-only), and
     what it changed replaces the run's plan/ and checks/ once the contract still validates."""
@@ -422,6 +553,14 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         for name in areas:
             copy_tree(runner.root / name, workspace / name)
         prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
+        # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
+        # finishes like its own checks.
+        from .design import GATES_TASK, gates_apply, install_gates
+        if gates_apply(workspace / "plan"):
+            install_gates(workspace)
+            prompt += GATES_TASK
+        if has_backend_job(workspace / "plan"):
+            prompt += GO_GATES_TASK
         log = directory / "qa.log"
         # QA writes here, so it runs as a worker with the default writer tools (shell only in a
         # sandbox); its catalogue entry stays read-only for consultations.
@@ -444,12 +583,12 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
             require(inventory(runner.root / area) == originals[area],
                     f"{area}/ changed in the run while QA drafted; nothing was copied")
         if changed:
-            for area in drafted:
-                if originals[area] == drafted[area]:
+            for area, draft in drafted.items():
+                if originals[area] == draft:
                     continue
                 staged = directory / ("staged-" + area)
                 copy_tree(workspace / area, staged)
-                require(inventory(staged) == drafted[area], "The draft changed while it was copied")
+                require(inventory(staged) == draft, "The draft changed while it was copied")
                 old = directory / ("old-" + area)
                 os.replace(runner.root / area, old)
                 os.replace(staged, runner.root / area)

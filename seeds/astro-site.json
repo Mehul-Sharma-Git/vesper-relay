@@ -1,0 +1,112 @@
+{
+  "description": "Astro site with React islands, Tailwind CSS v4 and shadcn/ui themed from tokens.json, and Motion, on pnpm",
+  "build": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      ".astro",
+      ".pnpm-store"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ]
+    ],
+    "timeout": 900
+  },
+  "checks": [
+    {
+      "id": "SITE_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SITE_CHECK",
+      "command": [
+        "pnpm",
+        "run",
+        "check"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SITE_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SITE_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "choice": "React and TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom"
+      ]
+    },
+    {
+      "id": "framework",
+      "choice": "Astro with React islands",
+      "packages": [
+        "astro",
+        "@astrojs/react",
+        "@astrojs/check"
+      ]
+    },
+    {
+      "id": "styling",
+      "choice": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ]
+    },
+    {
+      "id": "components",
+      "choice": "shadcn/ui, re-themed (Kokonut UI and Bklit UI through its registry, React Aria for complex widgets)",
+      "packages": [
+        "@radix-ui/react-slot"
+      ]
+    },
+    {
+      "id": "animation",
+      "choice": "Motion",
+      "packages": [
+        "motion"
+      ]
+    },
+    {
+      "id": "tooling",
+      "choice": "pnpm and Prettier",
+      "packages": [
+        "prettier",
+        "prettier-plugin-astro"
+      ]
+    }
+  ]
+}

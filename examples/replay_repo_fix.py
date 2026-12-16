@@ -2,11 +2,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +27,7 @@ def replay(destination):
     notes.write_text("Committed notes.\n")
 
     def call(command, *, code=0):
-        result = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True)
+        result = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True, check=False)
         if result.returncode != code:
             raise RuntimeError(result.stderr or result.stdout)
         return result.stdout

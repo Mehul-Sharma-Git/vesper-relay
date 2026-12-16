@@ -1,24 +1,32 @@
 """Configurable gate timeouts and reviewer limits (P1-T3)."""
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from builder.contracts import BuilderError
-from builder.brains import ADAPTERS, Brain, LEGACY, command as brain_command
-from builder.providers import review_limits
-from builder.runner import Runner
-
+import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
 import test_builder
 import test_rc1
 from test_rc1 import verdict
-import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2)
+
+from builder.brains import (
+    ADAPTERS,
+    LEGACY,
+    WORKER_MAX_TURNS,
+    WORKER_TURN_CEILING,
+    Brain,
+)
+from builder.brains import command as brain_command
+from builder.brains import job as brain_job
+from builder.contracts import BuilderError
+from builder.providers import review_limits
+from builder.runner import Runner
 
 CLAUDE = Brain("claude-code", ADAPTERS["claude-code"])
 SLOW_GATE = ("import time\ntime.sleep(1.5)\n"
@@ -105,7 +113,7 @@ class RunCheckDefaultTests(unittest.TestCase):
     def timeout_for(self, check):
         seen = []
 
-        def fake_execute(*args, timeout, gate_env=(), artifacts=None):
+        def fake_execute(*args, timeout, gate_env=(), artifacts=None, prepared=None, ignore=(), dependencies=None):
             seen.append(timeout)
             args[5].write_text("")
             return 0, True
@@ -123,8 +131,9 @@ class RunCheckDefaultTests(unittest.TestCase):
 
     def test_defaults_and_explicit_timeouts(self):
         self.assertEqual(self.timeout_for({"id": "G1", "script": "g.py"}), 45)
-        # The baseline regression runs Vesper's whole suite, which passed 300 s on a Mac (P1-G).
-        self.assertEqual(self.timeout_for({"id": "VESPER_REGRESSION", "script": "vesper_regression.py"}), 900)
+        # The baseline regression runs Vesper's whole suite, which outgrew 300 s on a Mac (P1-G,
+        # finding 40) and then 900 s (finding 82).
+        self.assertEqual(self.timeout_for({"id": "VESPER_REGRESSION", "script": "vesper_regression.py"}), 1800)
         self.assertEqual(self.timeout_for({"id": "G1", "script": "g.py", "timeout": 60}), 60)
         self.assertEqual(self.timeout_for({"id": "VESPER_REGRESSION", "script": "v.py", "timeout": 1200}), 1200)
 
@@ -140,6 +149,39 @@ class ReviewerLimitTests(unittest.TestCase):
         self.assertEqual(command[command.index("--max-turns") + 1], "7")
         default = self.command("claude")
         self.assertEqual(default[default.index("--max-turns") + 1], "20")
+
+    def test_a_writer_gets_its_own_turn_limit(self):
+        # P4-G: the designer (draft-design), QA (draft-checks) and every job worker were started with
+        # the reviewer's 20 turns, and Opus stopped mid-draft ("Reached maximum number of turns (20)").
+        # A writer's default is WORKER_MAX_TURNS; its wall time still bounds it.
+        with mock.patch("builder.brains.base.shutil.which", return_value="/usr/local/bin/claude"):
+            worker = brain_command(CLAUDE, "worker", None, True)
+            reviewer = brain_command(CLAUDE, "reviewer", None, True)
+            chosen = brain_command(CLAUDE, "worker", None, True, max_turns=7)
+        self.assertEqual(worker[worker.index("--max-turns") + 1], str(WORKER_MAX_TURNS))
+        self.assertGreaterEqual(WORKER_MAX_TURNS, 200)
+        self.assertEqual(reviewer[reviewer.index("--max-turns") + 1], "20")
+        self.assertEqual(chosen[chosen.index("--max-turns") + 1], "7")
+
+    def test_a_sandboxed_writer_gets_its_own_turn_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = brain_job(CLAUDE, "worker", Path(folder))
+            reviewer = brain_job(CLAUDE, "reviewer", Path(folder), out=Path(folder))
+        self.assertEqual(worker.argv[worker.argv.index("--max-turns") + 1], str(WORKER_MAX_TURNS))
+        self.assertEqual(reviewer.argv[reviewer.argv.index("--max-turns") + 1], "20")
+
+    def test_writer_turn_limits_are_bounded(self):
+        with mock.patch("builder.brains.base.shutil.which", return_value="/usr/local/bin/claude"):
+            for turns in (0, WORKER_TURN_CEILING + 1, True, 2.0):
+                with self.subTest(turns=turns):
+                    with self.assertRaisesRegex(BuilderError, "Worker max turns"):
+                        brain_command(CLAUDE, "worker", None, True, max_turns=turns)
+            ceiling = brain_command(CLAUDE, "worker", None, True, max_turns=WORKER_TURN_CEILING)
+        self.assertEqual(ceiling[ceiling.index("--max-turns") + 1], str(WORKER_TURN_CEILING))
+        # A reviewer keeps the review bound of 100.
+        with mock.patch("builder.brains.base.shutil.which", return_value="/usr/local/bin/claude"):
+            with self.assertRaisesRegex(BuilderError, "Review max turns"):
+                brain_command(CLAUDE, "reviewer", None, True, max_turns=101)
 
     def test_review_limits_are_bounded(self):
         self.assertEqual(review_limits(), (180, 20))
@@ -253,7 +295,7 @@ class ReviewPlanLimitTests(unittest.TestCase):
         import subprocess
         result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "--project", str(self.case.root),
                                  "review-plan", "--brain", "claude-code", "--trust-host",
-                                 "--review-timeout", "0"], capture_output=True, text=True)
+                                 "--review-timeout", "0"], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("Review timeout", result.stderr)
 

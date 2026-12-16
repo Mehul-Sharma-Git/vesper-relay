@@ -1,9 +1,9 @@
 """Local product contracts and content-addressed file inventories."""
-from hashlib import sha256
 import json
-from pathlib import Path, PurePosixPath
 import re
 import stat
+from hashlib import sha256
+from pathlib import PurePosixPath
 
 from .maintenance import MAINTENANCE_GATE
 
@@ -119,6 +119,8 @@ def records(data, label):
 # Every gate gets these from the runner (runner.gate_environment); gate_env may not replace them.
 GATE_FIXED_ENV = ("PATH", "HOME", "TMPDIR", "LANG", "PYTHONDONTWRITEBYTECODE",
                   "XDG_CACHE_HOME", "GOCACHE", "GOPATH",
+                  # P4-T14: Go never downloads another toolchain; a newer go or toolchain line fails.
+                  "GOTOOLCHAIN",
                   # Set when the contract has build setup: the run's shared dependency caches.
                   "GOMODCACHE", "PNPM_STORE_DIR", "pnpm_config_store_dir", "npm_config_store_dir")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+-]{0,127}")
@@ -288,11 +290,18 @@ def review_bundle(root, *, include_critique=True, estimating=False):
         design_required = contract.get("design_required", False)
         require(type(design_required) is bool, "design_required must be a boolean")
         mode = bundle.get("intake", {}).get("mode")
-        if design_required or mode in ("build", "design") and any(
-                job["role"] == "frontend" for job in contract["jobs"]):
+        # A build or design run with a frontend job also needs the designer's artifacts under
+        # plan/design/ (P4-T2); design_required alone keeps the design brief rule.
+        visual_build = mode in ("build", "design") and any(job["role"] == "frontend" for job in contract["jobs"])
+        if design_required or visual_build:
             require("design.json" in plans, "Visual work needs plan/design.json with distinct design directions")
-            validate_design(json.loads(reviewed_text(root / "plan", "design.json", plans)))
+            validate_design(json.loads(reviewed_text(root / "plan", "design.json", plans)),
+                            (root / "plan", plans) if visual_build else None)
             bundle["design_review"] = True
+        if visual_build:
+            # P4-T4: components first; the designer reviews them before any page job starts.
+            from .design import components_first
+            components_first(contract)
     if "repair.json" in plans:
         from .repair import validate_repair
         require(not contract.get("build", {}).get("setup"), "Vesper repairs cannot run build setup")
@@ -301,7 +310,7 @@ def review_bundle(root, *, include_critique=True, estimating=False):
         validate_repair(contract, packet)
         bundle["repair"] = packet
     if "intake" in bundle:
-        from .planning import validate_planning, attach_critique
+        from .planning import attach_critique, validate_planning
         version = bundle["intake"].get("planning_version", 1)
         require(type(version) is int and version in (1, 2), "Unsupported managed planning version")
         bundle["planning"] = validate_planning(root, contract, bundle, estimating=estimating)

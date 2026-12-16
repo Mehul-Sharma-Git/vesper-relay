@@ -1,0 +1,187 @@
+{
+  "description": "Vite + React + TypeScript (strict) app: Tailwind CSS v4 and shadcn/ui themed from tokens.json, Redux Toolkit and RTK Query, React Router, React Hook Form and Zod, Vitest, Testing Library, Playwright and Storybook, ESLint and Prettier, on pnpm",
+  "build": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      "storybook-static",
+      "test-results",
+      "playwright-report",
+      "coverage",
+      ".pnpm-store"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ]
+    ],
+    "timeout": 900
+  },
+  "checks": [
+    {
+      "id": "APP_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "APP_TYPES",
+      "command": [
+        "pnpm",
+        "run",
+        "typecheck"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_LINT",
+      "command": [
+        "pnpm",
+        "run",
+        "lint"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "APP_TEST",
+      "command": [
+        "pnpm",
+        "run",
+        "test"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_STORYBOOK",
+      "command": [
+        "pnpm",
+        "run",
+        "build-storybook"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_E2E",
+      "command": [
+        "pnpm",
+        "run",
+        "e2e"
+      ],
+      "timeout": 900
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "choice": "React and TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom",
+        "@types/node"
+      ]
+    },
+    {
+      "id": "framework",
+      "choice": "Vite + React",
+      "packages": [
+        "vite",
+        "@vitejs/plugin-react"
+      ]
+    },
+    {
+      "id": "state",
+      "choice": "Redux Toolkit and RTK Query",
+      "packages": [
+        "@reduxjs/toolkit",
+        "react-redux"
+      ]
+    },
+    {
+      "id": "routing",
+      "choice": "React Router (data router)",
+      "packages": [
+        "react-router"
+      ]
+    },
+    {
+      "id": "styling",
+      "choice": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ]
+    },
+    {
+      "id": "components",
+      "choice": "shadcn/ui, re-themed (Kokonut UI and Bklit UI through its registry, React Aria for complex widgets)",
+      "packages": [
+        "@radix-ui/react-slot"
+      ]
+    },
+    {
+      "id": "forms",
+      "choice": "React Hook Form and Zod",
+      "packages": [
+        "react-hook-form",
+        "zod",
+        "@hookform/resolvers"
+      ]
+    },
+    {
+      "id": "tests",
+      "choice": "Vitest, Testing Library and Playwright",
+      "packages": [
+        "vitest",
+        "jsdom",
+        "@testing-library/react",
+        "@testing-library/jest-dom",
+        "@testing-library/user-event",
+        "@playwright/test"
+      ]
+    },
+    {
+      "id": "tooling",
+      "choice": "pnpm, ESLint, Prettier and Storybook",
+      "packages": [
+        "eslint",
+        "@eslint/js",
+        "typescript-eslint",
+        "eslint-plugin-react-hooks",
+        "eslint-plugin-react-refresh",
+        "globals",
+        "prettier",
+        "storybook",
+        "@storybook/react-vite"
+      ]
+    }
+  ]
+}

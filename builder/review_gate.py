@@ -2,11 +2,10 @@
 import ast
 import difflib
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 from .contracts import BuilderError, nonempty, require, safe_path
-
 
 AREAS = ("requirements", "correctness", "scope", "tests", "maintainability", "security")
 # Every finding names its kind (P2-T7); a security or data advisory waits for the owner's decision.
@@ -76,20 +75,21 @@ PROVE_PROMPT = (
     "it to prove a finding. The copy is read-only: write any failing test or script under /tmp, your own temp "
     "folder, never in the copy; run it, and quote it and its output in repro.\n")
 # Multi-lens review at full depth (P3-T4): four reviews of the same candidate, merged by the runner.
-# Design is not a lens; the designer's gate covers it (phase 4).
+# Design is not one of them: the designer reviews a frontend candidate first, on its own (P4-T3).
 LENSES = ("correctness", "security", "performance", "readability")
+DESIGN_LENS = "design"
 LENS_FOCUS = {
     "correctness": ("does every requirement, failure path, retry and concurrent change behave as the plan says",
                     "correctness race condition retry idempotency stale state error handling partial write"),
-    "security": ("what can a threat inside the owner's threat model reach: authorization and object ownership, "
-                 "injection, CSRF, CORS and Origin, secrets in logs, unbounded input, error leakage",
-                 "security authorization object ownership injection CSRF CORS Origin secret log unbounded input "
-                 "error leakage"),
-    "performance": ("what grows with data or traffic: N+1 queries, unbounded reads or bodies, work repeated per "
-                    "request, missing limits and timeouts",
+    "security": (("what can a threat inside the owner's threat model reach: authorization and object ownership, "
+                 "injection, CSRF, CORS and Origin, secrets in logs, unbounded input, error leakage"),
+                 ("security authorization object ownership injection CSRF CORS Origin secret log unbounded input "
+                 "error leakage")),
+    "performance": (("what grows with data or traffic: N+1 queries, unbounded reads or bodies, work repeated per "
+                    "request, missing limits and timeouts"),
                     "performance N+1 query unbounded input pagination timeout"),
-    "readability": ("what will mislead the next person to change this code: names, structure, duplicated sources of "
-                    "truth, hidden control flow, conventions of the language",
+    "readability": (("what will mislead the next person to change this code: names, structure, duplicated sources of "
+                    "truth, hidden control flow, conventions of the language"),
                     "readability naming structure Go TypeScript style"),
 }
 LENS_PASSAGES = 5
@@ -184,13 +184,64 @@ def merge(reports, packet):
             "findings": findings}
 
 
+def design_prompt(review_only=()):
+    """The designer's part of a design review (P4-T3): its own blocking rule and where to look."""
+    looks = "".join(f"\n- {ident} {title}: {reason}" for ident, title, reason in review_only)
+    return (
+        "Lens: design. You are the product designer, reviewing this frontend candidate after its gates passed "
+        "and before the code reviewer does. Your verdict blocks: a design blocker sends the job back. Compare "
+        "the candidate with the approved design: plan/design.json and plan/design/ (screens/ with their "
+        "data-region ids, tokens.json, components.json, motion.json). review.json's design_screens lists the "
+        "screenshots the fidelity gate saved for every screen, width and theme: <screen>-<width>-<theme>-"
+        "side-by-side.png shows the approved mock on the left and the candidate on the right, -diff.png marks "
+        "the pixels that differ in red, and fidelity.txt gives each one's share. Open every side-by-side "
+        "image and compare region by region. For the components job (J_COMPONENTS, built before any page), "
+        "design_screens also lists the stories gate's <story>-<width>-<theme>-story.png, one per Storybook "
+        "story, and artifacts/DESIGN_STORIES/stories.txt names each story's component and state: open each "
+        "and review every component and state in components.json against tokens.json and the approved "
+        "screens, since every page job builds from them. When review.json lists artifacts_omitted (the "
+        "gates saved more than the review copy holds) or design_screens_omitted (screenshots beyond the "
+        "ones design_screens lists), name in the design area each screen or story you could not see. When "
+        "design_screens is empty (a run without approved screens, so without the fidelity gate), review "
+        "against plan/design.json and whatever of plan/design/ exists, and render the candidate yourself "
+        "when you can run commands.\n"
+        "For this review the design rule replaces the blocking rule above. Blocking means: a screen departs "
+        "visibly from its approved mock in layout, hierarchy, type, colour, spacing or content; a component, "
+        "variant or state in components.json is missing or built differently; a value that bypasses the "
+        "tokens; motion that departs from motion.json; or one of these looks, which only a person can judge, "
+        "where the approved design does not call for it:" + (looks or " none listed") + "\n"
+        "review.json's deviations lists what the worker says it departed from on purpose, each with its "
+        "backlog ID: decide each one. Accept it with an advisory, or block it with a blocker that says what "
+        "the approved design needs instead; either way, put the ID in the finding's recommendation, where "
+        "Vesper reads it. A departure the worker did not "
+        "declare is judged by the rule above.\n"
+        "Everything else (a refinement the mock does not show, taste) is advisory. Give every blocker repro: "
+        "the screenshot file, the data-region id where it shows, and what the mock has there instead. Use "
+        "category design. Fill every evidence area: say the code areas are the code reviewer's and outside "
+        "this lens, and give the design area your comparison, screen by screen.\n")
+
+
+def with_design(report, design):
+    """The code review with the designer's approving review folded in (P4-T3): the design area's
+    evidence is the designer's, and its findings (advisories here) follow the code review's, up to
+    the 50-finding limit."""
+    room = max(0, 50 - len(report["findings"]))
+    kept = design["findings"][:room]
+    left = len(design["findings"]) - len(kept)
+    summary = report["summary"] + "\n[design] " + design["summary"]
+    if left:
+        summary += f" ({left} design advisories beyond the 50-finding limit are in the designer's log)"
+    evidence = {**report["evidence"], DESIGN_LENS: design["evidence"][DESIGN_LENS]}
+    return {**report, "summary": summary, "evidence": evidence, "findings": report["findings"] + kept}
+
+
 def lens_prompt(lens, passages=()):
     """The part of a lens reviewer's prompt that names its lens and its knowledge passages."""
     focus = LENS_FOCUS[lens][0]
-    lines = [f"Lens: {lens}. This candidate gets four independent reviews, one per lens (correctness, security, "
+    lines = [(f"Lens: {lens}. This candidate gets four independent reviews, one per lens (correctness, security, "
              f"performance, readability), merged by Vesper. Yours is {lens}: {focus}. Report what this lens finds "
              "in full, by the blocking rule above; still fill every evidence area, saying where it is outside "
-             "your lens."]
+             "your lens.")]
     if passages:
         lines.append(f"Knowledge passages for the {lens} lens from the reviewer knowledge pack (approved reference, "
                      "best match first):")
@@ -198,7 +249,39 @@ def lens_prompt(lens, passages=()):
             body = "\n".join("  " + line for line in hit["text"].split("\n"))
             lines.append(f"- {hit['file']} > {hit['heading']}\n{body}")
     return "\n".join(lines) + "\n"
-SECURITY_PATH = re.compile(r"(^|[/_.-])(auth\w*|acl|permissions?|secrets?|tokens?|crypto\w*|tenants?|workflows)([/_.-]|$)", re.I)
+
+
+# P4-T5: the backend security baseline is a checklist (items "## SB-NN Title"). The review of a
+# backend job works through it: the packet carries the items from the run's frozen backend pack.
+SECURITY_BASELINE = "security-baseline.md"
+CHECKLIST_ITEM = re.compile(r"^## (SB-\d{2}) (.+)$", re.MULTILINE)
+CHECKLIST_LENSES = (None, "security")   # the combined review and the security lens
+
+
+def security_checklist(text):
+    """The baseline's items as [{"id", "title"}], in file order."""
+    from .knowledge import front_matter
+    body = front_matter(text, SECURITY_BASELINE)[1]
+    return [{"id": found.group(1), "title": found.group(2).strip()} for found in CHECKLIST_ITEM.finditer(body)]
+
+
+def checklist_prompt(checklist):
+    """The part of the review prompt that hands a backend job's reviewer the security checklist."""
+    if checklist.get("depth") == "skip":
+        scope = ("This is a skip-depth change, so the checklist is lighter: check the items the changed and "
+                 "touched code reaches, never none.")
+    else:
+        scope = "Check the whole service the candidate ships against every item, not only the changed lines."
+    return ("Security checklist: this is a backend job, so check the candidate against the backend security "
+            f"baseline, backend/security-baseline.md in the approved knowledge packs, where each item says what to "
+            f"look for, the repro that proves it is missing and the fix. {scope} Report each item the candidate "
+            "misses as a finding with category security whose evidence starts with the item ID and title; a "
+            "missing item a request can exploit is a blocker, with the request that shows it as repro. In the "
+            "security evidence area, name the items you checked and what you saw for each.\n"
+            + "".join(f"- {item['id']} {item['title']}\n" for item in checklist["items"]))
+
+
+SECURITY_PATH = re.compile(r"(^|[/_.-])(auth\w*|acl|permissions?|secrets?|tokens?|crypto\w*|tenants?|workflows)([/_.-]|$)", re.IGNORECASE)
 
 
 def needs_security(job, paths):
@@ -239,7 +322,7 @@ def validate_report(data, packet):
     return blockers
 
 
-FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)```", re.S)
+FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)```", re.DOTALL)
 # A report is an object with keys, so only these "{" positions can start one. Each failed
 # start costs time in proportion to its position, so a reply with more failed starts than
 # any real one has is treated as holding no report; this keeps hostile replies linear.
@@ -385,7 +468,7 @@ JS_DEFINITION = re.compile(r"""
     | \bclass\s+(?P<class>[A-Za-z_$][\w$]*)
     | (?P<arrow>[A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s+)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?=\{)
     | (?P<method>[A-Za-z_$][\w$]*)\s*\([^()]*\)\s*(?::\s*[^{;=]+)?(?=\{)
-""", re.X)
+""", re.VERBOSE)
 GO_DEFINITION = re.compile(r"\bfunc\s*(?:\([^()]*\)\s*)?(?P<function>[A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*\(")
 
 
@@ -564,9 +647,19 @@ def gate_evidence(packet):
 def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passages=()):
     """The reviewer's prompt. ``knowledge_path`` is where the run's approved knowledge packs are
     readable (P3-T2), when they are; ``shell`` says the reviewer may run commands in the sandbox;
-    ``lens`` and its ``passages`` make it one of the four lens reviews (P3-T4)."""
+    ``lens`` and its ``passages`` make it one of the four lens reviews (P3-T4). Lens ``design``
+    is the designer's review of a frontend candidate (P4-T3), ``role`` then the frozen designer."""
     from .knowledge import where
     from .team import render
+
+    if lens == DESIGN_LENS:
+        from .design import antipattern_rules
+        pack = role.get("knowledge", {}).get("anti-patterns.md")
+        focus = design_prompt(antipattern_rules(pack)[1] if pack else ())
+    else:
+        focus = lens_prompt(lens, passages) if lens else ""
+    if packet.get("security_checklist") and lens in CHECKLIST_LENSES:
+        focus += checklist_prompt(packet["security_checklist"])
 
     return (
         render(role)
@@ -584,7 +677,7 @@ def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passage
         + CANDIDATE_SWEEP
         + EVIDENCE_PROMPT
         + (PROVE_PROMPT if shell else "")
-        + (lens_prompt(lens, passages) if lens else "")
+        + focus
         + (packet["size_note"] + " Review it in full all the same.\n" if packet.get("size_note") else "")
         + (EARLIER_PROMPT if packet.get("earlier_blockers") else "")
         + ((CLAIMS_PROMPT if packet["claims"] else NO_CLAIMS_PROMPT) + "\n" if "claims" in packet else "")

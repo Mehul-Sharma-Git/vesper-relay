@@ -4,6 +4,38 @@ Python 3.11 standard library HTTP server (`server.py`) + SQLite + static
 `index.html`, `styles.css`, `app.js`. No third-party packages, no build step.
 The API is in api-contract.md (canonical).
 
+## Options memo
+
+### Numbers
+- Users: one owner with two devices (a laptop and a phone) on the home Wi-Fi.
+- Requests: a few a minute, about 20 a minute at the busiest (adding a batch of todos).
+- Storage: hundreds of todos, a few thousand after a year: well under 1 MB of SQLite.
+- Hosting fit: not hosted (D3): the laptop runs it. If it is ever hosted, the free hosts lose a
+  file on local disk (team/knowledge/technical-lead/hosting.md), so storage moves to a hosted
+  database first (ADR-0002).
+
+### Approaches
+| Approach | Tradeoffs | Fits the numbers? |
+| --- | --- | --- |
+| Local server and SQLite on the laptop | Shared by phone and laptop on the home Wi-Fi with no hosting or login; works only while the laptop is on | Yes, by a wide margin |
+| Hosted app with login | Reachable anywhere; needs hosting, accounts and TLS, which the owner excluded | Yes, but out of scope (D3) |
+| Browser-only storage on each device | No server at all; the phone and the laptop would never see each other's todos | No: fails D1 |
+
+### Recommendation
+Local server and SQLite on the laptop, because the owner wants the data on the laptop with no
+hosting and no login (D3), and one SQLite file holds years of todos. What would make us switch:
+the owner wants the app away from home, which reopens ADR-0002.
+
+## Components
+| Component | Decision | Why, or the trigger that brings it in |
+| --- | --- | --- |
+| Cache | no | Every read is one small indexed query |
+| Queue | no | Nothing outlives a request |
+| CDN | no | Three static files served by the same server on the home network |
+| Realtime | later | When the owner wants a change on one device to show on the other without a reload |
+| Search | no | Lists stay short; the filter runs in SQL |
+| Storage | now | One SQLite file on the laptop (ADR-0002) |
+
 ## Launch
 `python3 server.py --db PATH [--host 127.0.0.1] [--port 8080]`. `--port 0` picks a
 free port. After binding, print exactly one line `READY http://HOST:PORT` and flush.
