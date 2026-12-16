@@ -79,7 +79,10 @@ release bench's (P5-T4, P5-T6).
      "Crumb & Co." is P4-G's bakery landing page (P5-T4's `landing-bakery`). Fixtures hold no
      `node_modules` or secrets; the owner's answers for these test projects (brief answers, picks,
      the recommended set) are part of them. Inputs that come from P4-G's builds (accepted
-     candidates, snapshots) are taken once those builds finish. P5-T13 adds the `planner` stage.
+     candidates, snapshots) are taken once those builds finish. P4-G closed FAILED before they did
+     (appendix B, findings 106 and 107): it left both apps' accepted J_COMPONENTS and the bakery's
+     unaccepted J_PAGE candidate, and no export. A stage whose input P4-G never produced (such as
+     `export-ci`) is a question for the owner before its fixture is built. P5-T13 adds the `planner` stage.
      Known defects use one format, `defects.json` in the stage's fixture (an id, where it is, and
      what a finding must say to count), which P5-T4 reuses.
   2. **`vesper smoke STAGE [--fixture NAME]`** runs one stage with the configured brain in the
@@ -337,7 +340,9 @@ possible.
 - **Why:** with a product manager, a tech lead, a designer and QA all able to write the plan, Vesper
   can run planning end to end: the owner answers questions and approves, and nothing reaches an
   engineer before that approval. Today `start` hands the plan to the host assistant, and P4-G's
-  critique loop had no end rule (finding 92).
+  critique loop had no end rule (finding 92). Once this task is `done`, the owner re-runs P4-G
+  (`/phase-gate`: both briefs, Vesper writing the plans; `00-context.md`, "Phase 5 starts with
+  P4-G blocked").
 - **Read first:** `vesper.py` (`start`, `draft-design`, `draft-checks`, `review-plan`, `continue`
   from P5-T11), `builder/design.py` (`draft_design`: a consult role launched as a worker for one
   planning round), `builder/qa.py` (`draft_checks`), `builder/planning.py` (`validate_planning`,

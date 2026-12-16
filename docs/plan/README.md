@@ -35,7 +35,8 @@ then `/next-task`.
 ## How to work through the plan
 
 1. **One task per session.** Pick the first task on the status board that is `todo`
-   and whose dependencies are `done`. Do not start a second task in the same session.
+   and whose dependencies are `done` (a `blocked` dependency counts as `done` only where
+   `00-context.md` says so, as for P4-G). Do not start a second task in the same session.
    Run the drift check below first.
 2. **Read before writing.** Read `00-context.md`, the task, and every file the task
    lists under "Read first".
