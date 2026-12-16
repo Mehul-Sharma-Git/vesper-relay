@@ -119,10 +119,11 @@ def load(path):
     run = inside(fixtures, folder, inputs.get("run"), f"{where}: inputs.run")
     require(all((run / area).is_dir() for area in RUN_AREAS),
             f"{where}: inputs.run must name a frozen run folder (plan/, checks/, seed/) in the fixtures")
+    empty_folders(run)
+    require(isinstance(inputs.get("remove", []), list), f"{where}: inputs.remove must be a list")
     for name in inputs.get("remove", []):
         safe_path(name)
         require((run / name).exists(), f"{where}: inputs.remove: {name} is not in the run")
-    require(isinstance(inputs.get("remove", []), list), f"{where}: inputs.remove must be a list")
     require(inputs.get("task") is None or (isinstance(inputs["task"], str) and len(inputs["task"]) <= 8000),
             f"{where}: inputs.task is at most 8000 characters")
     for key, high in (("timeout", 1800), ("review_timeout", 1800), ("review_max_turns", 100)):
@@ -175,6 +176,20 @@ def select(stage, name=None, root=FIXTURES):
                        + ", ".join(item["project"] for item in candidates))
 
 
+def empty_folders(run):
+    """The run's empty folders, which Git cannot keep: listed in run/empty-folders.json."""
+    path = Path(run) / "empty-folders.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    require(isinstance(data, dict) and data.get("format") == FORMAT and isinstance(data.get("folders"), list),
+            f"{path}: format 1 with a list of folders")
+    for name in data["folders"]:
+        safe_path(name)
+        require(name.split("/", 1)[0] in RUN_AREAS, f"{path}: {name} is not under plan/, checks/ or seed/")
+    return data["folders"]
+
+
 def prepare(manifest, target, gaps=False):
     """A throwaway run in ``target``: the frozen run's plan/, checks/ and seed/ (and its intake),
     with the manifest's removals, stripped checks or gaps applied."""
@@ -184,6 +199,8 @@ def prepare(manifest, target, gaps=False):
     target.mkdir(parents=True)
     for area in RUN_AREAS:
         copy_tree(resolved["run"] / area, target / area)
+    for name in empty_folders(resolved["run"]):
+        (target / name).mkdir(parents=True, exist_ok=True)
     if (resolved["run"] / ".vesper.json").is_file():
         copy_file(resolved["run"] / ".vesper.json", target / ".vesper.json")
     for name in inputs.get("remove", []):
@@ -305,7 +322,7 @@ def critique(manifest, folder, call):
                                  review_timeout=inputs.get("review_timeout", 900),
                                  review_max_turns=inputs.get("review_max_turns", 40))
         except BuilderError as exc:
-            out.append(judged(label, False, f"the critique of the {label} plan ended with no verdict: {exc}"))
+            out.append(judged(label, False, f"the critique of the {label} plan failed, so it gave no verdict: {exc}"))
             continue
         findings = result["report"].get("findings", [])
         if label == "gapped":

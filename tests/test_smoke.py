@@ -73,6 +73,9 @@ elif "You are QA, drafting" in prompt:
         for item in contract[key]:
             item["checks"] = frozen_items[item["id"]]["checks"]
     Path("plan/contract.json").write_text(json.dumps(contract, indent=1))
+    # Stand-in gates render nothing, so the screens' PNGs go: every gate run copies checks/.
+    for png in Path("checks").rglob("*.png"):
+        png.unlink()
     Path("checks/test-strategy.md").write_text("| Risk | Level | Check |\n| --- | --- | --- |\n| all | e2e | G_SITE |\n")
 elif "PREAPPROVAL PLAN critique" in prompt:
     template = json.loads(prompt.split("Return JSON only: ", 1)[1].split("\n", 1)[0])
@@ -175,6 +178,26 @@ class FixtureTests(unittest.TestCase):
                 with self.subTest(value=value), self.assertRaisesRegex(BuilderError, words):
                     smoke.read_defects(path)
 
+    def test_every_empty_folder_is_listed_since_git_keeps_none(self):
+        for run in FIXTURES.glob("*/run"):
+            empty = sorted(str(path.relative_to(run)) for path in run.rglob("*") if path.is_dir()
+                           and not any(path.iterdir()))
+            self.assertLessEqual(set(empty), set(smoke.empty_folders(run)), run)
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "copy"
+            smoke.prepare(smoke.select("design-round", "pocket-todo"), target)
+            self.assertTrue((target / "plan" / "design" / "references").is_dir())
+
+    def test_each_frozen_run_passes_review_as_prepared(self):
+        # A broken input (a folder Git dropped, a changed gate) shows here, before any brain runs.
+        from builder.runner import Runner
+        for project in ("pocket-todo", "crumb-and-co"):
+            with self.subTest(project=project), tempfile.TemporaryDirectory() as temp:
+                target = Path(temp) / "run"
+                manifest = smoke.select("design-round", project)
+                smoke.prepare({**manifest, "inputs": {"run": "../run"}}, target)
+                self.assertTrue(Runner(target).review()["digest"])
+
     def test_fixtures_hold_no_dependencies_or_secrets(self):
         for path in FIXTURES.rglob("*"):
             self.assertNotIn(path.name, ("node_modules", ".env", ".pnpm-store", "storybook-static"), path)
@@ -213,7 +236,13 @@ class QaDraftTests(SmokeCase):
 
     def test_a_check_that_passes_its_broken_variant_fails_the_smoke(self):
         self.mode({"contract_from": self.frozen, "qa": "weak"})
-        result = self.smoke("qa-draft", "crumb-and-co")
+        # The good draft above proves all 12 checks; here two are enough to show the weak one fails
+        # the smoke, at a sixth of the time (each gate run copies the tree; finding 82's time limit).
+        from builder import qa
+        whole = qa.prove_tree
+        with mock.patch("builder.qa.prove_tree", lambda *args, **kwargs: whole(
+                *args, **{**kwargs, "only": {"G_SITE", "SITE_THEME"}})):
+            result = self.smoke("qa-draft", "crumb-and-co")
         self.assertFalse(result["passed"])
         self.assertIn("G_SITE", result["reason"])
         self.assertIn("passes_broken", result["reason"])
@@ -246,51 +275,60 @@ class CritiqueTests(SmokeCase):
 
 
 class BudgetAndLedgerTests(SmokeCase):
+    """On the design round, the cheapest stage to stand in for: one call."""
+
+    def setUp(self):
+        super().setUp()
+        self.design = {"design_from": str(FIXTURES / "pocket-todo" / "run" / "plan" / "design")}
+
     def test_a_budget_overrun_fails_with_the_numbers(self):
-        self.mode({"critic": "good", "tokens": 900_000, "turns": 60})
-        result = self.smoke("critique")
+        self.mode({**self.design, "tokens": 1_600_000, "turns": 300})
+        result = self.smoke("design-round", "pocket-todo")
         self.assertFalse(result["passed"])
-        self.assertIn("weighted tokens 1,800,600 over the budget of 800,000", result["reason"])
-        self.assertIn("turns 120 over the budget of 80", result["reason"])
-        self.assertEqual(result["weighted_tokens"], 1_800_600)
-        self.assertEqual(result["turns"], 120)
+        self.assertIn("weighted tokens 1,600,300 over the budget of 1,500,000", result["reason"])
+        self.assertIn("turns 300 over the budget of 250", result["reason"])
+        self.assertEqual(result["weighted_tokens"], 1_600_300)
+        self.assertEqual(result["turns"], 300)
+        self.assertIn("kept", result)
 
     def test_calls_land_in_the_ledger_and_marked_readings_calibrate_their_model(self):
-        readings = iter([(10, 20), (14, 21)])
-        result = self.smoke("critique", readings=lambda mark, account: next(readings))
+        self.mode(self.design)
+        readings = iter([(10, 20), (13, 21)])
+        result = self.smoke("design-round", "pocket-todo", readings=lambda mark, account: next(readings))
         self.assertTrue(result["passed"], result["reason"])
         rows = usage.entries()
         calls = [row for row in rows if row["kind"] == "call"]
-        self.assertEqual(len(calls), 2)
-        self.assertEqual({row["model"] for row in calls}, {"claude-opus-5-5"})
-        self.assertEqual({row["role"] for row in calls}, {"critic"})
-        self.assertEqual({row["turns"] for row in calls}, {4})
-        self.assertEqual(result["plan_usage"]["rise"], {"session": 4, "week": 1})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["model"], "claude-opus-5-5")
+        self.assertEqual(calls[0]["role"], "designer")
+        self.assertEqual(calls[0]["turns"], 4)
+        self.assertEqual(result["plan_usage"]["rise"], {"session": 3, "week": 1})
         sample = result["calibration"]
         self.assertEqual(sample["model"], "claude-opus-5-5")
-        self.assertEqual(sample["tokens"], 3000)
-        self.assertAlmostEqual(sample["session"], 4 / 3)
+        self.assertEqual(sample["tokens"], 1500)
+        self.assertAlmostEqual(sample["session"], 2.0)
         self.assertIn(sample, [dict(item, model="claude-opus-5-5") for item in
                                usage.calibrate(rows)[("claude", "claude-opus-5-5")]])
 
     def test_the_guard_refuses_a_smoke_that_would_cross_the_reserve(self):
+        self.mode(self.design)
         # One calibrated sample: 300,000 weighted tokens moved the session 3 points (0.01 per 1k), so
-        # the critique's budget of 800,000 projects 8 points; from a last reading of 70 that is 78,
-        # over the 75 a 25% reserve leaves.
+        # the design round's budget of 1,500,000 projects 15 points; from a last reading of 70 that
+        # is 85, over the 75 a 25% reserve leaves.
         for row in ({"kind": "reading", "account": "claude", "session": 10, "week": 10,
                      "at": "2026-12-01T10:00:00+00:00", "mark": "before", "run": "/r"},
-                    {"kind": "call", "account": "claude", "model": "claude-opus-5-5", "role": "critic",
+                    {"kind": "call", "account": "claude", "model": "claude-opus-5-5", "role": "designer",
                      "start": "2026-12-01T10:01:00+00:00", "end": "2026-12-01T10:02:00+00:00", "tokens": 300_000},
                     {"kind": "reading", "account": "claude", "session": 13, "week": 11,
                      "at": "2026-12-01T10:03:00+00:00", "mark": "after", "run": "/r"},
                     {"kind": "reading", "account": "claude", "session": 70, "week": 20,
                      "at": "2026-12-01T11:00:00+00:00"}):
             usage.append(row)
-        refused = self.smoke("critique", reserve=25)
+        refused = self.smoke("design-round", "pocket-todo", reserve=25)
         self.assertFalse(refused["started"])
-        self.assertIn("would reach", refused["reason"])
+        self.assertIn("would reach 85.0% of the session limit", refused["reason"])
         self.assertEqual([row for row in usage.entries() if row["kind"] == "call" and row.get("run")], [])
-        allowed = self.smoke("critique", reserve=25, ignore_limits=True)
+        allowed = self.smoke("design-round", "pocket-todo", reserve=25, ignore_limits=True)
         self.assertTrue(allowed["started"])
         self.assertTrue(any("--ignore-limits" in note for note in allowed["notes"]))
 
