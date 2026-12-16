@@ -62,8 +62,9 @@ def browser_ready():
 BROWSER = browser_ready()
 
 
-def gate(name, broken=None, artifacts=None):
-    """Run one design gate on a copy of the fixture site (with one broken variant laid over it)."""
+def gate(name, broken=None, artifacts=None, variant=None, mocks=None, screen=None, rules=None):
+    """Run one design gate on a copy of the fixture site, with one broken (or passing) variant laid
+    over it, the gate package's mocks replaced by a mock variant, and fields set on the home screen."""
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp) / "work"
         shutil.copytree(FIXTURE / "site", work)
@@ -71,12 +72,26 @@ def gate(name, broken=None, artifacts=None):
         shutil.copyfile(FONT, work / "src" / "fonts" / "display.ttf")
         if broken:
             shutil.copytree(FIXTURE / "broken" / broken, work, dirs_exist_ok=True)
+        if variant:
+            shutil.copytree(FIXTURE / "variants" / variant, work, dirs_exist_ok=True)
         package = work / design.GATE_MOUNT
         package.mkdir()
         for path in design.GATES.iterdir():
             if path.is_file() and path.name != "config.json":
                 shutil.copyfile(path, package / path.name)
         shutil.copytree(FIXTURE / "package", package, dirs_exist_ok=True)
+        if mocks:
+            shutil.copytree(FIXTURE / "mock-variants" / mocks, package, dirs_exist_ok=True)
+            if (package / "fonts").is_dir():
+                shutil.copyfile(FONT, package / "fonts" / "display.ttf")
+        if rules:
+            data = json.loads((package / "rules.json").read_text())
+            rules(data)
+            (package / "rules.json").write_text(json.dumps(data))
+        if screen:
+            settings = json.loads((package / "config.json").read_text())
+            settings["screens"]["home"].update(screen)
+            (package / "config.json").write_text(json.dumps(settings))
         env = {**os.environ, **({"VESPER_ARTIFACTS": str(artifacts)} if artifacts else {})}
         result = subprocess.run([NODE, f"{design.GATE_MOUNT}/gate.ts", name], cwd=work, capture_output=True,
                                 text=True, timeout=300, env=env, check=False)
@@ -150,6 +165,20 @@ class SourceGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [[], [], [], [], ["#fade"], ["#fff"], ["#bad"]])
 
+    def test_a_screen_clock_must_be_a_time_with_its_offset(self):
+        for clock in ("soon", "2026-06-11T10:40:00", 1781170800):
+            code, said = gate("tokens", screen={"clock": clock})
+            self.assertEqual(code, 2, said)
+            self.assertIn("clock", said)
+        code, said = gate("tokens", screen={"clock": "2026-06-11T10:40:00+01:00"})
+        self.assertEqual(code, 0, said)
+        for timezone in ("Mars/Olympus", "", 60):
+            code, said = gate("tokens", screen={"timezone": timezone})
+            self.assertEqual(code, 2, said)
+            self.assertIn("timezone", said)
+        code, said = gate("tokens", screen={"timezone": "Europe/London"})
+        self.assertEqual(code, 0, said)
+
     def test_an_unknown_gate_is_a_usage_error(self):
         result = subprocess.run([NODE, str(design.GATES / "gate.ts"), "everything"], capture_output=True, text=True,
                                 check=False)
@@ -193,6 +222,60 @@ class BrowserGateTests(unittest.TestCase):
         code, said = gate("fidelity")
         self.assertEqual(code, 0, said)
 
+    def test_nested_cards_fail_but_controls_inside_a_card_do_not(self):
+        # P4-G finding 97: a button, a link styled as one and a radio tile's indicator disc each
+        # have a border, a radius and their own fill; they are controls, not cards.
+        code, said = gate("antipatterns", variant="controls")
+        self.assertEqual(code, 0, said)
+        code, said = gate("antipatterns", "nested-cards")
+        self.assertEqual(code, 1, said)
+        self.assertIn("AP-05 Nested cards: home at 375px light: div.card.inner inside section.card.outer", said)
+        self.assertIn("AP-05 Nested cards: home at 375px light: div.card.tile inside section.card.outer", said)
+
+    def test_a_screen_with_a_clock_is_checked_at_the_time_its_mock_shows(self):
+        # P4-G finding 98: the page paints its band only at Thursday 11 June 2026, 10:40 London.
+        clock = {"mock": "mocks/clock.html"}
+        code, said = gate("fidelity", variant="clock", screen=clock)
+        self.assertEqual(code, 1, said)
+        code, said = gate("fidelity", variant="clock", screen={**clock, "clock": "2026-06-11T10:40:00+01:00"})
+        self.assertEqual(code, 0, said)
+
+    def test_a_screen_timezone_sets_the_local_time_a_page_reads(self):
+        # Review note on PR #120: the clock fixes the instant; a page that reads local time also
+        # needs the zone its mock was drawn in.
+        clock = {"mock": "mocks/clock.html", "clock": "2026-06-11T10:40:00+01:00"}
+        local_is_london = "process.exit(new Date('2026-06-11T10:40:00+01:00').getHours() === 10 ? 0 : 1)"
+        if subprocess.run([NODE, "-e", local_is_london], check=False).returncode != 0:
+            code, said = gate("fidelity", variant="clock-local", screen=clock)
+            self.assertEqual(code, 1, said)
+        code, said = gate("fidelity", variant="clock-local", screen={**clock, "timezone": "Europe/London"})
+        self.assertEqual(code, 0, said)
+
+    def test_a_mock_reads_the_approved_fonts_it_links_as_parent_fonts(self):
+        # Re-staged P4-G critique: the screens link plan/design/fonts as ../fonts/; the gates must
+        # serve the package's copy, not whatever the candidate has at /fonts/.
+        code, said = gate("fidelity", "fidelity", mocks="linked-assets", screen={"mock": "mocks/linked.html"})
+        self.assertEqual(code, 0, said)
+        # The mocks gate too: AP-07 fails a heading whose face did not load.
+        code, said = gate("mocks", mocks="linked-fonts")
+        self.assertEqual(code, 0, said)
+
+    def test_the_mocks_gate_runs_the_dom_rules_on_the_approved_screens(self):
+        code, said = gate("mocks")
+        self.assertEqual(code, 0, said)
+        self.assertIn("design gate mocks: passed", said)
+        code, said = gate("mocks", mocks="nested-cards")
+        self.assertEqual(code, 1, said)
+        self.assertIn("AP-05 Nested cards: home mock at 375px light: div.card.inner inside section.card.outer", said)
+
+        def untrusted(data):
+            first = next(rule for rule in data["rules"] if rule["check"] == "source")
+            first["passes"].append(first["fails"][0])
+
+        code, said = gate("mocks", rules=untrusted)
+        self.assertEqual(code, 2, said)
+        self.assertIn("rule catches its own passing example", said)
+
 
 class SandboxImageTests(unittest.TestCase):
     def test_the_image_has_node_playwright_and_axe_core_for_the_gates(self):
@@ -218,11 +301,13 @@ class DraftChecksTests(test_design.Base):
     def test_a_frontend_run_gets_the_gate_package_and_the_design_checks(self):
         # The run's one frontend job is J_COMPONENTS with no page job, so it takes every design gate (P4-T4).
         test_design.write_design(self.root)
+        (self.root / "plan" / "design" / "fonts").mkdir()
+        (self.root / "plan" / "design" / "fonts" / "display.woff2").write_bytes(b"wOF2 font")
         bin_dir = self.stand_in()
         result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
         package = self.root / "checks" / design.GATE_FOLDER
         for name in ("gate.ts", "source.ts", "browser.ts", "package.json", "README.md", "rules.json",
-                     "config.json", "motion.json", "components.json", "mocks/ledger.html"):
+                     "config.json", "motion.json", "components.json", "mocks/ledger.html", "fonts/display.woff2"):
             with self.subTest(file=name):
                 self.assertIn(f"checks/{design.GATE_FOLDER}/{name}", result["changed"])
         self.assertIn("plan/contract.json", result["changed"])

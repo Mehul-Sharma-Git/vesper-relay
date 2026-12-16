@@ -176,6 +176,18 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(self.calls(), ["J1", "J2"])
         self.assertEqual([item["job"] for item in self.runner.state()["attempts"]], ["J1", "J2"])
 
+    def test_ignore_limits_starts_the_job_the_check_would_pause_and_says_so(self):
+        # The owner's override (P4-G, 15 Dec 2026): the check still runs, but its pause becomes a note.
+        self.reading(session=50)
+        self.control(40000)  # J1 uses about 20% of the session, so J2 would pause
+        result = self.run_jobs(ignore_limits=True)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(self.calls(), ["J1", "J2"])
+        notes = [note for note in result.get("limit_notes", []) if "ignore-limits" in note]
+        self.assertEqual(len(notes), 1, result.get("limit_notes"))
+        self.assertIn("J2", notes[0])
+        self.assertIn("75%", notes[0])
+
     def test_start_after_resumes_past_a_reset_without_a_new_reading(self):
         # A recorded reset 3 hours ago puts the next one 2 hours from now.
         self.reading(session=90, ago=timedelta(hours=4))
@@ -297,6 +309,38 @@ class SchedulingTests(unittest.TestCase):
         self.assertTrue(all("could not prepare this job's dependencies" in text for text in prompts))
         attempts = self.runner.state()["attempts"]
         self.assertIn("pnpm install exited 1", " ".join(attempts[0].get("warnings", [])))
+
+    def test_each_worker_attempt_gets_a_checked_copy_of_the_approved_plan(self):
+        # P4-G finding 96: the worker copies what the plan names (fonts, images) from its own copy.
+        from builder.contracts import inventory
+        seen = []
+        launch_real = __import__("builder.runner", fromlist=["launch"]).launch
+
+        def spy(*args, **kwargs):
+            copy = kwargs.get("plan")
+            seen.append(copy is not None and copy.is_dir() and inventory(copy) == self.runner.state()["bundle"]["plan"])
+            return launch_real(*args, **kwargs)
+        with mock.patch("builder.runner.launch", side_effect=spy):
+            self.assertEqual(self.run_jobs()["status"], "complete")
+        self.assertEqual(seen, [True, True])
+        attempts = Path(self.runner.root) / ".builder" / "attempts"
+        self.assertTrue(list(attempts.glob("*/worker.log")))
+        self.assertFalse(list(attempts.glob("*/plan")))  # removed once each worker is done
+
+    def test_a_plan_copy_that_differs_from_the_approved_plan_is_refused(self):
+        copy_real = __import__("builder.runner", fromlist=["copy_tree"]).copy_tree
+
+        def tampered(source, destination, *args, **kwargs):
+            copy_real(source, destination, *args, **kwargs)
+            if Path(destination).name == "plan" and Path(destination).parent.parent.name == "attempts":
+                (Path(destination) / "extra.md").write_text("not approved\n")
+        with mock.patch("builder.runner.copy_tree", side_effect=tampered), \
+                self.assertRaisesRegex(BuilderError, "approved plan changed before the worker started"):
+            self.run_jobs()
+        self.assertEqual(self.calls(), [])
+        attempts = Path(self.runner.root) / ".builder" / "attempts"
+        self.assertTrue(list(attempts.glob("*/job.md")))
+        self.assertFalse(list(attempts.glob("*/plan")))  # a refused copy is removed too
 
     def test_a_worker_whose_dependencies_were_prepared_is_told_it_works_offline(self):
         # P4-G finding 95: a worker that ran `pnpm install` waited on a registry it cannot reach.

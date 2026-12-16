@@ -97,11 +97,12 @@ user content or product data are fine; keep them out of interface source.
 
 A card inside a card inside a section that looks like a card: borders and shadows stacked until
 nothing has an edge that means anything. Do instead: one level of container per group; separate
-items inside a card with spacing, a divider or a subtle background step, not another card.
+items inside a card with spacing, a divider or a subtle background step, not another card. A
+control is not a card: a button or a radio tile's indicator inside a card is fine.
 
 ```json
 {"check": "dom", "widths": [375, 1280],
- "test": "Call an element card-like when it has a visible border or a box-shadow, a border-radius above 0, and a background colour that differs from its nearest painted ancestor. The check fails when a card-like element contains another card-like element as a descendant."}
+ "test": "Call an element card-like when it is not a control (a link, a button, a form field, a label, a summary, or an element with a button, link, radio, checkbox, switch, tab, option or menu item role) and sits inside no control other than a link, has a visible border or a box-shadow, a border-radius above 0, and a background colour that differs from its nearest painted ancestor. The check fails when a card-like element contains another card-like element as a descendant."}
 ```
 
 ## AP-06 Grey text on colour

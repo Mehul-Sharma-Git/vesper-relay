@@ -16,7 +16,11 @@ const TYPES: Record<string, string> = {
   ".avif": "image/avif", ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf",
   ".otf": "font/otf", ".txt": "text/plain",
 };
-export const MOCKS = "/__vesper_mocks/";
+// The gate package is served at /__vesper/, so the approved screens sit at /__vesper/mocks/ and
+// the ../fonts/ they link (plan/design/fonts) resolves to the package's fonts/, never to
+// whatever the candidate serves at /fonts/.
+export const PACKAGE = "/__vesper/";
+export const MOCKS = PACKAGE + "mocks/";
 
 /** A require() that finds a package in the project, then VESPER_DESIGN_MODULES, then the global install. */
 export function load(name: string, root: string): any {
@@ -55,13 +59,14 @@ function file(base: string, urlPath: string): string | null {
 }
 
 /** Serve the built site at / (a path without an extension falls back to index.html, as a
- * single-page app expects) and the approved mocks at /__vesper_mocks/. */
-export async function serve(site: string, mocks: string): Promise<{ url: string; close: () => void }> {
+ * single-page app expects) and the gate package at /__vesper/: the approved screens at
+ * /__vesper/mocks/ and the approved fonts at /__vesper/fonts/. */
+export async function serve(site: string, here: string): Promise<{ url: string; close: () => void }> {
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
-    const isMock = path.startsWith(MOCKS);
-    let found = isMock ? file(mocks, path.slice(MOCKS.length - 1)) : file(site, path);
-    if (!found && !isMock && !extname(path)) found = file(site, "/index.html");
+    const isPackage = path.startsWith(PACKAGE);
+    let found = isPackage ? file(here, path.slice(PACKAGE.length - 1)) : file(site, path);
+    if (!found && !isPackage && !extname(path)) found = file(site, "/index.html");
     if (!found) {
       response.writeHead(404).end("not found");
       return;
@@ -86,14 +91,20 @@ type Session = { browser: any; site: string; close: () => Promise<void> };
 export async function open(root: string, here: string, config: Config): Promise<Session> {
   const { chromium } = load("playwright", root).module;
   const browser = await chromium.launch();
-  const server = await serve(resolve(root, config.serve), join(here, "mocks"));
+  const server = await serve(resolve(root, config.serve), here);
   return { browser, site: server.url, close: async () => { server.close(); await browser.close(); } };
 }
 
-async function page(session: Session, width: number, theme: string, config: Config, extra: any = {}) {
+/** A fresh page at one width and theme. A screen's `clock` (the time its mock shows) fixes the
+ * page's Date there, and its `timezone` the zone local time is read in, so time-dependent content
+ * renders as approved (P4-G finding 98). */
+async function page(session: Session, width: number, theme: string, config: Config, extra: any = {},
+                    when: { clock?: string; timezone?: string } = {}) {
   const context = await session.browser.newContext({
-    viewport: { width, height: 900 }, colorScheme: theme, deviceScaleFactor: 1, ...extra,
+    viewport: { width, height: 900 }, colorScheme: theme, deviceScaleFactor: 1,
+    ...(when.timezone ? { timezoneId: when.timezone } : {}), ...extra,
   });
+  if (when.clock) await context.clock.setFixedTime(new Date(when.clock));
   if (config.dark_class) {
     await context.addInitScript(([name, dark]: [string, boolean]) => {
       document.addEventListener("DOMContentLoaded", () => document.documentElement.classList.toggle(name, dark));
@@ -108,9 +119,11 @@ async function visit(target: any, url: string, settle: number) {
 }
 
 function each(config: Config, widths: number[] = config.widths) {
-  const runs: { screen: string; path: string; width: number; theme: string }[] = [];
+  const runs: { screen: string; path: string; width: number; theme: string; clock?: string; timezone?: string }[] = [];
   for (const [screen, spec] of Object.entries(config.screens)) {
-    for (const width of widths) for (const theme of config.themes) runs.push({ screen, path: spec.path, width, theme });
+    for (const width of widths) for (const theme of config.themes) {
+      runs.push({ screen, path: spec.path, width, theme, clock: spec.clock, timezone: spec.timezone });
+    }
   }
   return runs;
 }
@@ -135,7 +148,7 @@ export async function a11y(session: Session, root: string, config: Config): Prom
   const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
   const problems: string[] = [];
   for (const run of each(config)) {
-    const { context, page: tab } = await page(session, run.width, run.theme, config);
+    const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run);
     await visit(tab, session.site + run.path, config.settle_ms);
     for (const item of await violations(tab, axe)) {
       problems.push(`DESIGN_A11Y ${run.screen} at ${run.width}px ${run.theme}: ${item.id} (${item.impact}): ` +
@@ -220,7 +233,8 @@ export async function motion(session: Session, config: Config, motionSpec: any):
   const allowed = allowance(motionSpec);
   const problems: string[] = [];
   for (const run of each(config)) {
-    const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" });
+    const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" },
+      run);
     await context.addInitScript({ content: RECORD });
     await visit(tab, session.site + run.path, config.settle_ms);
     // Scroll through the page, so scroll-triggered motion starts too.
@@ -303,7 +317,8 @@ export async function fidelity(session: Session, config: Config, artifacts: stri
     const shots: Record<string, Buffer> = {};
     for (const [kind, url] of [["mock", session.site + MOCKS + spec.mock.replace(/^mocks\//, "")],
                                ["candidate", session.site + run.path]]) {
-      const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" });
+      const { context, page: tab } = await page(session, run.width, run.theme, config, { reducedMotion: "reduce" },
+        run);
       await visit(tab, url, config.settle_ms);
       shots[kind] = await tab.screenshot({ fullPage: true, animations: "disabled" });
       await context.close();
@@ -382,7 +397,7 @@ export async function stories(root: string, here: string, config: Config, compon
   const axe = readFileSync(join(dirname(load("axe-core", root).path), "axe.min.js"), "utf8");
   const { chromium } = load("playwright", root).module;
   const browser = await chromium.launch();
-  const server = await serve(out, join(here, "mocks"));
+  const server = await serve(out, here);
   const session: Session = { browser, site: server.url, close: async () => { server.close(); await browser.close(); } };
   try {
     for (const entry of entries) for (const width of config.widths) for (const theme of config.themes) {
@@ -457,9 +472,14 @@ export const DOM_RULES: Record<string, string> = {
     }
     return found;
   }`,
-  // AP-05: a card-like element inside another.
+  // AP-05: a card-like element inside another. A control is not a card however it is drawn, and
+  // nor is anything inside a label, button or other control (a radio tile's indicator disc); what
+  // sits inside a link is still checked (P4-G finding 97).
   "AP-05": `() => {
-    const cardLike = (el) => { const style = getComputedStyle(el);
+    const HOLDERS = "button, input, select, textarea, summary, label, [role=button], [role=radio], " +
+      "[role=checkbox], [role=switch], [role=tab], [role=option], [role=menuitem]";
+    const CONTROLS = HOLDERS + ", a[href], [role=link]";
+    const cardLike = (el) => { if (el.matches(CONTROLS) || el.closest(HOLDERS)) return false; const style = getComputedStyle(el);
       const border = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(style["border" + side + "Width"]) > 0
         && style["border" + side + "Style"] !== "none" && rgba(style["border" + side + "Color"])[3] > 0);
       if (!(border || style.boxShadow !== "none") || !(parseFloat(style.borderTopLeftRadius) > 0)) return false;
@@ -514,7 +534,7 @@ export async function domRules(session: Session, config: Config, rules: Rule[]):
       continue;
     }
     for (const run of each(config, rule.widths ?? config.widths)) {
-      const { context, page: tab } = await page(session, run.width, run.theme, config);
+      const { context, page: tab } = await page(session, run.width, run.theme, config, {}, run);
       await visit(tab, session.site + run.path, config.settle_ms);
       await tab.evaluate(() => document.fonts.ready);
       const found: string[] = await tab.evaluate(`(() => { ${DOM_HELPERS}; return (${body})(); })()`);

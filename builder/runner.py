@@ -241,6 +241,11 @@ def copy_file(source, destination):
     return destination
 
 
+PLAN_NOTE = ("\n\nThe approved plan's files are in /plan, read-only: a path this brief writes as plan/X is "
+             "/plan/X. Read the design there (screens, renders, components.json) and copy into your copy what "
+             "the plan tells you to (fonts, images); copy nothing else from plan/ into the app.\n")
+
+
 def copy_tree(source, destination, ignore=()):
     # copytree's directory copystat preserves extended attributes. Build the
     # tree from its recorded representation instead. Ignored top-level build
@@ -1536,7 +1541,7 @@ class Runner:
                 raise
 
     def run(self, selection, launcher=None, *, trust_host=False, review_timeout=180, review_max_turns=20,
-            start_after=None, clock=None, sleep=None, reserve=None, explore=False):
+            start_after=None, clock=None, sleep=None, reserve=None, explore=False, ignore_limits=False):
         """Run every ready job unattended. ``selection`` (brains.Selection) picks each job's
         worker brain by role and the reviewer brain (by default the job's worker brain).
 
@@ -1547,7 +1552,9 @@ class Runner:
         Before every attempt of a job, a retry included, the plan limits are checked (P2-T4,
         P4-T0): an attempt that would cross the reserve is not started and the run returns
         ``paused_for_limits``; the next ``run`` starts that attempt. A started attempt is never
-        stopped. ``start_after`` ("HH:MM") waits for that local time first.
+        stopped. ``start_after`` ("HH:MM") waits for that local time first. With ``ignore_limits`` (the
+        owner's override, P4-G, 15 Dec 2026, for this run only) the check still runs, but an attempt it
+        would pause starts, and ``limit_notes`` names each limit it would cross.
 
         On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
         timed out with no reply is launched once more in the same run."""
@@ -1555,10 +1562,10 @@ class Runner:
         with kept_awake():
             return self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
                                  review_max_turns=review_max_turns, start_after=start_after, clock=clock,
-                                 sleep=sleep, reserve=reserve, explore=explore)
+                                 sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
 
     def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
-                 sleep, reserve, explore):
+                 sleep, reserve, explore, ignore_limits=False):
         from . import usage as plan_usage
         if start_after:
             plan_usage.wait_until(start_after, clock=clock, sleep=sleep)
@@ -1611,7 +1618,8 @@ class Runner:
                 brains=lambda role, current=current: (reviewer_for(current) if role == "reviewer"
                                                       else designer_for(current) if role == "design-review"
                                                       else selection.worker(role)),
-                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1)
+                now=clock() if clock else datetime.now(UTC), attempt=len(self.attempts_for(state, ready)) + 1,
+                ignore_limits=ignore_limits)
             notes += [note for note in found if note not in notes]
             if pause:
                 return {**self.status(), "status": "paused_for_limits", "pause": pause,
@@ -1669,15 +1677,27 @@ class Runner:
             elif prepared["skipped"]:
                 from .worker_dependencies import SKIPPED_NOTE
                 prompt += SKIPPED_NOTE.format(reason=prepared["skipped"])
-            self.save(state)
-            # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
-            servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
-            code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
-                          timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
-                          ledger={"run": self.root, "job": job["id"], "role": job["role"]},
-                          knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
-                          handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
-                          dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None)
+            # P4-G finding 96: the worker reads the approved plan (screens, renders) and copies what it
+            # names (fonts, images) from its own checked copy, read-only at /plan in a sandbox.
+            plan_copy = self.attempt_dir(attempt) / "plan"
+            try:  # the copy goes on every path, the worker done or never started; the approval keeps the plan
+                copy_tree(self.approval(state) / "plan", plan_copy)
+                require(inventory(plan_copy) == state["bundle"]["plan"],
+                        "The approved plan changed before the worker started")
+                if isinstance(launcher, Sandbox):
+                    prompt += PLAN_NOTE
+                self.save(state)
+                # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
+                servers = servers_for(job["role"], selection.values()) if isinstance(launcher, Sandbox) else ()
+                code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
+                              timeout=job.get("timeout", 180), on_start=record_child, role=job["role"],
+                              ledger={"run": self.root, "job": job["id"], "role": job["role"]},
+                              knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
+                              handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
+                              dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None,
+                              plan=plan_copy)
+            finally:
+                discard_tree(plan_copy)
             attempt["worker_log"] = str(log.relative_to(self.root))
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))

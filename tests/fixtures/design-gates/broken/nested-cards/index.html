@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corner Bakery</title>
+  <link rel="stylesheet" href="/src/tokens.css">
+  <link rel="stylesheet" href="/src/app.css">
+  <style>
+    .card { border: var(--border-width) solid var(--color-muted); border-radius: var(--radius-sm); padding: var(--space-4); }
+    .outer { background: var(--color-raised); max-width: 24rem; }
+    .inner, .tile { background: var(--color-surface); }
+  </style>
+</head>
+<body>
+  <header><strong>Corner Bakery</strong></header>
+  <main>
+    <h1>Bread out of the oven at 7:00</h1>
+    <section class="card outer">
+      <div class="card inner"><p>Sourdough, rye and seeded loaves.</p></div>
+    </section>
+    <!-- A link is never a card, but a card inside a link inside a card is still nested. -->
+    <section class="card outer">
+      <a href="#rye"><div class="card tile"><p>Rye</p></div></a>
+    </section>
+  </main>
+</body>
+</html>

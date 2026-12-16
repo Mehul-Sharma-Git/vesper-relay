@@ -264,7 +264,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   with that attempt, from the accepted work, when you run it again. An attempt projected
   above all your reserve leaves on its own, which no wait could bring under, starts while
   the usage so far is below the reserve, with a note that it may reach the limit.
-  `run --start-after HH:MM` waits for that local time first.
+  `run --start-after HH:MM` waits for that local time first. `run --ignore-limits` is your
+  override for that run only: the check still runs, but an attempt it would pause starts,
+  and the result's `limit_notes` names each limit it would cross, with its projection. It
+  may reach the limit partway through; the next `run` without the flag pauses as usual.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and
@@ -329,7 +332,11 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   its mock; it saves the two side by side). `J_COMPONENTS` gets `DESIGN_TOKENS` and
   `DESIGN_STORIES` (Storybook built statically; every component and state has a story, each story
   renders with no axe-core violation, and its screenshots are saved for the designer). QA finishes `checks/design-gates/config.json` and
-  writes their broken variants; `gates/design/README.md` describes each gate. After the gates
+  writes their broken variants; `gates/design/README.md` describes each gate. A screen whose
+  content depends on the time names the instant its mock shows (`clock`), and the browser gates
+  fix the page's clock there. Before approval, `prove-checks` runs the anti-pattern rules on the
+  approved screens themselves: a screen that fails them blocks approval until the designer
+  changes it or the rule is corrected. After the gates
   pass, `run` and `review-candidate --brain` launch the designer, on the brain mapped to
   `roles.designer` (the one `draft-design` uses; the reviewer brain when none is mapped, and
   `--brain`/`--reviewer-brain` choose only the code reviewer once one is), as a
@@ -357,6 +364,11 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   for its job goal; the sandbox mounts the frozen tree read-only at `/knowledge` for workers
   and reviewers, and their prompts say so. The tests warn about any pack file not rechecked
   in 180 days.
+- **The approved plan for workers.** Each worker attempt gets its own copy of the approved `plan/`,
+  checked against the plan digest and removed when the worker is done, and a sandbox mounts it
+  read-only at `/plan`: the worker reads the
+  design's screens and renders there and copies what the plan names (fonts, images) into the app
+  (P4-G finding 96: the design's fonts were in `plan/design/fonts/`, which only the reviewer saw).
 - **Gate evidence.** A gate can save evidence (screenshots, traces) in the folder named
   by `VESPER_ARTIFACTS`. The independent reviewer's copy holds the approved gate scripts
   (`checks/`), each gate's log (`logs/<ID>.log`, the last 256 KB when longer) and what
