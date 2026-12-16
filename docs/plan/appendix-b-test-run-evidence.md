@@ -123,6 +123,7 @@ reported about $1.26 at list price (informational; the owner's plans are fixed-f
 | 104 | P4-G (15 Dec 2026): the reserve guard paused J_PAGE at a projected 122.6% of the session (60% used, 62.6 points for one attempt). Checked against the log: a full-depth attempt makes up to six calls (worker, designer review, four lens reviews), each sized at the 80th percentile of past calls; the history puts a full attempt at about 1.8M weighted tokens, 40 to 100 session points. So the projection is cautious, not wrong. Bakery run 8's much lower real rise came from an attempt whose reviews stopped early, not from an overcount. One real inaccuracy runs the other way: call sizes are pooled across models, so small older calls lower the Opus sizes | Owner, 15 Dec 2026: wait for the reset, and add an override. Fix PR #122: `run --ignore-limits` starts an attempt the guard would pause and notes it. Follow-up: size calls per model |
 | 105 | P4-G (15 Dec 2026): the guard's pause messages gave wrong reset times. At 19:13 it paused J_PAGE on the week limit and said "run again after 2026-12-15 20:17"; `/usage` showed the week resetting on 18 Dec at 22:29. At 21:55 it said the session resets at 00:13; `/usage` showed 01:39. A `--start-after` taken from the message would start into the same full window | Gate: reset times read from `/usage`. Follow-up (with P5-T9 and P5-T11): take reset times from the plan reading itself (`/usage` prints them) and never guess a weekly reset from session history |
 | 106 | P4-G (15 Dec 2026, bakery-r2 run 3): J_PAGE attempt 1 passed all 15 gates (G_SITE and DESIGN_FIDELITY included) and was rejected by the designer's review for one blocker (F111: the footer's phone and email links have no underline, the same cause as F94, which the owner accepted in J_COMPONENTS). With an attempt left, Vesper returns the blocker to the next attempt and the owner cannot accept the rejected candidate: `decide` takes only findings awaiting the owner, and accepting before the last attempt accepts the risk, not the candidate. Usage: session 6 to 34%, week 77 to 79% | Owner, 15 Dec 2026: move on without accepting it; bakery's build stays unfinished, and the candidate's page is used for the blind rating. Follow-up: let the owner accept a rejected candidate while attempts remain (a protected, confirmed decision) |
+| 107 | P4-G (16 Dec 2026, todo-r2 run 2): Pocket Todo's J_COMPONENTS was accepted (all 8 gates, then the reviews). J_API attempt 1 failed G_API: the gate script builds the Go server offline, but build setup (`go mod download`) ran only before the first command gate, and G_API is a script gate listed first; script gates also got a read-only candidate with no build folders and no cache, so G_BROWSER (`pnpm run build` into `dist/`) could never pass either. prove-checks had called both "inconclusive" (the seed fails anyway), so nothing showed it before approval. The bakery's QA had used command gates running its script, which is why G_SITE worked. Usage: session 0 to 48%, week 82 to 86% | Owner, 16 Dec 2026: stop Pocket Todo here, and fix Vesper. Fix PR #124: build setup runs before the first gate of either kind, and each script gate gets its own writable copy with setup's folders and the shared cache read-only |
 
 What worked and must be kept: plan digests, scope enforcement, the final full-gate rerun,
 export, the Claude adapter flags, and reviewers that traced every fetch against the
@@ -784,3 +785,36 @@ The owner's `reserve_percent` was set to 0 for this run, to be put back to 25 af
   50.3 session points, used 27). One follow-up task before phase 4's longer runs (P4-T0):
   calibrate on weighted tokens, keep a rate per model, use a percentile instead of the
   largest call ever seen, and check before each attempt instead of reserving the job's worst case.
+
+## Gate P4-G — 2026-12-07 18:16
+
+Result: **FAILED** (criteria 3 and 4 not measured). Ended by the owner on 16 Dec 2026 after
+nine days of runs: the plans were taken as they were (finding 100), and every Vesper bug the
+builds hit was fixed (findings 95 to 99, 104, 107; PRs #117 to #124). The clean test of the
+whole flow is a re-run of both briefs after P5-T13, with Vesper writing the plans (owner,
+15 Dec 2026).
+
+Setup: owner's Mac, Docker sandbox `vesper-sandbox:8872d1664ff6`, every role on Claude Opus
+5.5 (owner, 11 Dec 2026), macOS-dialog confirmer, runs one at a time. Runner code: `dev` from
+`c1dd8b6` (#118) to `38a7f5b` (#123); #124 open at the end. Run folders under
+`~/.local/state/vesper-relay/gates/p4-g/`: `bakery` and `todo` (runs 1 to 8), then `bakery-r2`
+and `todo-r2`, re-staged after #120 and #121 changed the design gates.
+
+| # | Criterion | Result | Evidence |
+| --- | --- | --- | --- |
+| 1 | Both briefs run through the new flow; all design gates pass; components first | **Pass** | Both went brief → design (owner picked a direction each) → plan → critique → QA checks → proof → approval → build. Bakery J_PAGE attempt 1 passed all 15 gates, among them DESIGN_TOKENS, DESIGN_ANTIPATTERNS, DESIGN_A11Y, DESIGN_MOTION, DESIGN_FIDELITY and DESIGN_STORIES (finding 106). Pocket Todo's J_COMPONENTS passed DESIGN_TOKENS and DESIGN_STORIES. In both, J_COMPONENTS ran and was accepted before any page job. The approved screens passed the design gates' own rules before approval (#120). |
+| 2 | The owner sees the recommended set (framework and each library as a line) and answers it | **Pass** | Both plans' ADRs record each line as "your answer, the recommended option" (P4-T14); the approval sheets list them. |
+| 3 | The owner rates both designs above the same brief done by the same AI without Vesper | **Not measured** | Bakery's page exists (J_PAGE attempt 1's candidate, not accepted: finding 106); Pocket Todo's pages were never built (finding 107). No blind rating was run. |
+| 4 | The exported Pocket Todo's CI file passes actionlint and runs the same commands as its gates | **Not measured** (in-run part passes) | `vesper.ci` and `vesper.actionlint` passed on Pocket Todo's J_COMPONENTS and J_API candidates and on both bakery jobs. Pocket Todo was not finished, so nothing was exported. |
+
+Usage: the owner's readings run from session 3%, week 0% at the start (7 Dec 18:16) to week 86%
+on 16 Dec, across several weekly windows; per-run readings are in findings 103, 104, 106 and 107
+and in `usage-readings.txt`. Elapsed: about 8 days 14 hours.
+
+What worked and must be kept: the designer's directions and the owner's pick, the design gates
+once the approved screens were linted before approval, components first, the independent and
+design reviews (they caught F94, F95, F111 and F169, which every gate missed), plan digests and
+re-staging instead of editing an approved plan, and the owner-only decisions by dialog.
+
+Recommended next step: phase 5, with the P4-G re-run (both briefs, Vesper writing the plans)
+after P5-T13; the follow-ups in findings 100 to 107 go to the phase 5 tasks they name.
