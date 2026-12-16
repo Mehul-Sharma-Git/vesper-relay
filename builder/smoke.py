@@ -181,7 +181,10 @@ def empty_folders(run):
     path = Path(run) / "empty-folders.json"
     if not path.is_file():
         return []
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BuilderError(f"{path} is not readable JSON: {exc}") from None
     require(isinstance(data, dict) and data.get("format") == FORMAT and isinstance(data.get("folders"), list),
             f"{path}: format 1 with a list of folders")
     for name in data["folders"]:
@@ -513,7 +516,10 @@ def run(stage, fixture=None, *, brain, launcher, trust_host, readings=None, rese
         result.update(reason=f"Not started: {refusal}", judgements=[])
     else:
         result["started"] = True
-        judgements = STAGE_RUN[stage](manifest, folder, Call(brain, launcher, trust_host, servers))
+        try:
+            judgements = STAGE_RUN[stage](manifest, folder, Call(brain, launcher, trust_host, servers))
+        except (OSError, ValueError) as exc:  # a crash still gets its result file and its after-reading
+            judgements = [judged("stage", False, f"the {stage} smoke stopped: {type(exc).__name__}: {exc}")]
         result["judgements"] = judgements
         if readings:
             value = readings("after", account)

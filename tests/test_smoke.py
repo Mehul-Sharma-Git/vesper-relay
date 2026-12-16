@@ -168,6 +168,12 @@ class FixtureTests(unittest.TestCase):
                 with self.assertRaisesRegex(BuilderError, words):
                     smoke.load(folder / "manifest.json")
 
+    def test_a_malformed_empty_folder_list_is_a_plain_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "empty-folders.json").write_text("{")
+            with self.assertRaisesRegex(BuilderError, "not readable JSON"):
+                smoke.empty_folders(temp)
+
     def test_defects_use_one_format(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "defects.json"
@@ -215,6 +221,13 @@ class DesignRoundTests(SmokeCase):
                 prompt = (self.bin / "designer-prompt.txt").read_text()
                 self.assertIn("Round 2.", prompt)
                 self.assertTrue(Path(result["file"]).is_file())
+
+    def test_a_stage_that_crashes_still_writes_its_result(self):
+        with mock.patch("builder.design.draft_design", side_effect=OSError("disk full")):
+            result = self.smoke("design-round", "pocket-todo")
+        self.assertFalse(result["passed"])
+        self.assertIn("OSError: disk full", result["reason"])
+        self.assertTrue(Path(result["file"]).is_file())
 
     def test_a_designer_writing_the_wrong_shapes_fails(self):
         self.mode({"designer": "bad"})
