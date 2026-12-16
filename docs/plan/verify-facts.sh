@@ -175,6 +175,13 @@ check "Vesper's CI: one run per PR commit, unit tests in 4 shards (scripts/ci_sh
         && grep -q "scripts/ci_shard.py --shards 4 --index" $W && grep -q "if: github.event_name == .push." $W \
         && grep -q "ruff check" $W && test -f ruff.toml && ! grep -Eq "uses: [^ ]+@v[0-9]" $W' "$PYTHON"
 
+check "stage smokes (P5-T22a): vesper smoke runs design-round, qa-draft and critique on bench/fixtures/ (builder/smoke.py); every fixture manifest is valid (problems()), budgets fail a smoke with the numbers, the ledger records each call's turns" "P5-T22b, P5-T23, P5-T13, P5-T4" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder.smoke import STAGES, problems
+found = problems()
+print(*found, sep='\\n')
+sys.exit(1 if found or set(STAGES) != {'design-round', 'qa-draft', 'critique'} else 0)"
 echo
 if [ "$fail" -eq 0 ]; then
     echo "All plan facts hold."

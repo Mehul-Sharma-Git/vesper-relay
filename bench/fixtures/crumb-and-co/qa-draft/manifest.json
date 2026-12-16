@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "stage": "qa-draft",
+  "project": "crumb-and-co",
+  "source": "P4-G bakery-r2, approved 15 Dec 2026: the approved plan and locked design with checks/ emptied and the contract's checks removed (what QA starts from); the known-good tree is J_PAGE's candidate of 15 Dec (attempt 91ea86fe), which passed all 15 gates and was sent back by the designer's review for one blocker (footer links without underline)",
+  "partial": true,
+  "inputs": {
+    "run": "../run",
+    "strip_checks": true,
+    "known_good": "../known-good",
+    "timeout": 1800
+  },
+  "expect": "The drafted contract validates (review) and prove-checks proves every check against the known-good tree: each passes there and fails on its broken variant",
+  "budget": {"turns": 250, "wall_seconds": 1800, "weighted_tokens": 2500000}
+}

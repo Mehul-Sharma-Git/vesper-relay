@@ -1,0 +1,13 @@
+diff --git a/src/components/Details.tsx b/src/components/Details.tsx
+index 1737bc5..6441d51 100644
+--- a/src/components/Details.tsx
++++ b/src/components/Details.tsx
+@@ -29,7 +29,7 @@ export function Details() {
+             animate={{ opacity: 1, y: 0 }}
+             exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -4 }}
+             transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+-            className="rounded-md border p-md shadow-raised"
++            className="rounded-md border bg-[#f5e6c8] p-md shadow-raised"
+           >
+             Static pages, React islands where they are needed, and one theme from tokens.json.
+           </motion.div>

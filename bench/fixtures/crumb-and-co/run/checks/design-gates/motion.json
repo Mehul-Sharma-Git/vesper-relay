@@ -1,0 +1,100 @@
+{
+ "$description": "Crumb & Co., direction C 'alder-lane', locked round 2 (10 Dec 2026). The page is read, not played with: motion only confirms a choice or a hover, and nothing moves before the hours, the address or Call can be read. Every entry is a CSS transition on colour or opacity from tokens.json; none needs the Motion library. Under prefers-reduced-motion: reduce, the gate expects exactly the reduced_motion behaviour listed.",
+ "principles": [
+  "No entrance animation: the first screen (status, h1, map, week) paints still",
+  "Hours and status swap from the server render to the computed state instantly on hydration",
+  "Only colour, border colour and opacity are transitioned: no layout properties, no transforms on text"
+ ],
+ "interactions": {
+  "button-hover": {
+   "job": "Confirms the pointer is on a button",
+   "applies_to": "Button primary and outline",
+   "properties": [
+    "background-color",
+    "border-color"
+   ],
+   "duration": "{motion.duration.fast}",
+   "easing": "{motion.ease.standard}",
+   "reduced_motion": "Same colour change, instant ({motion.duration.instant})"
+  },
+  "choice-select": {
+   "job": "Shows which size or flavour is now chosen",
+   "applies_to": "SizeChoice and FlavourChip: unchecked → checked fill and border, plus hover border",
+   "properties": [
+    "background-color",
+    "border-color"
+   ],
+   "duration": "{motion.duration.fast}",
+   "easing": "{motion.ease.enter}",
+   "reduced_motion": "Instant change ({motion.duration.instant}); the tick icon and the border still mark the choice"
+  },
+  "chip-tick": {
+   "job": "The check mark confirms the chosen flavour by shape, not colour alone",
+   "applies_to": "FlavourChip tick icon",
+   "properties": [
+    "opacity"
+   ],
+   "duration": "{motion.duration.fast}",
+   "easing": "{motion.ease.enter}",
+   "reduced_motion": "Shown at once, no fade"
+  },
+  "focus-ring": {
+   "job": "Shows keyboard focus",
+   "applies_to": "Every focusable element",
+   "properties": [
+    "outline"
+   ],
+   "duration": "{motion.duration.instant}",
+   "easing": "linear",
+   "reduced_motion": "Same: instant",
+   "easing_note": "'none' in the designer's file: an instant change has no easing"
+  },
+  "nav-link-hover": {
+   "job": "Underline appears on hover",
+   "applies_to": "SectionNav links",
+   "properties": [
+    "text-decoration"
+   ],
+   "duration": "{motion.duration.instant}",
+   "easing": "linear",
+   "reduced_motion": "Same: instant",
+   "easing_note": "'none' in the designer's file: an instant change has no easing"
+  },
+  "preview-update": {
+   "job": "None: text a visitor reads, so it changes at once and the live region announces it",
+   "applies_to": "CakeEnquiry preview line and email link",
+   "properties": [],
+   "duration": "{motion.duration.instant}",
+   "easing": "linear",
+   "reduced_motion": "Same: instant",
+   "easing_note": "'none' in the designer's file: an instant change has no easing"
+  }
+ },
+ "not_animated": [
+  "Hover on non-interactive elements: no lift, no shadow on cards or bakes (AP-18)",
+  "The sticky strip: it is pinned, never slides in or hides on scroll",
+  "The map: static SVG"
+ ],
+ "library": "No interaction needs Motion (motion/react). Its seed demo (Details.tsx) is removed by J_COMPONENTS. Whether to keep the package on the animation line is a planner question (design.json questions_for_owner).",
+ "untimed_behaviours": {
+  "section-jump": {
+   "job": "Keeps the visitor oriented when a header link jumps to Hours, Find us, Bakes or Cakes",
+   "applies_to": "html scroll-behavior for in-page anchors and the skip link",
+   "properties": [
+    "scroll position"
+   ],
+   "duration": "browser default for scroll-behavior: smooth",
+   "easing": "browser default",
+   "reduced_motion": "scroll-behavior auto: an instant jump. smooth is set only inside @media (prefers-reduced-motion: no-preference)"
+  },
+  "status-hydrate": {
+   "job": "None: the status line and Today mark replace the neutral server render",
+   "applies_to": "StatusStrip, StatusLine, HoursTable and WeekStrip today states",
+   "properties": [],
+   "duration": "{motion.duration.instant}",
+   "easing": "none",
+   "reduced_motion": "Same: instant (no motion in either mode)"
+  }
+ },
+ "planner_mapping": "Entries with no CSS duration (browser smooth scroll, instant hydration) moved from interactions to untimed_behaviours, and easing 'none' on instant changes written as 'linear', by the planner so review can read them (P4-G finding 86); reduced-motion rules unchanged."
+}

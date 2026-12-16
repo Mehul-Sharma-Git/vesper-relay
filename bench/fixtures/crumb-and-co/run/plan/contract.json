@@ -1,0 +1,296 @@
+{
+  "team": 1,
+  "title": "Crumb & Co. landing page",
+  "delivery": "A one-page Astro static site for a neighbourhood bakery (what they bake, hours, where, celebration cakes), built to dist/ and exported to a new folder with a CI file that runs the gates",
+  "requirements": [
+    {
+      "id": "R1",
+      "description": "A phone visitor learns in the first screen what Crumb & Co. bakes and whether it is open now; the full week of hours, today marked, is always visible",
+      "checks": [
+        "G_SITE",
+        "SITE_BUILD"
+      ]
+    },
+    {
+      "id": "R2",
+      "description": "Where to find the bakery: address, a static map illustration and a link that opens directions in the visitor's map app; no third-party request",
+      "checks": [
+        "G_SITE",
+        "SITE_BUILD"
+      ]
+    },
+    {
+      "id": "R3",
+      "description": "How to order a celebration cake: three steps, sizes, flavours, prices, notice period, and an email enquiry link prefilled from the visitor's choices or a phone link; nothing posts anywhere",
+      "checks": [
+        "G_SITE",
+        "SITE_BUILD"
+      ]
+    },
+    {
+      "id": "R4",
+      "description": "The page follows the designer's locked design system: tokens only, every component and state built as a Storybook story first, accessible (WCAG 2.2 AA) at 375 and 1280 px in light and dark, reduced motion honoured, close to the mocks",
+      "checks": [
+        "SITE_THEME",
+        "SITE_STORYBOOK",
+        "DESIGN_TOKENS",
+        "DESIGN_ANTIPATTERNS",
+        "DESIGN_A11Y",
+        "DESIGN_MOTION",
+        "DESIGN_FIDELITY",
+        "DESIGN_STORIES",
+        "G_SITE"
+      ]
+    },
+    {
+      "id": "R5",
+      "description": "The project's quality gates pass (types, format, build, Storybook) and CI runs the same commands",
+      "checks": [
+        "SITE_CHECK",
+        "SITE_FORMAT",
+        "SITE_BUILD",
+        "SITE_STORYBOOK"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "SITE_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SITE_CHECK",
+      "command": [
+        "pnpm",
+        "run",
+        "check"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SITE_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SITE_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "SITE_STORYBOOK",
+      "command": [
+        "pnpm",
+        "run",
+        "build-storybook"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_TOKENS",
+      "description": "No raw colour or px values outside the generated token and theme files",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "tokens"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 120
+    },
+    {
+      "id": "DESIGN_ANTIPATTERNS",
+      "description": "None of the generic-look anti-patterns anti-patterns.md can detect",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "antipatterns"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_A11Y",
+      "description": "No axe-core violations at each approved width, light and dark",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "a11y"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_MOTION",
+      "description": "Under prefers-reduced-motion only motion.json's fallbacks run",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "motion"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_FIDELITY",
+      "description": "Each screen matches its approved mock within its threshold",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "fidelity"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_STORIES",
+      "description": "Every component and state in components.json has a Storybook story that renders with no axe-core violations",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "stories"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 1800
+    },
+    {
+      "id": "G_SITE",
+      "description": "End to end in Chromium at 320, 375 and 1280 px: what is baked and open now in the first screen from fixed clocks (Thursday 10:40 open until 16:00, Monday closed all day, Sunday 13:30 BST closed; browser in New York, bakery in Europe/London), today marked, the full week always shown, address, map and directions, the three cake steps, sizes with prices, flavours, 10 days' notice, a URL-encoded mailto: that follows the chosen size and flavour, a tel: link, the essentials with JavaScript off, no request to another origin, no horizontal scroll, one h1, landmarks, en-GB, the skip link by keyboard, the 404 page (status 404), and no set:html or dangerouslySetInnerHTML in src/",
+      "command": [
+        "python3",
+        "-I",
+        ".vesper-site/g_site.py"
+      ],
+      "overlay": {
+        "from": "site",
+        "to": ".vesper-site"
+      },
+      "timeout": 900
+    }
+  ],
+  "jobs": [
+    {
+      "id": "J_COMPONENTS",
+      "role": "frontend",
+      "skills": [
+        "storybook-components",
+        "astro-site",
+        "react"
+      ],
+      "goal": "Adapt the astro-site seed to the owner's answers in ADR-0001: add Storybook for the React components (storybook, @storybook/react-vite and vite, a build-storybook script writing storybook-static/, .storybook/) and its SITE_STORYBOOK step in .github/workflows/ci.yml, remove the motion package (the owner declined it: ADR-0001, animation line) and the seed's demo component. Then build every component, variant, size and state in plan/design/components.json as React components with Storybook stories in src/components/, themed only from tokens.json through scripts/theme.mjs. No page. In src/layouts/Base.astro replace the seed's raw theme-color values (#ffffff, #09090b): Base.astro's frontmatter imports tokens.json and formats color.background and color.dark.background from it, so no colour literal is written in src/ and DESIGN_TOKENS passes; change nothing else there. Replace the seed's src/pages/index.astro with a placeholder page that imports nothing you removed (J_PAGE writes the real page). scripts/theme.mjs also writes the dark variables under @media (prefers-color-scheme: dark), so the dark theme follows the system setting with JavaScript off (design.md States); regenerate theme.css so SITE_THEME passes. Components are presentational and hold no bakery data: every time, price, size, flavour, phone number, address and email comes in as a prop typed from src/lib/bakery-types.ts, which J_COMPONENTS writes (WeekDay {name, short, open, close}, with open and close as 'H:MM' strings or null for a closed day; CakeSize {value, label, price}; Flavour {value, label}; Contact {phone, phoneHref, email, address}); src/content/bakery.ts (J_PAGE) exports its data with these types. No clock or Intl logic and no mailto building in components; J_PAGE supplies that logic. Props (the interface J_PAGE wires): HoursTable and WeekStrip {days, today} (today null marks no row); StatusLine and StatusStrip {status, contact} (status null renders the JavaScript-off 'Opening hours' state); CakeEnquiry {sizes, flavours, size, flavour, onSizeChange, onFlavourChange, href, hydrated, contact}; SizeChoice {value, label, price, checked, onChange}; FlavourChip {value, label, checked, onChange}; SiteFooter and Rail take the days and contact they show the same way. Stories pass representative data written in the story files (*.stories.tsx); no other file in src/components writes a time or a price (G_SITE scans for them). Add Storybook's packages by hand, exactly those the tooling line approves (storybook, @storybook/react-vite, vite): its installer's default add-ons (Vitest, Playwright, Chromatic, the ESLint plugin) are not approved.",
+      "paths": [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tokens.json",
+        "components.json",
+        "scripts",
+        "src/components",
+        "src/lib",
+        "src/styles",
+        ".storybook",
+        ".github/workflows/ci.yml",
+        ".prettierignore",
+        "public/fonts",
+        "src/layouts/Base.astro",
+        "src/pages/index.astro"
+      ],
+      "depends_on": [],
+      "checks": [
+        "SITE_THEME",
+        "SITE_CHECK",
+        "SITE_FORMAT",
+        "SITE_STORYBOOK",
+        "DESIGN_TOKENS",
+        "DESIGN_STORIES"
+      ],
+      "timeout": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "J_PAGE",
+      "role": "frontend",
+      "skills": [
+        "astro-site",
+        "react",
+        "web-performance"
+      ],
+      "goal": "Build the landing page (src/pages/index.astro) and the 404 page from plan/design/screens/ with only the components J_COMPONENTS built, the content module src/content/bakery.ts, and the three islands architecture.md describes (the status, today's row, the cake enquiry link), at 320 px to laptop widths, light and dark, with the essentials readable without JavaScript. The behaviour lives in src/islands: pure functions for the open-now status and today's row (Europe/London via Intl, re-evaluated every 60 s) and for the cake email href (encodeURIComponent; the subject and body name the size and flavour by their visible labels, e.g. '6-inch chocolate and salted caramel', not by an id), and the island wrappers that pass their results to J_COMPONENTS's presentational components. The islands are: the status island (StatusStrip and StatusLine), the today island (HoursTable and WeekStrip's Today mark) and the cake island (CakeEnquiry); nothing else hydrates. src/content/bakery.ts is the one place the bakery's data is written (the week's hours, cake sizes, prices and flavours, contact details), typed from J_COMPONENTS' src/lib/bakery-types.ts; the page and the islands pass it to the components as props. No time or price is written anywhere else in src/ except story files (G_SITE scans src/). J_PAGE may adjust J_COMPONENTS' components in src/components where the assembled screen differs from its approved mock (DESIGN_FIDELITY); their stories must keep passing (SITE_STORYBOOK, DESIGN_STORIES).",
+      "paths": [
+        "src/pages",
+        "src/layouts",
+        "src/content",
+        "src/islands",
+        "public",
+        "astro.config.mjs",
+        "README.md",
+        "src/components"
+      ],
+      "depends_on": [
+        "J_COMPONENTS"
+      ],
+      "checks": [
+        "SITE_CHECK",
+        "SITE_FORMAT",
+        "SITE_BUILD",
+        "DESIGN_TOKENS",
+        "DESIGN_ANTIPATTERNS",
+        "DESIGN_A11Y",
+        "DESIGN_MOTION",
+        "DESIGN_FIDELITY",
+        "G_SITE",
+        "SITE_STORYBOOK",
+        "DESIGN_STORIES"
+      ],
+      "timeout": 1800,
+      "max_attempts": 2
+    }
+  ],
+  "build": {
+    "ignore": [
+      ".astro",
+      ".pnpm-store",
+      "dist",
+      "node_modules",
+      "storybook-static"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ]
+    ],
+    "timeout": 900
+  }
+}

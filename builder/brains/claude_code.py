@@ -127,6 +127,12 @@ class ClaudeCode(Adapter):
                  if isinstance(name, str) and name and isinstance(counts, dict)]
         return max(found)[1] if found else None
 
+    def turns(self, text):
+        """``num_turns`` of the result object, or None (P5-T22)."""
+        data = result_object(text)
+        value = data.get("num_turns") if data else None
+        return value if type(value) is int and value >= 0 else None
+
     def usage(self, text):
         try:
             data = json.loads(text)

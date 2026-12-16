@@ -1,0 +1,118 @@
+/* The Tailwind CSS v4 entry, for .astro markup and React islands alike. Colours, sizes and
+   motion come from theme.css, generated from tokens.json (`pnpm run theme`); write classes
+   such as bg-background or rounded-md, never raw values. */
+@import "tailwindcss";
+@import "./theme.css";
+
+/* Storybook's static build is not source. */
+@source not "../../storybook-static";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Hover styles, also shown when a story sets data-force="hover" on the element or an ancestor
+   (no pseudo-states add-on is approved, so a story shows hover through this attribute). */
+@custom-variant hov {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-force~="hover"],
+  [data-force~="hover"] & {
+    @slot;
+  }
+}
+
+/* Self-hosted fonts (public/fonts, SIL OFL). "Crumb Text" is Atkinson Hyperlegible with
+   Bricolage Grotesque's numerals, as in the approved screens. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Crumb Text";
+  src: url("/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Crumb Text";
+  src: url("/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Crumb Text";
+  src: url("/fonts/bricolage-grotesque-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: "Crumb Text";
+  src: url("/fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  :root {
+    color-scheme: light dark;
+  }
+  :root.light {
+    color-scheme: light;
+  }
+  html {
+    /* The sticky status strip never covers a jump target or a focused element (WCAG 2.4.11). */
+    scroll-padding-top: calc(var(--spacing-control-lg) + var(--spacing-xl));
+  }
+  @media (min-width: 56.25rem) {
+    html {
+      scroll-padding-top: var(--spacing-lg);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  a {
+    color: var(--color-link);
+    text-underline-offset: 0.2em;
+  }
+  :focus-visible {
+    @apply rounded-sm outline-3 outline-offset-3 outline-ring;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

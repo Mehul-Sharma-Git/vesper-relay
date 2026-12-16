@@ -397,6 +397,15 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `vesper setup` shows the default, and `vesper doctor`'s dry call checks that the
   CLI accepts the model and says which model each brain runs. Nothing moves to a
   cheaper model on its own.
+- **Stage smokes.** `vesper smoke STAGE [--fixture NAME]` runs one stage (`design-round`,
+  `qa-draft` or `critique`) with the configured brain on a throwaway copy of a fixture frozen
+  from P4-G (`bench/fixtures/`), and the program says pass or fail with the reason, the calls,
+  turns, brain wall time, weighted tokens and plan usage, written to
+  `~/.local/state/vesper-relay/smoke/<stage>-<time>.json`. Going over the fixture's budget fails
+  it with the numbers; the reserve guard checks first (`--ignore-limits` overrides it for that
+  smoke). It asks for your `/usage` readings at its start and end (`--no-readings` skips them),
+  so its calls calibrate their model. `vesper smoke --all` prints the estimate, then runs each
+  stage once. A smoke never approves, decides or accepts a risk, and it never runs in CI.
 
 Supervised mode uses the current assistant and the local runner. Unattended
 mode uses a separately authenticated agent CLI (a brain) and the operator's approved

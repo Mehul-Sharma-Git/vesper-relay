@@ -1,0 +1,76 @@
+{
+  "status": "accepted by the owner",
+  "accepted": "10 Dec 2026",
+  "note": "The owner kept the designer's round-1 proposal as it is (answer relayed by the planner on 10 Dec 2026: keep the proposed brief, illustrations for launch, no prices on today's bakes). sites_loved and sites_disliked still name kinds of site rather than real brands; the owner gave no real sites, so plan/design/references/ holds none.",
+  "adjectives": [
+    "warm",
+    "plain-spoken",
+    "neighbourly"
+  ],
+  "adjectives_as_properties": {
+    "warm": "cream and warm-grey neutrals (OKLCH hue 60-85) with one baked-crust accent; a serif or soft display face; no cold greys, no pure white or pure black",
+    "plain-spoken": "the facts a visitor came for (open now, hours, address, phone) set as real text at body size or larger, in the first screen; copy in the bakery's own short sentences, no marketing phrases",
+    "neighbourly": "drawn from the place: Alder Lane, the station, the shop counter; illustrations rather than stock photos; the bakery talks like a person behind the counter"
+  },
+  "sites_loved": [
+    "A small independent bakery or cafe site whose first screen says 'open today until 4' next to the address: practical panel in the first screen; hours as real text; one strong image beside it",
+    "A printed menu board or a well-set restaurant menu PDF turned into a web page: serif display type; dotted leaders and tabular prices; sections by kind of bake; lots of paper-coloured space",
+    "A neighbourhood guide or local shop site with a hand-drawn street map: illustration from the place; the walk from the station told in one sentence; local character without hurting legibility"
+  ],
+  "sites_disliked": [
+    "The generic template landing page: centred hero over a stock photo, three identical feature cards, hours and address only in the footer: AP-02 centred hero plus three cards; light grey text over photos; hours as an image or a PDF; the facts hidden below the fold"
+  ],
+  "audience": "Neighbours and visitors to Riverside, mostly on a phone and often outdoors, deciding in under a minute whether to walk over, call, or ask about a cake. Regulars check hours and today's bakes; some are older or not technical; a few plan a celebration cake two or more weeks ahead. Light and dark themes; works from 320 px; WCAG 2.2 AA.",
+  "must_avoid": [
+    "The generic AI look in /knowledge/designer/anti-patterns.md (AP-01 to AP-18): indigo/purple gradients, centred hero over three identical cards, stock shadcn theme, emoji as icons, nested cards, grey text on colour, Inter/Roboto/system headlines, one radius everywhere, gradient text, blurred blobs, marketing copy, placeholder text, pure black dark mode, announcement pill, invented reviews or stats",
+    "Stock food photography (no real photos until the owner supplies them; illustrations or clearly marked placeholders)",
+    "Hours, address or phone shown only in the footer or as an image",
+    "Third-party requests: no font CDN, no map tiles, no embeds, no analytics",
+    "Motion that delays reading the hours or reaching the phone link",
+    "Copying a real bakery's name, logo, lettering, illustrations or layout"
+  ],
+  "brand_assets": [],
+  "brand_assets_note": "None supplied. The owner accepts drawn illustrations at launch (the street map SVG; no stock photos), and the type-only wordmark. Photos, a logo or shop colours can replace them later as a plan change.",
+  "content_decisions": {
+    "illustrations": "Drawn illustrations at launch (owner, 10 Dec 2026)",
+    "bake_prices": "No prices on today's bakes (owner, 10 Dec 2026); prices appear only as cake starting prices"
+  },
+  "sites_loved_detail": [
+    {
+      "kind": "A small independent bakery or cafe site whose first screen says 'open today until 4' next to the address",
+      "properties": [
+        "practical panel in the first screen",
+        "hours as real text",
+        "one strong image beside it"
+      ]
+    },
+    {
+      "kind": "A printed menu board or a well-set restaurant menu PDF turned into a web page",
+      "properties": [
+        "serif display type",
+        "dotted leaders and tabular prices",
+        "sections by kind of bake",
+        "lots of paper-coloured space"
+      ]
+    },
+    {
+      "kind": "A neighbourhood guide or local shop site with a hand-drawn street map",
+      "properties": [
+        "illustration from the place",
+        "the walk from the station told in one sentence",
+        "local character without hurting legibility"
+      ]
+    }
+  ],
+  "sites_disliked_detail": [
+    {
+      "kind": "The generic template landing page: centred hero over a stock photo, three identical feature cards, hours and address only in the footer",
+      "properties_to_avoid": [
+        "AP-02 centred hero plus three cards",
+        "light grey text over photos",
+        "hours as an image or a PDF",
+        "the facts hidden below the fold"
+      ]
+    }
+  ]
+}

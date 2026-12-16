@@ -1,0 +1,417 @@
+{
+ "round": 2,
+ "status": "design system locked for direction C 'alder-lane'; awaiting the owner's review of this plan change before approval",
+ "brief": "plan/design/brief.json",
+ "brief_status": "accepted by the owner unchanged (10 Dec 2026, relayed by the planner): keep the proposed brief, drawn illustrations for launch, no prices on today's bakes",
+ "chosen": "alder-lane",
+ "choice_reason": "The owner's pick, unchanged, including the status bar pinned to the top on phones. Recorded as relayed by the planner on 10 Dec 2026: the owner 'pick[s] direction C \"alder-lane\", unchanged, including the bar pinned to the top on phones'. This overrides the designer's round-1 recommendation (A); C's costs named in round 1 still apply: the strip costs 48 px of phone height on every screen, and two hours layouts (rail table and week strip) read one data source.",
+ "owner_words": {
+  "date": "2026-12-10",
+  "source": "the planner's round-2 note relaying the owner's answers",
+  "brief": "keep the proposed brief as it is; illustrations for launch, no prices on today's bakes",
+  "direction": "direction C \"alder-lane\", unchanged, including the bar pinned to the top on phones"
+ },
+ "design_system": {
+  "tokens": "plan/design/tokens.json",
+  "components": "plan/design/components.json",
+  "motion": "plan/design/motion.json",
+  "screens": "plan/design/screens/",
+  "theme_generation": "[verified] seed/scripts/theme.mjs, run on a copy of tokens.json, writes theme.css without error (120 variables in @theme, 28 in .dark). The screens inline that same output, with .dark written as a prefers-color-scheme block, so a mock and the build use identical variables",
+  "fonts": {
+   "copy_to": "public/fonts/ (J_COMPONENTS), with each licence file beside them",
+   "files": [
+    "plan/design/fonts/bricolage-grotesque-latin-400-normal.woff2",
+    "plan/design/fonts/bricolage-grotesque-latin-700-normal.woff2",
+    "plan/design/fonts/bricolage-grotesque-OFL.txt",
+    "plan/design/fonts/atkinson-hyperlegible-latin-400-normal.woff2",
+    "plan/design/fonts/atkinson-hyperlegible-latin-700-normal.woff2",
+    "plan/design/fonts/atkinson-hyperlegible-OFL.txt"
+   ],
+   "font_face": "Six @font-face rules, exactly as in any screen's <style>: 'Bricolage Grotesque' 400/700; 'Crumb Text' = Atkinson Hyperlegible 400/700, then Bricolage Grotesque 400/700 with unicode-range U+0030-0039 declared after them. font-display swap. Bricolage 500/600 and the other directions' fonts in plan/design/fonts/ are not used",
+   "slashed_zero_fix": "Round-1 issue: Atkinson Hyperlegible draws a slashed zero, so '10-inch', '10 days' and '2014' in body text did not match the hours and prices. Fix: the 'Crumb Text' family takes its digits 0-9 from Bricolage Grotesque by unicode-range, so every numeral on the page is Bricolage's. [verified] in a test render (screens/review/slashed-zero-fix.png): the feature setting 'zero' 0 leaves the slash, because Atkinson's default zero is slashed, while the unicode-range family shows plain zeros with Atkinson letters. [verified] in landing-1280-light.png: 'at least 10 days', '2014' and '10-inch' use plain zeros. Bricolage's 0 stays narrower than O, so the two remain distinct"
+  },
+  "contrast": {
+   "method": "OKLCH token values converted to sRGB and checked against WCAG 2.2 ratios by script, for every text and control pair the screens use, in both themes. Minimum 4.5 for text, 3 for control boundaries, focus rings and the map route",
+   "result": "[verified] all pairs pass. Lowest: text 6.99:1 (light muted-foreground on background); control boundary 4.20:1 (light control on background); map labels at least 7.43:1",
+   "decisions": [
+    "The mustard dot on the dark theme's mint strip is only 1.17:1. It is decorative (aria-hidden; the text says open or closed) and sits inside shadow.dot-ring, a 2 px primary-foreground ring at 9.58:1 against the strip",
+    "Secondary text is never placed on selected, highlight or primary surfaces: there it uses selected-foreground, which keeps clear of the AP-06 grey-on-colour rule (light muted-foreground has chroma 0.035, just above the rule's 0.03)"
+   ],
+   "pairs": [
+    "light foreground on background 14.52 min 4.5 ok body text",
+    "light foreground on surface 15.61 min 4.5 ok text on rail/tiles",
+    "light foreground on sunk 12.90 min 4.5 ok text on neutral strip",
+    "light muted-foreground on background 6.99 min 4.5 ok secondary text",
+    "light muted-foreground on surface 7.52 min 4.5 ok secondary on tiles",
+    "light muted-foreground on sunk 6.21 min 4.5 ok muted on sunk",
+    "light link on background 8.01 min 4.5 ok links",
+    "light link on surface 8.60 min 4.5 ok links in rail",
+    "light primary-foreground on primary 7.61 min 4.5 ok button / open strip text",
+    "light primary-foreground on primary-hover 9.81 min 4.5 ok button hover",
+    "light highlight-foreground on highlight 10.31 min 4.5 ok notice pill",
+    "light selected-foreground on selected 10.31 min 4.5 ok today row, checked chip",
+    "light control on surface 4.52 min 3 ok control boundary",
+    "light control on background 4.20 min 3 ok control boundary on page",
+    "light rule on selected 10.31 min 3 ok checked boundary vs fill",
+    "light rule on background 14.52 min 3 ok rules",
+    "light primary on background 7.39 min 3 ok focus ring / primary button edge",
+    "light primary on surface 7.94 min 3 ok focus ring on surface",
+    "light primary-foreground on primary 7.61 min 3 ok dot-ring around the decorative dot on the open strip",
+    "light primary-foreground on primary 7.61 min 3 ok focus ring on strip",
+    "light map-label on map-ground 13.35 min 4.5 ok map labels",
+    "light map-label on map-block 10.74 min 4.5 ok station label",
+    "light map-on-shop on map-shop 10.31 min 4.5 ok shop label",
+    "light map-label on map-road 15.61 min 4.5 ok street name on road",
+    "light map-route on map-road 7.94 min 3 ok route dots",
+    "light map-pin on map-road 7.94 min 3 ok pin",
+    "dark foreground on background 14.98 min 4.5 ok body text",
+    "dark foreground on surface 13.67 min 4.5 ok text on rail/tiles",
+    "dark foreground on sunk 12.17 min 4.5 ok text on neutral strip",
+    "dark muted-foreground on background 8.92 min 4.5 ok secondary text",
+    "dark muted-foreground on surface 8.14 min 4.5 ok secondary on tiles",
+    "dark muted-foreground on sunk 7.24 min 4.5 ok muted on sunk",
+    "dark link on background 10.27 min 4.5 ok links",
+    "dark link on surface 9.37 min 4.5 ok links in rail",
+    "dark primary-foreground on primary 9.58 min 4.5 ok button / open strip text",
+    "dark primary-foreground on primary-hover 11.67 min 4.5 ok button hover",
+    "dark highlight-foreground on highlight 10.47 min 4.5 ok notice pill",
+    "dark selected-foreground on selected 8.87 min 4.5 ok today row, checked chip",
+    "dark control on surface 4.68 min 3 ok control boundary",
+    "dark control on background 5.13 min 3 ok control boundary on page",
+    "dark rule on selected 7.12 min 3 ok checked boundary vs fill",
+    "dark rule on background 12.03 min 3 ok rules",
+    "dark primary on background 9.59 min 3 ok focus ring / primary button edge",
+    "dark primary on surface 8.75 min 3 ok focus ring on surface",
+    "dark primary-foreground on primary 9.58 min 3 ok dot-ring around the decorative dot on the open strip",
+    "dark primary-foreground on primary 9.58 min 3 ok focus ring on strip",
+    "dark map-label on map-ground 12.95 min 4.5 ok map labels",
+    "dark map-label on map-block 10.61 min 4.5 ok station label",
+    "dark map-on-shop on map-shop 10.47 min 4.5 ok shop label",
+    "dark map-label on map-road 7.43 min 4.5 ok street name on road",
+    "dark map-route on map-road 5.09 min 3 ok route dots",
+    "dark map-pin on map-road 5.09 min 3 ok pin"
+   ]
+  }
+ },
+ "screens": [
+  {
+   "file": "plan/design/screens/landing.html",
+   "state": "Thursday 10:40, open: 'Open now, until 16:00', Thursday marked Today, 8-inch + Lemon and elderflower checked, prefilled email link",
+   "widths": [
+    320,
+    375,
+    1280
+   ],
+   "renders": [
+    "renders/landing-320-light.png",
+    "renders/landing-320-dark.png",
+    "renders/landing-375-light.png",
+    "renders/landing-375-dark.png",
+    "renders/landing-1280-light.png",
+    "renders/landing-1280-dark.png"
+   ]
+  },
+  {
+   "file": "plan/design/screens/landing-nojs.html",
+   "state": "JavaScript off (and the server render before the islands hydrate): no open-now line (strip shows an 'Opening hours' link and Call; the rail shows 'Opening hours'), no Today mark, a plain mailto:hello@crumbandco.example link and the hint 'Put the size, flavour, date and message in your email.'",
+   "widths": [
+    375,
+    1280
+   ],
+   "renders": [
+    "renders/landing-nojs-375-light.png",
+    "renders/landing-nojs-375-dark.png",
+    "renders/landing-nojs-1280-light.png",
+    "renders/landing-nojs-1280-dark.png"
+   ]
+  },
+  {
+   "file": "plan/design/screens/landing-monday.html",
+   "state": "Monday 10:40, closed all day: neutral strip with a hollow dot, 'Closed today, opens Tuesday 7:30'; Monday marked Today, 'Closed'",
+   "widths": [
+    375,
+    1280
+   ],
+   "renders": [
+    "renders/landing-monday-375-light.png",
+    "renders/landing-monday-375-dark.png",
+    "renders/landing-monday-1280-light.png",
+    "renders/landing-monday-1280-dark.png"
+   ]
+  },
+  {
+   "file": "plan/design/screens/landing-cake-choice.html",
+   "state": "Thursday open, 10-inch + Chocolate and salted caramel chosen: tile and chip checked, the email link's subject and body and the preview line follow",
+   "widths": [
+    375,
+    1280
+   ],
+   "renders": [
+    "renders/landing-cake-choice-375-light.png",
+    "renders/landing-cake-choice-375-dark.png",
+    "renders/landing-cake-choice-1280-light.png",
+    "renders/landing-cake-choice-1280-dark.png"
+   ]
+  },
+  {
+   "file": "plan/design/screens/404.html",
+   "state": "Page not found: wordmark, h1 'We can't find that page.', Go to the main page, Call, and an hours and address panel (static)",
+   "widths": [
+    375,
+    1280
+   ],
+   "renders": [
+    "renders/404-375-light.png",
+    "renders/404-375-dark.png",
+    "renders/404-1280-light.png",
+    "renders/404-1280-dark.png"
+   ]
+  }
+ ],
+ "regions": {
+  "landing (all four states)": [
+   "skip-link",
+   "status-strip",
+   "rail",
+   "rail-wordmark",
+   "rail-status",
+   "rail-hours",
+   "rail-contact",
+   "header",
+   "wordmark",
+   "header-nav",
+   "intro",
+   "find-us",
+   "find-us-map",
+   "find-us-walk",
+   "week-strip",
+   "bakes",
+   "bakes-loaves",
+   "bakes-buns",
+   "bakes-tarts",
+   "cakes",
+   "cake-steps",
+   "cake-enquiry",
+   "cake-notice",
+   "cake-sizes",
+   "cake-flavours",
+   "cake-actions",
+   "cake-preview",
+   "footer"
+  ],
+  "404": [
+   "skip-link",
+   "header",
+   "wordmark",
+   "not-found",
+   "not-found-actions",
+   "not-found-visit",
+   "footer"
+  ],
+  "visibility": "status-strip, wordmark and week-strip are display:none from 900 px; rail and its children are display:none below 900 px"
+ },
+ "breakpoints": {
+  "360": "below: week strip in 4 columns",
+  "600": "h1 display-md",
+  "900": "rail layout, h2 heading-lg, nav shows Bakes instead of Hours, three-column bakes and footer, cakes 4fr/7fr"
+ },
+ "verification": [
+  "[verified] kit/render.py rendered every screen at 375 and 1280 px (landing also at 320 px) in light and dark: 22 PNGs in plan/design/screens/renders/, and no element wider than the viewport was reported",
+  "[verified] Playwright check of each screen at 320 and 1280 px: data-region ids and element ids unique, exactly one h1, no horizontal scroll, every link, chip and tile at least 44 px tall except inline text links in the footer and rail contact",
+  "[verified] axe-core 4 (wcag2a/aa, 21a/aa, 22aa) on all 5 screens at 375 and 1280 px in light and dark: 0 violations. The 4 'incomplete' colour-contrast items are the SVG map labels, whose background axe cannot read; the token contrast script covers them (at least 7.43:1)",
+  "[verified] Looked at every render. Fixed in this round: the Monday strip broke as 'Closed today, opens Tuesday / 7:30' (now it breaks only after the comma); the 404 hours rules had a gap at the column gap; the 404 h1 descender sat tight on the lead; the rail wordmark link was 31 px tall (now 44); the rail status had a doubled gap ('Open now,  until') from a flex item",
+  "[inferred] A 40-character flavour wraps inside its chip at 320 px: the chip has no nowrap and is inline-flex (CSS read). No current flavour is that long, so no render shows it",
+  "[assumed] Tailwind v4 resolves w-rail, max-w-main and size-disc-8 from --spacing-* tokens; J_COMPONENTS's first Storybook build will confirm it",
+  "[assumed] The 600–899 px range (one column, display-md h1) was not rendered; it uses the phone layout with a larger h1"
+ ],
+ "review_crops": "plan/design/screens/review/: native-size clips of the first screen at 320 and 375 px, Monday at 375 and 1280 px, no-JS at 375 dark and 1280 light, the cake section in the changed state, the 404 page and the slashed-zero test",
+ "remaining_critique": [
+  "At 375 px the TODAY tag in the week strip just fits its 45 px cell, with letter-spacing 0 there; at 320 px the 4-column layout gives it room",
+  "At 320 px the map's small labels ('2 min walk', 'ALDER LANE') render at about 10 px; the same facts are in the walk sentence below and in the map's text alternative",
+  "At 320 px the header nav takes a second row (about 44 px more before the h1). The owner's pinned strip already holds Call and the status, so this is accepted rather than hiding links in a menu",
+  "At 375 px the week strip ends at about y 945, just below the first screen, as in round 1; the strip above it carries open-now and Call in every screen"
+ ],
+ "frontend_notes": [
+  "Copy tokens.json to the project root and run pnpm run theme; never edit theme.css",
+  "The seed's Base.astro has theme-color metas #ffffff and #09090b (raw colours, the stock neutrals): use the background token values, light oklch(0.97 0.012 95) and dark oklch(0.19 0.018 165)",
+  "html scroll-padding-top: spacing.control-lg + spacing.xl below 900 px (the sticky strip), spacing.lg from 900 px. Smooth scrolling only under prefers-reduced-motion: no-preference",
+  "Each mock's <style> is the specification for anything components.json leaves open; the mocks use only token variables plus 1/2/3 px border and outline widths (Tailwind border, border-2, outline-3)"
+ ],
+ "design_md_proposals": [
+  {
+   "section": "Controls",
+   "current": "section links in the header jump to Hours, Find us and Cakes.",
+   "proposed": "section links in the header jump to Hours, Find us and Cakes on phones; from 900 px, where the rail keeps the whole week in view, Bakes replaces Hours.",
+   "why": "In the chosen direction the hours live in two elements (rail table and phone week strip), and only one is visible at a time. A Hours link at 1280 px would point at the hidden strip and do nothing"
+  },
+  {
+   "section": "Controls",
+   "current": "the status line says \"Open now, until 16:00\" or \"Closed now, opens Tuesday 7:30\".",
+   "proposed": "the status line says \"Open now, until 16:00\", \"Closed now, opens today at 7:30\" (before opening), \"Closed now, opens Friday 7:30\" (after closing) or \"Closed today, opens Tuesday 7:30\" (closed all day); on a phone it wraps only after the comma.",
+   "why": "Covers every case the island can meet, so QA can test each string (components.json StatusStrip copy_rules)"
+  },
+  {
+   "section": "States",
+   "current": "JavaScript off: every section readable, no \"open now\" line, plain email link.",
+   "proposed": "JavaScript off (also the server render before hydration): every section readable; no \"open now\" line (the phone strip shows an \"Opening hours\" link and Call); no Today mark; size and flavour radios still shown; a plain email link with the hint \"Put the size, flavour, date and message in your email.\"; the dark theme still follows the system setting.",
+   "why": "The seed applies the dark theme only from a script (Base.astro toggles .dark), so with JavaScript off a visitor in dark mode would get the light theme, unlike screens/landing-nojs.html. The frontend can fix this by also writing the .dark variables under @media (prefers-color-scheme: dark)"
+  },
+  {
+   "section": "Accessibility",
+   "current": "WCAG 2.2 AA: contrast in light and dark, visible focus, 44 px touch targets, …",
+   "proposed": "add: the sticky phone strip never covers a focused element or a jump target (scroll-padding, WCAG 2.4.11); the page language is en-GB.",
+   "why": "The owner kept the pinned strip; 2.4.11 is the risk it brings. The seed's Base.astro says lang=\"en\" and the content is British English"
+  }
+ ],
+ "questions_for_owner": [
+  "Cake enquiry default: the page opens with 8-inch and Lemon and elderflower already chosen (as in the direction you picked). Keep that, or start with nothing chosen, so nobody emails about a lemon cake they never picked? Starting empty needs one more mock state.",
+  "Planner: no interaction in motion.json needs the Motion library (all CSS transitions). Keep motion on the animation line for later, or drop it and save the JavaScript?",
+  "Planner: accept the four design_md_proposals (header links by width, every status string, the no-JavaScript state including dark mode, the strip and focus rule)?"
+ ],
+ "directions": [
+  {
+   "name": "shopfront",
+   "title": "A · Shopfront: the practical panel first",
+   "folder": "plan/design/directions/shopfront/",
+   "files": [
+    "wireframe.html",
+    "wireframe-375-light.png",
+    "wireframe-375-dark.png",
+    "wireframe-1280-light.png",
+    "wireframe-1280-dark.png",
+    "mock.html",
+    "mock-375-light.png",
+    "mock-375-dark.png",
+    "mock-1280-light.png",
+    "mock-1280-dark.png",
+    "review/"
+   ],
+   "composition": "Wide: an asymmetric 7/5 hero. The name, tagline and an illustration of loaves on the counter are on the left; a bordered 'today' panel on the right holds the open-now line, the full week as a table with Today marked, the address, Get directions and Call. Below come a three-column bake list with unequal widths, a map beside the walking directions, and the cakes as a tinted band, the page's climax. Phone: one column, with the today panel straight after the tagline and the illustration after it.",
+   "type": "Young Serif (display) + Work Sans (body and UI)",
+   "palette": "Cream and warm-grey neutrals (OKLCH hue 55–85), terracotta accent, butter-yellow today highlight; dark theme is warm brown-black (L 0.19) with a lighter apricot accent",
+   "radius": "4 / 10 / 18 px, pill only for step numerals",
+   "serves": [
+    "plain-spoken: open now, the whole week, the address and Call all in the first phone screen",
+    "regulars who come back to check hours"
+   ],
+   "trades": [
+    "The bread comes second on a phone; character rests on type, colour and one illustration",
+    "Closest of the three to a familiar small-business layout"
+   ],
+   "critique": [
+    "[verified] At 375 px the open-now line is at about y 460 and the week ends by about y 810 (review/375-light-top.png)",
+    "[verified] Fixed in this round: hours wrapped to two lines at 375 px; the header nav wrapped onto a second row; at 1280 px there was an empty gap under the hero text (the illustration now sits under the intro)",
+    "[verified] Text contrast at least 5.33:1 in both themes (muted text on the today highlight is the lowest)",
+    "[inferred] Map labels drop to about 10 px at 375 px; the walk is also given in full text, and the map has a text alternative",
+    "Open: the hero illustration is drawn by the designer; the owner's photos would replace it"
+   ],
+   "benefit": "[\"plain-spoken: open now, the whole week, the address and Call all in the first phone screen\", \"regulars who come back to check hours\"]",
+   "tradeoff": "null"
+  },
+  {
+   "name": "menu-card",
+   "title": "B · Menu card: the page as the shop's printed board",
+   "folder": "plan/design/directions/menu-card/",
+   "files": [
+    "wireframe.html",
+    "wireframe-375-light.png",
+    "wireframe-375-dark.png",
+    "wireframe-1280-light.png",
+    "wireframe-1280-dark.png",
+    "mock.html",
+    "mock-375-light.png",
+    "mock-375-dark.png",
+    "mock-1280-light.png",
+    "mock-1280-dark.png",
+    "review/"
+   ],
+   "composition": "A masthead between double rules, then a single status line ('Open now, until 16:00 · See the week') and the tagline as an italic statement. Wide: an 8/4 spread, with today's bakes set as a menu on the left (grouped, italic descriptors) and hours with dotted leaders plus Find us with a small map in a ruled right column. The cakes are a full-width price list with leaders and radio rows. Phone: the same order in one column; the full week comes after the bakes.",
+   "type": "Fraunces (display, roman and italic) + Newsreader (body and UI)",
+   "palette": "Ivory paper and ink (hue 40–90), oxblood accent; dark theme is a warm board-brown (L 0.20) with an ochre accent",
+   "radius": "2 / 3 px (printed, nearly square); pill only for the status dot",
+   "serves": [
+    "neighbourly and warm: the most character, carried by type rather than photos",
+    "shows what the bakery bakes first"
+   ],
+   "trades": [
+    "On a phone the full week is one scroll down; the status line carries 'open now' alone in the first screen",
+    "Serif body text and small italic descriptors are less robust for older readers than a sans"
+   ],
+   "critique": [
+    "[verified] At 375 px the open-now line is at about y 237, and today's bakes start inside the first screen (review/375-light-top.png)",
+    "[verified] Fixed in this round: the notice box touched the cakes heading",
+    "[verified] Text contrast at least 5.94:1 in both themes",
+    "[inferred] The map in the 4-column side panel has labels around 9 px at 1280 px; the walk text below it carries the information",
+    "Open: the bakes have no prices in the brief, so the leaders are only used for hours and cake prices; bake prices would make the menu metaphor complete"
+   ],
+   "benefit": "[\"neighbourly and warm: the most character, carried by type rather than photos\", \"shows what the bakery bakes first\"]",
+   "tradeoff": "null"
+  },
+  {
+   "name": "alder-lane",
+   "title": "C · Alder Lane: the place organises the page",
+   "folder": "plan/design/directions/alder-lane/",
+   "files": [
+    "wireframe.html",
+    "wireframe-375-light.png",
+    "wireframe-375-dark.png",
+    "wireframe-1280-light.png",
+    "wireframe-1280-dark.png",
+    "mock.html",
+    "mock-375-light.png",
+    "mock-375-dark.png",
+    "mock-1280-light.png",
+    "mock-1280-dark.png",
+    "review/"
+   ],
+   "composition": "Wide: a 340 px sticky rail on the left (name, open-now, full week, address, email, Call) that stays in view while the main column scrolls. The main column has the tagline as a large h1, the street map plus the walking directions as the hero, a three-group bake shelf, and cakes with a vertical step timeline beside a form whose size tiles draw the 6/8/10-inch cakes to scale and whose flavours are pill choices. Phone: a sticky green status strip ('Open now, until 16:00 · Call'), then the tagline, a full-bleed map, the walk, and a 7-day week strip with Today labelled.",
+   "type": "Bricolage Grotesque (display, plus numerals in hours and prices) + Atkinson Hyperlegible (body)",
+   "palette": "Light warm paper (hue 95), street-sign green accent, mustard highlight for today and the selected choice; dark theme is a deep green-black (L 0.19) with a mint accent",
+   "radius": "6 / 12 / 22 px, pills for buttons and flavour chips",
+   "serves": [
+    "neighbourly: the strongest sense of place",
+    "open now and Call never leave the screen",
+    "Atkinson Hyperlegible for older or low-vision readers"
+   ],
+   "trades": [
+    "The sticky strip costs 48 px of phone height on every screen",
+    "Two hours layouts (rail table and phone strip) cost more to build and test, and need one source of data",
+    "The map is the most expensive asset and must be right"
+   ],
+   "critique": [
+    "[verified] At 375 px the open-now line is pinned at the top and the week strip ends at about y 935, just below the first screen (review/375-light-top.png)",
+    "[verified] Fixed in this round: in the full-page render the sticky rail stopped at 900 px (now a full-height column with a sticky inner rail); the size tiles and flavour chips hide the native radio, so their border was only 1.7:1, and a control-border colour now gives 4.20–5.13:1 (WCAG 1.4.11)",
+    "[verified] Text contrast at least 4.98:1 in both themes (muted text on the mustard highlight in light is the lowest)",
+    "[inferred] At 320 px the week strip needs its 4-column fallback (in the CSS, not rendered this round)",
+    "Open: Atkinson Hyperlegible draws a slashed zero; hours and prices use Bricolage, but '10-inch' and '10 days' in body text still show it"
+   ],
+   "benefit": "[\"neighbourly: the strongest sense of place\", \"open now and Call never leave the screen\", \"Atkinson Hyperlegible for older or low-vision readers\"]",
+   "tradeoff": "null"
+  }
+ ],
+ "round_1": {
+  "screen": "Main page (one page): header, hero, hours, today's bakes, find us, celebration cakes, footer",
+  "shared_content": "Every wireframe and mock uses the same representative content from plan/product.md, rendered as Thursday 10:40 (open now, until 16:00): the full week, eight bakes including a 40-character tart name, 14 Alder Lane and the walk from Riverside station, three cake steps, 6/8/10-inch sizes from £32/£44/£60, four flavours with 8-inch lemon and elderflower selected, and a working prefilled mailto link.",
+  "fonts": "Self-hosted OFL 1.1 WOFF2 files from the Fontsource packages, licence beside each in plan/design/fonts/. No font service is requested.",
+  "recommendation": "A (Shopfront) for the brief's first goal: on a phone it answers what, open now and where in the first screen with the fewest moving parts. If the owner values character over speed, take B's type and price-list cakes into A's composition (a mix), not B's lower-placed week.",
+  "note": "Round 1 record. The directions above are unchanged; round 1's recommendation was A (shopfront), and the owner chose C."
+ },
+ "audience": "Neighbours and visitors to Riverside, mostly on a phone and often outdoors, deciding in under a minute whether to walk over, call, or ask about a cake. Regulars check hours and today's bakes; some are older or not technical; a few plan a celebration cake two or more weeks ahead. Light and dark themes; works from 320 px; WCAG 2.2 AA.",
+ "representative_content": "Every wireframe and mock uses the same representative content from plan/product.md, rendered as Thursday 10:40 (open now, until 16:00): the full week, eight bakes including a 40-character tart name, 14 Alder Lane and the walk from Riverside station, three cake steps, 6/8/10-inch sizes from £32/£44/£60, four flavours with 8-inch lemon and elderflower selected, and a working prefilled mailto link.",
+ "reason": "The owner's pick, unchanged, including the status bar pinned to the top on phones. Recorded as relayed by the planner on 10 Dec 2026: the owner 'pick[s] direction C \"alder-lane\", unchanged, including the bar pinned to the top on phones'. This overrides the designer's round-1 recommendation (A); C's costs named in round 1 still apply: the strip costs 48 px of phone height on every screen, and two hours layouts (rail table and week strip) read one data source.",
+ "avoid": "The generic AI look in /knowledge/designer/anti-patterns.md (AP-01 to AP-18): indigo/purple gradients, centred hero over three identical cards, stock shadcn theme, emoji as icons, nested cards, grey text on colour, Inter/Roboto/system headlines, one radius everywhere, gradient text, blurred blobs, marketing copy, placeholder text, pure black dark mode, announcement pill, invented reviews or stats; Stock food photography (no real photos until the owner supplies them; illustrations or clearly marked placeholders); Hours, address or phone shown only in the footer or as an image; Third-party requests: no font CDN, no map tiles, no embeds, no analytics; Motion that delays reading the hours or reaching the phone link; Copying a real bakery's name, logo, lettering, illustrations or layout",
+ "focus": "Visible focus on every control; html scroll-padding keeps the pinned strip from covering a focused element or a jump target (below 900 px spacing.control-lg + spacing.xl, from 900 px spacing.lg); skip link first (frontend_notes, design.md Accessibility)",
+ "motion": "plan/design/motion.json: every interaction with its reduced-motion fallback",
+ "browser_evidence": "[\"[verified] kit/render.py rendered every screen at 375 and 1280 px (landing also at 320 px) in light and dark: 22 PNGs in plan/design/screens/renders/, and no element wider than the viewport was reported\", \"[verified] Playwright check of each screen at 320 and 1280 px: data-region ids and element ids unique, exactly one h1, no horizontal scroll, every link, chip and tile at least 44 px tall except inline text links in the footer and rail contact\", \"[verified] axe-core 4 (wcag2a/aa, 21a/aa, 22aa) on all 5 screens at 375 and 1280 px in light and dark: 0 violations. The 4 'incomplete' colour-contrast items are the SVG map labels, whose background axe cannot read; the token contrast script covers them (at least 7.43:1)\", \"[verified] Looked at every render. Fixed in this round: the Monday strip broke as 'Closed today, opens Tuesday / 7:30' (now it breaks only after the comma); the 404 hours rules had a gap at the column gap; the 404 h1 descender sat tight on the lead; the rail wordmark link was 31 px tall (now 44); the rail status had a doubled gap ('Open now,  until') from a flex item\", \"[inferred] A 40-character flavour wraps inside its chip at 320 px: the chip has no nowrap and is inline-flex (CSS read). No current flavour is that long, so no render shows it\", \"[assumed] Tailwind v4 resolves w-rail, max-w-main and size-disc-8 from --spacing-* tokens; J_COMPONENTS's first Storybook build will confirm it\", \"[assumed] The 600–899 px range (one column, display-md h1) was not rendered; it uses the phone layout with a larger h1\"]",
+ "planner_mapping": "Keys audience to states, and each direction's benefit and tradeoff, were copied by the planner from the designer's own fields so that review can read them (P4-G finding 86); no design content was added.",
+ "primary_task": "On a phone, in under a minute: see what Crumb & Co. bakes, whether it is open now and the week's hours, where it is and how to get there, and how to enquire about a celebration cake (product.md, User and journey)",
+ "narrow": "Below 900 px: the street map leads, a strip pinned to the top keeps open-now and Call in view, the week as a strip (4 columns below 360 px); from 320 px with no horizontal scroll (breakpoints, screens/landing.html at 320 and 375 px)",
+ "wide": "From 900 px: the rail layout with the whole week in a sticky side panel, the header shows Bakes instead of Hours, three-column bakes and footer, cakes 4fr/7fr (breakpoints, screens/landing.html at 1280 px)",
+ "states": {
+  "landing.html": "Thursday 10:40, open: 'Open now, until 16:00', Thursday marked Today, 8-inch + Lemon and elderflower checked, prefilled email link",
+  "landing-nojs.html": "JavaScript off (and the server render before the islands hydrate): no open-now line (strip shows an 'Opening hours' link and Call; the rail shows 'Opening hours'), no Today mark, a plain mailto:hello@crumbandco.example link and the hint 'Put the size, flavour, date and message in your email.'",
+  "landing-monday.html": "Monday 10:40, closed all day: neutral strip with a hollow dot, 'Closed today, opens Tuesday 7:30'; Monday marked Today, 'Closed'",
+  "landing-cake-choice.html": "Thursday open, 10-inch + Chocolate and salted caramel chosen: tile and chip checked, the email link's subject and body and the preview line follow",
+  "404.html": "Page not found: wordmark, h1 'We can't find that page.', Go to the main page, Call, and an hours and address panel (static)"
+ }
+}

@@ -1,0 +1,12 @@
+diff --git a/src/components/ui/button.tsx b/src/components/ui/button.tsx
+index 7a03937..747026a 100644
+--- a/src/components/ui/button.tsx
++++ b/src/components/ui/button.tsx
+@@ -17,6 +17,6 @@ export type ButtonProps = ComponentProps<"button"> &
+ export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+   const Component = asChild ? Slot : "button";
+   return (
+-    <Component data-slot="button" className={cn(buttonVariants({ variant, size }), className)} {...props} />
++    <Component data-slot="button" className={cn(buttonVariants({ variant, size }), className)} {...props} disabled={false} />
+   );
+ }

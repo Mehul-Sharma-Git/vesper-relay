@@ -1,0 +1,13 @@
+diff --git a/src/lib/utils.ts b/src/lib/utils.ts
+index ae28628..c355114 100644
+--- a/src/lib/utils.ts
++++ b/src/lib/utils.ts
+@@ -5,3 +5,8 @@ import { twMerge } from "tailwind-merge";
+ export function cn(...inputs: ClassValue[]) {
+   return twMerge(clsx(inputs));
+ }
++
++/** Warms the class merger before the first render. */
++export function warmUp() {
++  Promise.resolve(cn());
++}

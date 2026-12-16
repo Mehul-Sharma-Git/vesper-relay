@@ -1,0 +1,26 @@
+---
+// The 404 page (plan/design/screens/404.html): static, no islands and no Today mark.
+import { NotFoundMessage } from "@/components/NotFoundMessage";
+import { NotFoundVisit } from "@/components/NotFoundVisit";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SkipLink } from "@/components/SkipLink";
+import { contact, findUs, site, week } from "@/content/bakery";
+import Base from "@/layouts/Base.astro";
+---
+
+<Base title={`Page not found · ${site.name}`} description={`This page does not exist. ${site.description}`}>
+  <SkipLink />
+  <div class="px-gutter min-[56.25rem]:px-gutter-wide">
+    <SiteHeader variant="not-found" />
+    <main
+      id="main"
+      tabindex="-1"
+      class="grid gap-2xl pt-xl min-[56.25rem]:grid-cols-[7fr_5fr] min-[56.25rem]:items-start min-[56.25rem]:pt-2xl"
+    >
+      <NotFoundMessage contact={contact} />
+      <NotFoundVisit days={week} contact={contact} walk={findUs.walkShort} />
+    </main>
+    <SiteFooter days={week} contact={contact} tagline={site.tagline} />
+  </div>
+</Base>
