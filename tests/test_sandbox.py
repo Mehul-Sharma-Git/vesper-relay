@@ -163,6 +163,18 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(dict(gate.env)["PNPM_STORE_DIR"], "/cache/pnpm-store")
         self.assertEqual(value_after(self.build(docker, setup, "bridge"), "--network"), ["bridge"])
 
+    def test_a_script_gate_writes_its_candidate_copy_and_reads_the_cache_read_only(self):
+        # P4-G finding 107: checks/ stays read-only; candidate/ is the gate's own copy; the cache
+        # from build setup is read-only at /cache, as for a command gate.
+        docker = Docker()
+        gate = check_job(self.work, "gate.py", dependencies=self.root / "cache")
+        mounts = value_after(self.build(docker, gate), "--mount")
+        self.assertIn(f"type=bind,source={self.work / 'candidate'},target=/work/candidate", mounts)
+        self.assertIn(f"type=bind,source={self.root / 'cache'},target=/cache,readonly", mounts)
+        self.assertTrue(gate.work_readonly)
+        self.assertEqual(dict(gate.env)["GOMODCACHE"], "/cache/go-mod")
+        self.assertNotIn("GOMODCACHE", dict(check_job(self.work, "gate.py").env))
+
     def test_gates_get_a_writable_artifacts_folder(self):
         # P2-T1: anything a gate saves in $VESPER_ARTIFACTS reaches the reviewer.
         docker, artifacts = Docker(), self.root / "artifacts"
