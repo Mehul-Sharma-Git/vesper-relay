@@ -535,6 +535,12 @@ Follow the process in your role. The artifacts, all under plan/design/:
   interaction's duration, easing and reduced_motion fallback) and screens/<screen>.html (hi-fi mocks
   with data-region ids), once the owner has picked a direction.
 
+plan/design.json keeps the fields it has and needs these, each a non-empty string (write a list of
+points as one string, one point per line): audience, primary_task, representative_content, chosen
+(a direction's name), reason, avoid, narrow, wide, focus, motion and browser_evidence (what the
+renders showed, with labels). directions is a list of 2-4 objects, each with name, composition,
+benefit and tradeoff as non-empty strings; states maps each interaction state to a non-empty string.
+
 Tools, when you can run commands:
 - python3 kit/sketch.py SPEC.json plan/design/directions  writes hand-drawn first-round wireframes
   (kit/README.md shows the spec).
