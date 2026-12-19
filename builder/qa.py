@@ -345,8 +345,10 @@ def prove(runner, against=None, launcher=None):
     ignore = contract.get("build", {}).get("ignore", ())
     base = Path(against).resolve() if against else runner.root / "seed"
     require(base.is_dir() and not base.is_symlink(), f"Not a directory: {base}")
-    require(against is None or (base != runner.root and runner.root not in base.parents
-                                and runner.control not in base.parents),
+    run = runner.root.resolve()
+    # Outside means neither in the run nor holding it (review of PR #130: a copy would hold .builder/).
+    require(against is None or (base != run and run not in base.parents and base not in run.parents
+                                and runner.control.resolve() not in base.parents),
             "--against must be a tree outside the run folder (a known-good solution)")
     before = inventory(base, ignore)
     runner.control.mkdir(mode=0o700, exist_ok=True)
@@ -558,7 +560,7 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         require(known_good.is_dir() and not known_good.is_symlink(),
                 f"The known-good tree is not a folder: {known_good}")
         run = runner.root.resolve()
-        require(known_good != run and run not in known_good.parents,
+        require(known_good != run and run not in known_good.parents and known_good not in run.parents,
                 "The known-good tree must be outside the run folder (a known-good solution)")
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in areas}

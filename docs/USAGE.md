@@ -124,8 +124,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
   changed reaches the run like any plan change, so `review` shows it and the critique and
   proof run again. With `--known-good PATH` (a known-good solution outside the run) QA sees that
-  tree read-only and writes its variants against it, for `prove-checks --against PATH`. Each check may have `checks/_broken/<CHECK_ID>/` (`change.patch` in Git's
-  diff format, or `files/` replacements, plus `note.md`). `vesper --project PATH prove-checks
+  tree read-only and writes its variants against it, for `prove-checks --against PATH`. Each
+  check may have `checks/_broken/<CHECK_ID>/` (`change.patch` in Git's diff format, or `files/`
+  replacements, plus `note.md`). `vesper --project PATH prove-checks
   [--against DIR]` runs each such check on a copy of the seed (or of a known-good tree such as
   a fixture solution) and on the same copy broken: `proven` passes then fails;
   `passes_broken` and `unusable` refuse approval; `fails_on_base` and `missing` are reported

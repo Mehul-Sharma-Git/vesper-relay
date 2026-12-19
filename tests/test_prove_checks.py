@@ -225,6 +225,9 @@ class ProveChecksTests(unittest.TestCase):
         self.assertEqual(self.outcomes(proof), {"G": "proven"})
         self.assertEqual(proof["against"]["path"], str(good.resolve()))
         self.assertEqual(proof["against"]["digest"], qa.fingerprint(inventory(good)))
+        # A folder holding the run is not outside it (review of PR #130): its copy would hold .builder/.
+        with self.assertRaisesRegex(BuilderError, "outside the run"):
+            self.runner.prove_checks(against=self.root.parent)
 
     def test_command_gates_are_proven_too(self):
         command = [Path(sys.executable).name, "-c",
@@ -562,7 +565,8 @@ class DraftChecksTests(unittest.TestCase):
 
     def test_a_known_good_tree_must_be_a_folder_outside_the_run(self):
         self.stand_in()
-        for tree, words in ((self.root / "seed", "outside the run"), (Path(self.temp.name) / "none", "not a folder")):
+        for tree, words in ((self.root / "seed", "outside the run"), (self.root.parent, "outside the run"),
+                            (Path(self.temp.name) / "none", "not a folder")):
             with self.subTest(tree=tree), self.assertRaisesRegex(BuilderError, words):
                 qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
 
