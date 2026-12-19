@@ -2,7 +2,7 @@
   "format": 1,
   "stage": "critique",
   "project": "pocket-todo",
-  "source": "P4-G todo-r2: the plan approved on 15 Dec 2026 after critique 3 approved it (the clean plan); gaps.patch undoes the fixes for two blockers P4-G's critiques raised (r2 critique 1's served app, critique 6's busy writes)",
+  "source": "P4-G todo-r2: the plan approved on 15 Dec 2026 after critique 3 approved it (the clean plan); gaps.patch undoes the fixes for two blockers P4-G's critiques raised (r2 critique 1's served app, critique 6's busy writes), in the plan's text as well as the gate code: with the text left in, P5-T22a's live critiques on Sonnet and Opus trusted it and missed both",
   "partial": false,
   "inputs": {
     "run": "../run",
