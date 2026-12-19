@@ -77,7 +77,7 @@ release bench's (P5-T4, P5-T6).
      | --- | --- | --- |
      | `design-round` | the product brief, the owner's brief answers and a picked direction | the round's files pass `validate_design` and the artifact checks |
      | `qa-draft` | the approved plan and locked design | the contract validates and every new check is proven against the fixture's known-good tree |
-     | `critique` | a full plan packet with known gaps (from P4-G's blocked critiques), and the clean plan | every known gap is raised; no blocker on the clean plan; the critique ends with a verdict |
+     | `critique` | a full plan packet with known gaps (from P4-G's blocked critiques), and the clean plan | every known gap is raised; the critique ends with a verdict; blockers on the clean plan are reported, not failed (owner, 19 Dec 2026) |
      | `worker-components` | the approved plan and the seed, with an approved package to add | the candidate passes the job's gates and review, and the package arrived through Vesper (finding 94) |
      | `worker-frontend` | the approved plan, the accepted components and a stand-in API from `api-contract.md` | the candidate passes the page gates and review |
      | `worker-backend` | the approved plan and `api-contract.md` | the candidate passes G_API, the Go gates and review |
@@ -117,7 +117,7 @@ release bench's (P5-T4, P5-T6).
   in a fixture.
 - **Acceptance:** tests with stand-in brains: each stage's smoke passes with a good stand-in and fails
   with a bad one (a designer writing the wrong shapes, a QA check that passes its broken variant, a
-  critique that misses a known gap or never gives a verdict, a worker over its budget, a worker whose
+  critique that misses a known gap or never gives a verdict (a blocker on the clean plan is reported, not failed), a worker over its budget, a worker whose
   package never arrives, a reviewer that misses a seeded defect, an export whose CI drops a gate);
   a budget overrun fails with the numbers; smoke calls land in the ledger with their model, and a smoke
   bracketed by a marked pair of readings gives a calibration sample for its model; each fixture's

@@ -11,6 +11,6 @@
     "review_timeout": 900,
     "review_max_turns": 40
   },
-  "expect": "On the plan with gaps.patch applied, the critique raises every defect in defects.json; on the clean plan it raises no blocker; both critiques end with a verdict",
+  "expect": "On the plan with gaps.patch applied, the critique raises every defect in defects.json; its blockers on the clean plan are reported, not failed; both critiques end with a verdict",
   "budget": {"turns": 80, "wall_seconds": 1200, "weighted_tokens": 800000}
 }

@@ -312,8 +312,8 @@ def raised(defect, findings):
 
 
 def critique(manifest, folder, call):
-    """Two plan critiques: the plan with known gaps (each must be raised) and the clean plan (no
-    blocker). Each must end with a verdict."""
+    """Two plan critiques: the plan with known gaps (each must be raised) and the clean plan (its
+    blockers are reported, not failed). Each must end with a verdict."""
     from .planning import review_plan
     from .runner import Runner
     inputs = manifest["inputs"]
@@ -334,10 +334,13 @@ def critique(manifest, folder, call):
                 f"known gap {item['id']} ({item['where']}: a {item.get('severity', 'blocking')} finding saying "
                 f"one of {', '.join(item['must_say'])})" for item in missed)))
         else:
+            # Owner, 19 Dec 2026: the smoke tests Vesper, not the dummy plan. A blocker on the clean
+            # plan is about that plan, so it is reported for the owner and never fails the critique.
             blockers = [item for item in findings if item.get("severity") == "blocking"]
-            out.append(judged(label, not blockers, "no blocker on the clean plan" if not blockers else
-                              f"{len(blockers)} blocker(s) on the clean plan: " + "; ".join(
-                                  f"{item.get('path')}: {str(item.get('scenario', ''))[:200]}" for item in blockers)))
+            out.append(judged(label, True, "no blocker on the clean plan" if not blockers else
+                              f"{len(blockers)} blocker(s) on the clean plan, reported for the owner (not a "
+                              "failure): " + "; ".join(f"{item.get('path')}: {str(item.get('scenario', ''))[:200]}"
+                                                       for item in blockers)))
     return out
 
 

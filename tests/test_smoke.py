@@ -282,11 +282,16 @@ class CritiqueTests(SmokeCase):
         self.assertIn("D2", result["reason"])
         self.assertNotIn("D1 ", result["reason"])
 
-    def test_a_blocker_on_the_clean_plan_fails(self):
+    def test_a_blocker_on_the_clean_plan_is_reported_not_failed(self):
+        # Owner, 19 Dec 2026: the smoke tests Vesper, not the dummy plan. A blocker on the clean plan
+        # is about that plan (Opus found a real one), so it is listed for the owner, never fixed in the
+        # fixture or counted against the critique.
         self.mode({"critic": "strict"})
         result = self.smoke("critique")
-        self.assertFalse(result["passed"])
-        self.assertIn("clean plan", result["reason"])
+        self.assertTrue(result["passed"], result["reason"])
+        clean = next(item for item in result["judgements"] if item["name"] == "clean")
+        self.assertIn("1 blocker(s) on the clean plan, reported", clean["detail"])
+        self.assertIn("A fading status message is never checked", clean["detail"])
 
     def test_a_critique_with_no_verdict_fails(self):
         self.mode({"critic": "no-verdict"})
