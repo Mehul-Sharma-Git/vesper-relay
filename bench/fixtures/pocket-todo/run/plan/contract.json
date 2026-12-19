@@ -1,0 +1,472 @@
+{
+  "team": 1,
+  "title": "Pocket Todo",
+  "delivery": "Local single-user todo app with lists: one Go program (standard library HTTP, SQLite) serving its JSON API and the built React app (Vite) on one origin, exported to a new folder with a CI file that runs the gates",
+  "requirements": [
+    {
+      "id": "R1",
+      "description": "Inbox always exists; create, rename, and delete lists with validation and unique case-folded names; Inbox is protected; a delete needs the list's current revision",
+      "checks": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "R2",
+      "description": "Add, complete, and delete todos in a list, with validation and All/Active/Done filtering",
+      "checks": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "R3",
+      "description": "Deleting a list deletes its todos; data survives a server restart",
+      "checks": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "R5",
+      "description": "In a real browser at phone (320px) and laptop widths the user can switch lists, add, complete, filter, and manage lists; titles and names show as text, never markup",
+      "checks": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "R6",
+      "description": "What another website could do is refused and changes nothing: other Host or Origin, a write without a JSON body, an oversized body; no CORS; the page cannot be framed",
+      "checks": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "R7",
+      "description": "Two devices at once: a stale list delete is refused and announced, an add to a deleted list keeps the draft and moves to Inbox, acting on a deleted todo reloads and announces, and ids are never reused",
+      "checks": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "R8",
+      "description": "The interface follows the designer's locked design system: tokens only, every component and state built as a Storybook story first, accessible at 375 and 1280 px in light and dark, reduced motion honoured, each screen close to its mock",
+      "checks": [
+        "APP_THEME",
+        "APP_STORYBOOK",
+        "DESIGN_TOKENS",
+        "DESIGN_STORIES",
+        "DESIGN_ANTIPATTERNS",
+        "DESIGN_A11Y",
+        "DESIGN_MOTION",
+        "DESIGN_FIDELITY"
+      ]
+    },
+    {
+      "id": "R9",
+      "description": "The project's quality gates pass: types, lint, format, unit tests, build, end-to-end, and the Go gates; CI runs the same commands",
+      "checks": [
+        "APP_TYPES",
+        "APP_LINT",
+        "APP_FORMAT",
+        "APP_TEST",
+        "APP_BUILD",
+        "APP_E2E",
+        "GO_FMT",
+        "GO_VET",
+        "GO_STATICCHECK",
+        "GO_LINT",
+        "GO_VULN",
+        "GO_TEST",
+        "GO_DARWIN"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "APP_THEME",
+      "command": [
+        "pnpm",
+        "run",
+        "theme:check"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "APP_TYPES",
+      "command": [
+        "pnpm",
+        "run",
+        "typecheck"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_LINT",
+      "command": [
+        "pnpm",
+        "run",
+        "lint"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "APP_FORMAT",
+      "command": [
+        "pnpm",
+        "run",
+        "format:check"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "APP_TEST",
+      "command": [
+        "pnpm",
+        "run",
+        "test"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_BUILD",
+      "command": [
+        "pnpm",
+        "run",
+        "build"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_STORYBOOK",
+      "command": [
+        "pnpm",
+        "run",
+        "build-storybook"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "APP_E2E",
+      "command": [
+        "pnpm",
+        "run",
+        "e2e"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "G_API",
+      "script": "api.py",
+      "description": "The Go server built from the candidate (go -C server build, no network): the API, validation, revisions, browser safety, static files, permissions, restart",
+      "timeout": 1200
+    },
+    {
+      "id": "G_BROWSER",
+      "script": "browser.py",
+      "description": "Real Chromium at 320px, 719/720px and 1280px against the Go server serving the candidate's pnpm run build: journeys, keyboard, two devices, text-only rendering, no CSP violation",
+      "timeout": 1500
+    },
+    {
+      "id": "DESIGN_TOKENS",
+      "description": "No raw colour or px values outside the generated token and theme files",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "tokens"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 120
+    },
+    {
+      "id": "DESIGN_ANTIPATTERNS",
+      "description": "None of the generic-look anti-patterns anti-patterns.md can detect",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "antipatterns"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_A11Y",
+      "description": "No axe-core violations at each approved width, light and dark",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "a11y"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_MOTION",
+      "description": "Under prefers-reduced-motion only motion.json's fallbacks run",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "motion"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_FIDELITY",
+      "description": "Each screen matches its approved mock within its threshold",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "fidelity"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 600
+    },
+    {
+      "id": "DESIGN_STORIES",
+      "description": "Every component and state in components.json has a Storybook story that renders with no axe-core violations",
+      "command": [
+        "node",
+        ".vesper-design/gate.ts",
+        "stories"
+      ],
+      "overlay": {
+        "from": "design-gates",
+        "to": ".vesper-design"
+      },
+      "timeout": 1800
+    },
+    {
+      "id": "GO_FMT",
+      "description": "gofmt -l server prints nothing",
+      "command": [
+        "sh",
+        "-c",
+        "unformatted=$(gofmt -l server) || exit 1; [ -z \"$unformatted\" ] && exit 0; printf \"gofmt would change:\\n%s\\n\" \"$unformatted\"; exit 1"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "GO_VET",
+      "description": "go vet is clean in server/",
+      "command": [
+        "go",
+        "-C",
+        "server",
+        "vet",
+        "./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_STATICCHECK",
+      "description": "staticcheck is clean in server/",
+      "command": [
+        "sh",
+        "-c",
+        "cd server && staticcheck ./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_LINT",
+      "description": "golangci-lint is clean in server/",
+      "command": [
+        "sh",
+        "-c",
+        "cd server && golangci-lint run"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_VULN",
+      "description": "No known vulnerability reaches the code (the database build setup fetched)",
+      "command": [
+        "sh",
+        "-c",
+        "govulncheck -C server -db \"file://$PWD/.vulndb\" ./..."
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "GO_TEST",
+      "description": "Every Go test in server/ passes with the race detector",
+      "command": [
+        "go",
+        "-C",
+        "server",
+        "test",
+        "-race",
+        "./..."
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "GO_DARWIN",
+      "command": [
+        "sh",
+        "-c",
+        "cd server && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./..."
+      ],
+      "timeout": 600
+    }
+  ],
+  "jobs": [
+    {
+      "id": "J_COMPONENTS",
+      "role": "frontend",
+      "skills": [
+        "storybook-components",
+        "react",
+        "vite-app"
+      ],
+      "goal": "Adapt the vite-app seed to the owner's answers in ADR-0004 (remove every package a declined line approved, and the seed's sign-up demo and vercel.json), then build every component, variant, size and state in plan/design/components.json as Storybook stories in src/components/, themed only from tokens.json through scripts/theme.mjs. No page or route. No component may inject a <style> element (architecture.md, Frontend). Storybook's preview (.storybook/preview.ts) follows prefers-color-scheme (the `dark` class from matchMedia) unless the toolbar picks a theme, so the design gates' dark runs render dark (QA: the seed's decorator forces light), and it loads the approved fonts as the app does. Add .vulndb and server to .prettierignore (Go files and the vulnerability database are not Prettier's). In eslint.config.js add a no-restricted-properties rule for the APIs that need a secure context (crypto.randomUUID, crypto.subtle, navigator.clipboard, navigator.serviceWorker, navigator.share, navigator.credentials, navigator.storage): the phone opens the app over plain http on the laptop's IP.",
+      "paths": [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tokens.json",
+        "components.json",
+        "vercel.json",
+        "scripts",
+        "src/components",
+        "src/lib",
+        "src/styles",
+        "src/features",
+        "src/pages/signup",
+        "src/app",
+        "src/test",
+        ".storybook",
+        ".prettierignore",
+        "eslint.config.js"
+      ],
+      "depends_on": [],
+      "checks": [
+        "APP_THEME",
+        "APP_TYPES",
+        "APP_LINT",
+        "APP_FORMAT",
+        "APP_TEST",
+        "APP_STORYBOOK",
+        "DESIGN_TOKENS",
+        "DESIGN_STORIES"
+      ],
+      "timeout": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "J_API",
+      "role": "backend",
+      "skills": [
+        "go-delivery",
+        "sqlite"
+      ],
+      "goal": "Write the Go server in server/ exactly as architecture.md (Launch, Data, Server) and api-contract.md say: launch flags and the READY line, the SQLite schema and migrations with Inbox and list revisions, the lists and todos API with its revision guard, the browser-safety middleware and headers, the static handler for the built app and its routes, an OpenAPI description, and Go tests (race-clean). Add the Go gates to .github/workflows/ci.yml as architecture.md (CI) says. Also: the PATH.lock exclusive lock (C8) with a Go test, a Go test for the --static default, *.sqlite3* in .gitignore, and in ci.yml the pinned Go tools, the vulnerability database fetch and actions/setup-go in the e2e job (architecture.md, CI). The server builds for macOS (GO_DARWIN), refuses a database it did not create unless the owner chose import (existing-data line), and ci.yml runs GO_DARWIN word for word. No .golangci.yml that disables or excludes linters. A --db file the server did not create is refused as architecture.md (Data) says.",
+      "paths": [
+        "server",
+        ".github/workflows/ci.yml",
+        ".gitignore"
+      ],
+      "depends_on": [
+        "J_COMPONENTS"
+      ],
+      "checks": [
+        "G_API",
+        "GO_FMT",
+        "GO_VET",
+        "GO_STATICCHECK",
+        "GO_LINT",
+        "GO_VULN",
+        "GO_TEST",
+        "GO_DARWIN"
+      ],
+      "timeout": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "J_UI",
+      "role": "frontend",
+      "skills": [
+        "react",
+        "vite-app",
+        "web-performance"
+      ],
+      "goal": "Build the pages and routes (/ and /lists/:id) from plan/design/screens/ with only the components J_COMPONENTS built, against api-contract.md through RTK Query, including every state in design.md and the two-device behaviours, at 320 px to laptop widths, light and dark. Replace the seed's home page and e2e tests with Pocket Todo's. For each screen in plan/design/screens/ write a page-level Storybook story in src/pages/: title `Screens/<screen file name>` with one story `Default` (story id screens-<name>--default, for example Screens/delete-dialog), layout fullscreen, rendering the real page components in that state from fixture data with no network request, the open dialog, menu, rename field and focus set on mount as the mock shows. DESIGN_A11Y, DESIGN_MOTION, DESIGN_ANTIPATTERNS and DESIGN_FIDELITY open these stories (checks/design-gates/config.json): the gates serve storybook-static with no API behind it. End-to-end tests start the real Go server (architecture.md, Frontend); every write button is busy while its request is in flight; endpoints by hand, the dev proxy keeps /api. No reply shows design.md's network-failure wording and a 5xx its server-error wording ('Not saved. Something went wrong on the laptop.'); both keep the typed text and send once. A failed tick or todo Delete returns to the server's state (design.md States). The routed app renders exactly what the Screens stories render: replace the seed's src/pages/Layout.tsx route element (its header, Main nav, Sign up link and max-w-3xl column), and keep followColorScheme() in src/main.tsx so the served app turns dark; G_BROWSER checks both in the served app.",
+      "paths": [
+        "src/pages",
+        "src/app",
+        "src/api",
+        "src/features",
+        "src/main.tsx",
+        "index.html",
+        "e2e",
+        "playwright.config.ts",
+        "vite.config.ts",
+        "README.md"
+      ],
+      "depends_on": [
+        "J_COMPONENTS",
+        "J_API"
+      ],
+      "checks": [
+        "APP_TYPES",
+        "APP_LINT",
+        "APP_FORMAT",
+        "APP_TEST",
+        "APP_BUILD",
+        "APP_E2E",
+        "G_BROWSER",
+        "DESIGN_TOKENS",
+        "DESIGN_ANTIPATTERNS",
+        "DESIGN_A11Y",
+        "DESIGN_MOTION",
+        "DESIGN_FIDELITY"
+      ],
+      "timeout": 1800,
+      "max_attempts": 2
+    }
+  ],
+  "build": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      "storybook-static",
+      "test-results",
+      "playwright-report",
+      "coverage",
+      ".pnpm-store",
+      ".vulndb"
+    ],
+    "setup": [
+      [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ],
+      [
+        "sh",
+        "-c",
+        "[ ! -f server/go.mod ] || [ -d server/vendor ] || go -C server mod download"
+      ],
+      [
+        "sh",
+        "-c",
+        "[ ! -f server/go.mod ] || { rm -rf .vulndb && mkdir .vulndb && curl -fsSL --retry 3 https://vuln.go.dev/vulndb.zip -o .vulndb/vulndb.zip && python3 -m zipfile -e .vulndb/vulndb.zip .vulndb && rm .vulndb/vulndb.zip; }"
+      ]
+    ],
+    "timeout": 900
+  }
+}

@@ -1,0 +1,772 @@
+{
+  "version": 2,
+  "impact": {
+    "new_system": true,
+    "data": false,
+    "security": false,
+    "integrations": false,
+    "deployment": true,
+    "cross_layer": false
+  },
+  "rationale": "New build: a static one-page site for a business, no data kept, no forms that post. Full architecture and independent critique apply to every build.",
+  "authors": [
+    "planner-session",
+    "architecture-session"
+  ],
+  "architecture": {
+    "owner": "technical-lead",
+    "author": "architecture-session",
+    "revision": "ac995a5e703ab722e531ad74a2be511c98c001308d12b51ae44b3205b8747dc7",
+    "artifact": "architecture.md",
+    "inputs": [
+      "product.md",
+      "decisions.md"
+    ],
+    "consumers": [
+      "frontend",
+      "qa"
+    ]
+  },
+  "handoff": {
+    "canonical_contract": "architecture.md",
+    "acknowledged_by": [
+      "frontend",
+      "qa"
+    ]
+  },
+  "problem": {
+    "why": "A small neighbourhood bakery needs a page that answers a visitor's four questions (what, when, where, cakes) fast on a phone; P4-G checks Vesper's design flow on a content-led brief",
+    "success": "A phone visitor finds what is baked, whether it is open now, where it is and how to enquire about a cake from the first screens; the design gates pass; the owner rates the design above the same brief built without Vesper",
+    "non_goals": [
+      "Online ordering or payment",
+      "A form that posts",
+      "Accounts, CMS, blog or analytics",
+      "Multiple languages"
+    ]
+  },
+  "assumptions": [
+    {
+      "assumption": "Representative content (names, prices, hours, address) is acceptable for the gate; the owner replaces it before going live",
+      "confirm": "The owner's approval of this plan",
+      "when": "Approval"
+    },
+    {
+      "assumption": "Self-hosted font files the designer picks are licensed for web use (OFL)",
+      "confirm": "J_COMPONENTS adds the licence file beside each font; the critique checks it",
+      "when": "J_COMPONENTS review"
+    },
+    {
+      "assumption": "Visitors' clocks are close enough to tell open from closed",
+      "confirm": "The full week is always shown, so a wrong clock only misplaces the highlight",
+      "when": "J_PAGE review"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "The page looks like a generic bakery template",
+      "check": "DESIGN_ANTIPATTERNS"
+    },
+    {
+      "risk": "Essentials vanish without JavaScript (hours, address, phone)",
+      "check": "G_SITE"
+    },
+    {
+      "risk": "A third-party request (fonts, map tiles) leaks visitors to another company",
+      "check": "G_SITE"
+    },
+    {
+      "risk": "CI drifts from the gates",
+      "mitigation": "vesper.ci on J_COMPONENTS (which changes ci.yml) and on the final job; vesper.actionlint"
+    },
+    {
+      "risk": "The full-depth QA extras are missing: Firefox and WebKit runs, a load test, a baseline security scan, Core Web Vitals and record-only mutation testing (P4-G finding 87; QA's first round hit its 30-minute limit)",
+      "mitigation": "Proposed for the owner to accept at approval: G_SITE's Chromium runs at 320, 375 and 1280 px and the design gates' axe-core runs cover a static one-page site; the extras need another QA round and new package decisions"
+    },
+    {
+      "risk": "A job leaves the declined motion package in package.json, or Storybook's installer adds its default add-ons",
+      "mitigation": "The runner's dependency check (P4-T14) sends back any candidate with a direct dependency no accepted decision approves, before build setup"
+    }
+  ],
+  "stack": {
+    "choice": "Astro with React components rendered at build time, React islands for two interactions, Tailwind CSS v4 from the designer's tokens",
+    "reason": "Vesper's landing-page stack (owner-decisions needs table), the owner's answer in ADR-0001 (accepted 11 Dec 2026)"
+  },
+  "threat_model": {
+    "trusted": [
+      "The owner and whoever edits the repository and the hosting account"
+    ],
+    "in_scope": [
+      "Visitors' privacy: no third-party requests, no tracking",
+      "Text in the content module never becomes markup",
+      "The essentials work without JavaScript"
+    ],
+    "out_of_scope": [
+      "Someone taking over the repository or hosting account (A5)"
+    ]
+  },
+  "reachability": [
+    {
+      "id": "A1",
+      "item": "A visitor's browser on a phone or laptop reads the page",
+      "gates": [
+        "G_SITE",
+        "SITE_BUILD",
+        "DESIGN_A11Y"
+      ]
+    },
+    {
+      "id": "A2",
+      "item": "A third party the page loads from (fonts, maps, analytics) would learn who visits: none is loaded, every asset is the site's own",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "id": "A3",
+      "item": "Text in src/content/bakery.ts containing markup is escaped (no set:html, no dangerouslySetInnerHTML)",
+      "gates": [
+        "G_SITE",
+        "SITE_CHECK"
+      ]
+    },
+    {
+      "id": "A4",
+      "item": "The mailto: link's subject and body are URL-encoded; the visitor sends the mail themselves",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "id": "A5",
+      "item": "Someone who takes over the hosting or repository account can change the page",
+      "accept": "The owner's accounts and their two-factor sign-in are outside this build; deploying is a later, separately confirmed step"
+    }
+  ],
+  "concurrency": [
+    {
+      "id": "C1",
+      "item": "No concurrent changes: the site keeps no data and takes no writes",
+      "accept": "Nothing can change at once"
+    }
+  ],
+  "failure_paths": [
+    {
+      "scenario": "Thursday 10 Dec 2026 10:40 London, browser time zone America/New_York, 375 and 1280 px",
+      "assertion": "Visible text has 'Open now, until 16:00', no 'Closed now'; only Thursday's row carries 'Today'",
+      "catches": "The island reads the browser's local hours (05:40 in New York: 'Closed now'), or marks no row or every row",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "Monday 7 Dec 2026 11:00, 1280 px",
+      "assertion": "'Closed today, opens Tuesday 7:30'; Monday's row marked Today and reads Closed",
+      "catches": "A closed day treated as 'Closed now, opens today'; the Monday row skipped because it has no hours",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "Sunday 12 Jul 2026 13:30 BST (12:30 UTC), 1280 px",
+      "assertion": "'Closed now, opens Tuesday 7:30', not 'Open now'",
+      "catches": "Time zone handled as UTC (12:30 reads open), ignoring summer time; next opening that lands on closed Monday",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "375x667 viewport, Thursday clock",
+      "assertion": "The h1, a line naming sourdough or buns, and the open-now line are inside the first 667 px",
+      "catches": "Hours pushed below a tall hero; the status shown only in the laptop rail",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "JavaScript off, 375 and 1280 px",
+      "assertion": "All seven days and their hours visible; no 'Open now/Closed now' and no Today mark in the HTML",
+      "catches": "Status computed in Astro frontmatter at build time (stale for every visitor); the week rendered only by the island",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "1280 px and JavaScript off",
+      "assertion": "'14 Alder Lane', 'Riverside station', an https openstreetmap.org/directions link; a new-tab link has rel=noopener and says 'new tab'; an svg/img map at least 120x80 in the same section",
+      "catches": "Embedded map iframe or tiles instead of an illustration; directions link missing without JS; new tab not announced",
+      "items": [
+        "R2"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "Every scenario, all widths",
+      "assertion": "No request to an origin other than the local server",
+      "catches": "Fonts from a font service, map tiles, an analytics snippet, a CDN script",
+      "items": [
+        "R2",
+        "A2"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "1280 px, JS on",
+      "assertion": "Exactly three ordered steps; three size radios with a £ price each; a flavour radio group; '10 days'",
+      "catches": "Steps as an unordered list or merged; sizes without prices; custom button[role=radio] instead of native radios",
+      "items": [
+        "R3"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "1280 px; opening choice, then 6-inch and chocolate chosen, then 6-inch chosen again",
+      "assertion": "mailto: to hello@crumbandco.example; subject and body name the chosen size and flavour; query splits into only subject and body; no raw spaces; size named once",
+      "catches": "Link not updated on change; '&' in 'Crumb & Co.' left unencoded (splits the body); '+' for spaces; text appended on each change; HTML entity in the body",
+      "items": [
+        "R3",
+        "A4"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "JavaScript off",
+      "assertion": "A plain mailto: link, a tel: link, both radio groups and the hint 'Put the size, flavour, date and message in your email.'",
+      "catches": "The email link rendered only by the island; radios hidden before hydration",
+      "items": [
+        "R3"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "320, 375, 1280 px, Thursday clock",
+      "assertion": "scrollWidth <= clientWidth; one h1; one main, a banner, a contentinfo, a navigation; html lang en-GB",
+      "catches": "A 40-character bake name or the hours table overflowing at 320 px; a second h1 in the rail; lang left at the seed's 'en'",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "375 px, keyboard: Tab then Enter",
+      "assertion": "First Tab lands on a 'Skip' link to a fragment; Enter moves into main",
+      "catches": "Skip link missing or after the sticky strip's Call link; target not focusable",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "/no-such-page at 375 and 1280 px",
+      "assertion": "Status 404; one h1; 'can't find' text; link to '/' in main; tel: link and address",
+      "catches": "404.astro left as the seed's bare page; a 200 soft-404",
+      "items": [
+        "R1"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "Source scan of src/",
+      "assertion": "No set:html, dangerouslySetInnerHTML, .innerHTML or insertAdjacentHTML",
+      "catches": "Content text from bakery.ts rendered as markup",
+      "items": [
+        "A3"
+      ],
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "scenario": "Source scan of src/ outside src/styles/theme.css",
+      "assertion": "No raw hex, colour function or non-zero px",
+      "catches": "A one-off colour or size in a component",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_TOKENS"
+      ]
+    },
+    {
+      "scenario": "Source scan and the built page at 375/1280, light/dark",
+      "assertion": "None of AP-01..AP-13",
+      "catches": "Stock shadcn variables, Inter as display face, three identical cards, grey text on colour",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_ANTIPATTERNS"
+      ]
+    },
+    {
+      "scenario": "/ and /404 at 375/1280, light/dark",
+      "assertion": "No axe WCAG 2.x A/AA violation",
+      "catches": "An input without a label, low-contrast dark-theme text",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_A11Y"
+      ]
+    },
+    {
+      "scenario": "/ and /404 with reduced motion",
+      "assertion": "Only instant or allowed colour/opacity changes",
+      "catches": "Reduced-motion guard dropped; a looping or transform animation",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_MOTION"
+      ]
+    },
+    {
+      "scenario": "/ (the mock's clock, Thursday 10 Dec 2026 10:40 London) and /404 at 375/1280, light/dark",
+      "assertion": "At most 5% of pixels differ from the mock",
+      "catches": "Layout departing from the approved screens",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_FIDELITY"
+      ]
+    },
+    {
+      "scenario": "Storybook index.json",
+      "assertion": "Each of the 22 components has a story; each non-default state is named by one",
+      "catches": "A state (e.g. Button external, HoursTable today-closed) with no story",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "DESIGN_STORIES"
+      ]
+    },
+    {
+      "scenario": "tokens.json vs src/styles/theme.css",
+      "assertion": "Generated output matches byte for byte",
+      "catches": "theme.css edited by hand",
+      "items": [
+        "R4"
+      ],
+      "gates": [
+        "SITE_THEME"
+      ]
+    },
+    {
+      "scenario": "pnpm run check / format:check / build / build-storybook",
+      "assertion": "Each exits 0",
+      "catches": "Type errors, unformatted files, a broken import, a story importing a missing component",
+      "items": [
+        "R5"
+      ],
+      "gates": [
+        "SITE_CHECK",
+        "SITE_FORMAT",
+        "SITE_BUILD",
+        "SITE_STORYBOOK"
+      ]
+    },
+    {
+      "scenario": "none",
+      "items": [
+        "C1"
+      ],
+      "accept": "not applicable: the site takes no writes; none"
+    },
+    {
+      "scenario": "none",
+      "items": [
+        "A5"
+      ],
+      "accept": "outside this build; none"
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Tuesday 8 Dec 2026 07:10 London, browser in America/New_York, 1280 px",
+      "assertion": "'Closed now, opens today at 7:30'; no 'Open now', no 'opens Wednesday'",
+      "catches": "An hour-only comparison (open from 7) or a next-opening search that starts tomorrow",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Saturday 12 Dec 2026 15:00 exactly, 1280 px",
+      "assertion": "'Closed now, opens Sunday 8:00'; no 'Open now'",
+      "catches": "A closing time treated as inclusive (open until 15:00 still open at 15:00)",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Thursday 10 Dec 2026 15:59, 1280 px",
+      "assertion": "'Open now, until 16:00'",
+      "catches": "A closing comparison off by a minute",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "Dark system setting with JavaScript off, 1280 px",
+      "assertion": "The body background equals the JavaScript-on dark theme's (G_SITE)",
+      "catches": "A dark theme applied only by a script",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "375 px: follow each header link, then Tab through the first 25 controls",
+      "assertion": "No target or focused element starts under the pinned strip (G_SITE)",
+      "catches": "A sticky strip with no scroll-padding (WCAG 2.4.11)",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "1280 px: the header links; then 200% browser zoom (640 CSS px)",
+      "assertion": "Bakes shown, no Hours link, every link lands on a visible section; no sideways scrolling at 200% zoom (G_SITE)",
+      "catches": "A desktop Hours link pointing at the hidden phone strip, or a layout that breaks when text is enlarged",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "At 320 px the gate lengthens one bake name and one flavour label to 40 characters",
+      "assertion": "No horizontal overflow (G_SITE)",
+      "catches": "Pills or names with nowrap that overflow when content grows",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Load at Thursday 15:59 London (browser in New York), then let two minutes pass",
+      "assertion": "'Open now, until 16:00', then 'Closed now, opens Friday 7:30' without a reload (G_SITE)",
+      "catches": "A status worked out once on mount and never re-evaluated",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "375 px: the header links",
+      "assertion": "Hours, Find us and Cakes are visible links, each landing on a visible section (G_SITE)",
+      "catches": "A phone header that hides its links or points them at the wrong section",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "A time, price, phone number, email, address, bake or flavour written in src/ outside src/content/ and story files (an island, a component, the 404 or landing page)",
+      "assertion": "G_SITE fails naming the file",
+      "catches": "A second copy of the bakery's data (for example the 404 page keeping the mock's phone and address, or the cake island's own email constant) that stays stale when the owner replaces the content in src/content/bakery.ts",
+      "gates": [
+        "G_SITE"
+      ]
+    },
+    {
+      "items": [
+        "R4"
+      ],
+      "scenario": "An island that wraps the bakes, the address, the footer or the h1; or more than 90 KB of gzipped JavaScript",
+      "assertion": "G_SITE fails",
+      "catches": "Hydrating the whole page to share state",
+      "gates": [
+        "G_SITE"
+      ]
+    }
+  ],
+  "options": {
+    "approaches": [
+      {
+        "name": "Astro static page with React components rendered at build time",
+        "tradeoffs": "Fast on a phone, components in Storybook; a build step"
+      },
+      {
+        "name": "Vite single-page React app",
+        "tradeoffs": "One component format; the whole page waits for JavaScript"
+      },
+      {
+        "name": "Hand-written HTML and CSS",
+        "tradeoffs": "No build; no component library, Storybook or component gates"
+      }
+    ],
+    "recommendation": "Astro static page with React components rendered at build time",
+    "reason": "The visitor's first needs are plain content that should show before any script"
+  },
+  "components": {
+    "cache": {
+      "decision": "no"
+    },
+    "queue": {
+      "decision": "no"
+    },
+    "cdn": {
+      "decision": "now"
+    },
+    "realtime": {
+      "decision": "no"
+    },
+    "search": {
+      "decision": "no"
+    },
+    "storage": {
+      "decision": "no"
+    }
+  },
+  "phases": [
+    {
+      "name": "Components",
+      "goal": "J_COMPONENTS: Storybook added and every component and state as stories, reviewed by the designer first"
+    },
+    {
+      "name": "Page",
+      "goal": "J_PAGE: the landing page and 404 from the screens, the content module and the three islands (status, today's row, cake enquiry)"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "React and TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom"
+      ],
+      "alternatives": [
+        "Plain HTML and CSS"
+      ]
+    },
+    {
+      "id": "framework",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "Astro with React islands",
+      "packages": [
+        "astro",
+        "@astrojs/react",
+        "@astrojs/check"
+      ],
+      "alternatives": [
+        "Vite + React"
+      ]
+    },
+    {
+      "id": "styling",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ],
+      "alternatives": [
+        "CSS Modules with the tokens as custom properties"
+      ]
+    },
+    {
+      "id": "components",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "shadcn/ui, re-themed (button, badge and table from its registry; their only package is the seed's Radix Slot)",
+      "packages": [
+        "@radix-ui/react-slot"
+      ],
+      "alternatives": [
+        "React Aria Components alone"
+      ]
+    },
+    {
+      "id": "animation",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "CSS transitions only (declines the seed's Motion: the locked motion.json is CSS-only)",
+      "packages": [],
+      "alternatives": [
+        "Motion (seed)"
+      ]
+    },
+    {
+      "id": "tooling",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "seed": true,
+      "recommended": "pnpm, Prettier and Storybook (with Vite for Storybook's React builder)",
+      "packages": [
+        "prettier",
+        "prettier-plugin-astro",
+        "storybook",
+        "@storybook/react-vite",
+        "vite"
+      ],
+      "alternatives": [
+        "pnpm and Prettier (seed)"
+      ]
+    },
+    {
+      "id": "maps",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_PAGE"
+      ],
+      "recommended": "No map library: a static map illustration and a directions link",
+      "alternatives": [
+        "MapLibre GL JS with a tile provider"
+      ],
+      "packages": []
+    },
+    {
+      "id": "hosting",
+      "record": "ADR-0001",
+      "jobs": [],
+      "recommended": "Cloudflare Pages Free",
+      "alternatives": [
+        "Netlify Free",
+        "Vercel Pro"
+      ]
+    },
+    {
+      "id": "auth",
+      "record": "ADR-0001",
+      "jobs": [],
+      "recommended": "None: a public page with no accounts or sign-in",
+      "alternatives": [
+        "A password on preview deploys only (the host's access control)"
+      ]
+    },
+    {
+      "id": "deployment",
+      "record": "ADR-0001",
+      "jobs": [],
+      "recommended": "Later, confirmed at the time: connect the repository to the chosen host's Git deploys (P5-T8); this build exports the site only",
+      "alternatives": [
+        "Upload dist/ by hand to the host"
+      ]
+    },
+    {
+      "id": "build-or-buy",
+      "record": "ADR-0001",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_PAGE"
+      ],
+      "recommended": "Build: a designed static page the bakery owns (the P4-G gate's brief)",
+      "alternatives": [
+        "Buy: a site builder such as Squarespace or Wix (monthly fee, its templates)",
+        "Don't build: a free Google Business Profile listing only (hours, map, phone; no cake page)"
+      ]
+    },
+    {
+      "id": "testing",
+      "record": "ADR-0002",
+      "jobs": [
+        "J_PAGE"
+      ],
+      "recommended": "None: G_SITE's browser scenarios test the logic",
+      "alternatives": [
+        "Vitest (unit tests for the hours and mailto functions)"
+      ],
+      "packages": []
+    },
+    {
+      "id": "database",
+      "record": "ADR-0002",
+      "jobs": [],
+      "recommended": "None: the site keeps no data",
+      "alternatives": [
+        "A hosted form backend later"
+      ]
+    }
+  ],
+  "estimate": {
+    "jobs": 2,
+    "summary": "Estimate: 2 jobs, 13–25 AI calls wall time: 3 min–4814 min claude: 193,992–13,310,714 tokens, session 0.0–1062.7%, weekly 0.0–136.3%, 15 sessions needed (keeping a 25% reserve), confidence low (8 calibrated runs) claude: model claude-opus-5-5 has 0 calibrated runs of its own (fewer than 5), so it is projected from all of the account's runs, and the guard uses their highest rate; marked readings around its runs will calibrate it (vesper estimate, 11 Dec 2026)"
+  }
+}

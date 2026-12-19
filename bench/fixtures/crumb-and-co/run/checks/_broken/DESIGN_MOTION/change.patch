@@ -1,0 +1,30 @@
+diff --git a/src/pages/index.astro b/src/pages/index.astro
+index a5e9248..13aae24 100644
+--- a/src/pages/index.astro
++++ b/src/pages/index.astro
+@@ -4,7 +4,7 @@ import { Details } from "@/components/Details";
+ ---
+ 
+ <Base title="Site" description="A site started from Vesper's astro-site seed.">
+-  <h1 class="text-heading">Welcome</h1>
++  <h1 class="text-heading animate-pulse">Welcome</h1>
+   <p class="text-muted-foreground">
+     Pages render to HTML at build time; only the interactive parts ship JavaScript, as React islands.
+   </p>
+diff --git a/src/styles/global.css b/src/styles/global.css
+index 2b0591d..3bf59b7 100644
+--- a/src/styles/global.css
++++ b/src/styles/global.css
+@@ -15,12 +15,4 @@
+     color: var(--color-foreground);
+     font-family: var(--font-sans);
+   }
+-  @media (prefers-reduced-motion: reduce) {
+-    *,
+-    *::before,
+-    *::after {
+-      animation-duration: 1ms !important;
+-      transition-duration: 1ms !important;
+-    }
+-  }
+ }

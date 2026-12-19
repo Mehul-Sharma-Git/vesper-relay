@@ -535,6 +535,19 @@ Follow the process in your role. The artifacts, all under plan/design/:
   interaction's duration, easing and reduced_motion fallback) and screens/<screen>.html (hi-fi mocks
   with data-region ids), once the owner has picked a direction.
 
+plan/design.json keeps the fields it has and needs these, each a non-empty string (write a list of
+points as one string, one point per line): audience, primary_task, representative_content, chosen
+(a direction's name), reason, avoid, narrow, wide, focus, motion and browser_evidence (what the
+renders showed, with labels). directions is a list of 2-4 objects, each with name, composition,
+benefit and tradeoff as non-empty strings; states maps each interaction state to a non-empty string.
+
+tokens.json uses the 2025.10 token format: each token's $value is JSON of its $type, not CSS functions
+such as oklch(), rgb() or var(). color: {"colorSpace": "oklch", "components": [0.97, 0.012, 95]} (any
+CSS color space; "alpha" 0-1 optional) or a hex string "#1d1a17"; dimension: {"value": 16, "unit": "px"}
+(px or rem); duration: {"value": 200, "unit": "ms"} (ms or s); cubicBezier: [x1, y1, x2, y2] with x in
+0-1; fontWeight: 1-1000 or a name such as "bold"; fontFamily: a string or a list of strings; number: a
+number. An alias "{group.token}" names a token of the same type.
+
 Tools, when you can run commands:
 - python3 kit/sketch.py SPEC.json plan/design/directions  writes hand-drawn first-round wireframes
   (kit/README.md shows the spec).

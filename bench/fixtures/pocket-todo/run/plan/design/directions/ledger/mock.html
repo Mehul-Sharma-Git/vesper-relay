@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Pocket Todo · A · Ledger (mock)</title><style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+ul{list-style:none;margin:0;padding:0}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.todo{display:flex;align-items:flex-start;gap:8px;position:relative}
+.todo input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.todo label{flex:1;display:flex;align-items:flex-start;gap:12px;min-height:44px;cursor:pointer;min-width:0}
+.todo .title{overflow-wrap:anywhere;padding-top:var(--title-pad,11px);padding-bottom:var(--title-pad,11px)}
+.box{flex:none;display:inline-flex;align-items:center;justify-content:center;margin-top:var(--box-pad,12px)}
+.tick{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.todo input:checked + label .tick{opacity:1}
+.btn-delete{min-height:44px;min-width:44px;border:0;background:none;flex:none}
+.field-row{display:flex;gap:8px}
+.field-row input{flex:1;min-width:0;min-height:44px}
+.btn{min-height:44px;white-space:nowrap}
+.filter-btn{min-height:44px}
+.list-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;text-align:left;border:0;background:none}
+.list-name{overflow-wrap:anywhere;min-width:0}
+#list-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.status{display:flex;gap:8px;align-items:flex-start;margin:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.todo input:focus-visible + label .box{outline:3px solid var(--ring);outline-offset:2px}
+@media (max-width:719.98px){ .list-panel{display:none} }
+@media (min-width:720px){ #list-toggle{display:none} }
+
+:root{
+ --bg:oklch(0.985 0.004 250);--rail:oklch(0.962 0.007 250);--line:oklch(0.885 0.01 250);--line-strong:oklch(0.62 0.02 250);
+ --text:oklch(0.23 0.02 250);--muted:oklch(0.47 0.02 250);--accent:oklch(0.47 0.095 170);--on-accent:oklch(0.985 0.005 170);
+ --sel:oklch(0.93 0.035 170);--sel-text:oklch(0.3 0.06 170);--danger:oklch(0.5 0.17 27);--ring:oklch(0.47 0.095 170);
+ --ok-bg:oklch(0.95 0.025 170);
+ --f-ui:"IBM Plex Sans","Liberation Sans",sans-serif;--f-head:"IBM Plex Sans Condensed","Liberation Sans Narrow","Liberation Sans",sans-serif;--f-num:"IBM Plex Mono","Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+ --bg:oklch(0.19 0.012 250);--rail:oklch(0.225 0.014 250);--line:oklch(0.33 0.015 250);--line-strong:oklch(0.6 0.02 250);
+ --text:oklch(0.93 0.008 250);--muted:oklch(0.74 0.015 250);--accent:oklch(0.74 0.1 170);--on-accent:oklch(0.18 0.03 170);
+ --sel:oklch(0.3 0.045 170);--sel-text:oklch(0.92 0.04 170);--danger:oklch(0.74 0.13 27);--ring:oklch(0.74 0.1 170);--ok-bg:oklch(0.26 0.03 170);}}
+body{background:var(--bg);color:var(--text);font-family:var(--f-ui);font-size:16px;line-height:1.45}
+.topbar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 16px}
+#list-toggle{width:100%;justify-content:space-between;border:1px solid var(--line-strong);border-radius:4px;background:var(--bg);padding:0 12px;font-weight:600}
+#list-toggle .tcount{font-family:var(--f-num);font-weight:400;color:var(--muted);margin-left:auto}
+.app{display:block}
+main{padding:12px 16px 32px;max-width:720px}
+.list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-family:var(--f-head);font-weight:600;font-size:16px;margin:0;letter-spacing:-0.01em}
+.meta{font-family:var(--f-num);font-size:13px;color:var(--muted);margin:0}
+.list-actions{display:flex;gap:4px}
+.btn-quiet{background:none;border:1px solid transparent;border-radius:4px;padding:0 10px;font-size:14px;color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.btn-danger-text{color:var(--danger)}
+.filter{display:inline-flex;border:1px solid var(--line-strong);border-radius:4px;overflow:hidden;margin:8px 0 12px}
+.filter-btn{border:0;border-right:1px solid var(--line-strong);background:var(--bg);padding:0 16px;font-size:15px}
+.filter-btn:last-child{border-right:0}
+.filter-btn[aria-pressed="true"]{background:var(--text);color:var(--bg);font-weight:600}
+.add label,.new-list label{display:block;font-size:13px;font-weight:600;margin-bottom:4px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.field-row input{border:1px solid var(--line-strong);border-radius:4px;background:var(--bg);padding:0 12px}
+.btn-primary{background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:0 20px;font-weight:600}
+.btn-secondary{background:var(--bg);border:1px solid var(--line-strong);border-radius:4px;padding:0 14px}
+.todos{margin-top:12px;border-top:1px solid var(--line)}
+.todo{border-bottom:1px solid var(--line);padding:0 0 0 2px}
+.box{width:20px;height:20px;border:1.5px solid var(--line-strong);border-radius:2px;background:var(--bg);color:var(--on-accent)}
+.todo input:checked + label .box{background:var(--accent);border-color:var(--accent)}
+.is-done .title{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.btn-delete{color:var(--muted);font-size:14px;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+.status{margin-top:12px;font-size:14px;padding:8px 10px;background:var(--ok-bg);border-left:3px solid var(--accent);border-radius:0 4px 4px 0}
+.status .ic{color:var(--accent);margin-top:1px}
+.panel-title{font-family:var(--f-head);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px 10px}
+@media (max-width:719.98px){ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)} .list-head{justify-content:flex-end} .meta{margin-right:auto} }
+@media (min-width:720px){
+ .topbar{display:none}
+ .app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+ .list-panel{background:var(--rail);border-right:1px solid var(--line);padding:20px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+ .list-item{padding:0 10px;border-radius:4px;font-size:15px}
+ .list-item[aria-current="true"]{background:var(--sel);color:var(--sel-text);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+ .list-count{font-family:var(--f-num);font-size:13px;color:var(--muted)}
+ .list-item[aria-current="true"] .list-count{color:var(--sel-text)}
+ .new-list{margin-top:16px;padding:16px 4px 0;border-top:1px solid var(--line)}
+ .new-list .field-row{flex-direction:column}
+ main{padding:24px 40px 48px;max-width:760px}
+ h1{font-size:28px}
+ .list-head{border-bottom:1px solid var(--line);padding-bottom:12px}
+ .meta{flex-basis:100%;order:3}
+}
+</style></head><body><div class="topbar" data-region="topbar"><button type="button" id="list-toggle" aria-expanded="false" aria-controls="list-panel"><span>Work</span><span class="tcount" aria-label="2 active">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="app"><nav id="list-panel" class="list-panel" aria-label="Lists" data-region="list-panel"><p class="panel-title">Lists</p><ul class="lists"><li><button type="button" class="list-item"><span class="list-name">Inbox</span><span class="list-count" aria-label="3 active">3</span></button></li><li><button type="button" class="list-item" aria-current="true"><span class="list-name">Work</span><span class="list-count" aria-label="2 active">2</span></button></li><li><button type="button" class="list-item"><span class="list-name">Home</span><span class="list-count" aria-label="1 active">1</span></button></li><li><button type="button" class="list-item"><span class="list-name">Birthday party for Nana: food and gifts</span><span class="list-count" aria-label="5 active">5</span></button></li></ul><form class="new-list" data-region="new-list"><label for="new-list">New list</label><div class="field-row"><input id="new-list" name="new-list" maxlength="40" autocomplete="off"><button type="submit" class="btn btn-secondary">Add list</button></div></form></nav><main data-region="main"><div class="list-head" data-region="list-head"><h1>Work</h1><p class="meta">2 active · 2 done</p><div class="list-actions" data-region="list-actions"><button type="button" class="btn btn-quiet">Rename list</button><button type="button" class="btn btn-quiet btn-danger-text">Delete list</button></div></div><div class="filter" role="group" aria-label="Filter" data-region="filter"><button type="button" class="filter-btn" aria-pressed="true">All</button><button type="button" class="filter-btn" aria-pressed="false">Active</button><button type="button" class="filter-btn" aria-pressed="false">Done</button></div><form class="add" data-region="add-todo"><label for="new-todo">New todo</label><div class="field-row"><input id="new-todo" name="new-todo" maxlength="200" autocomplete="off"><button type="submit" class="btn btn-primary">Add</button></div></form><ul class="todos" data-region="todos"><li class="todo"><input type="checkbox" id="t1"><label for="t1"><span class="box"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="title">Send Q4 budget draft to Priya</span></label><button type="button" class="btn-delete" aria-label="Delete Send Q4 budget draft to Priya">Delete</button></li><li class="todo is-done"><input type="checkbox" id="t2" checked><label for="t2"><span class="box"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="title">Book room for Thursday retro</span></label><button type="button" class="btn-delete" aria-label="Delete Book room for Thursday retro">Delete</button></li><li class="todo"><input type="checkbox" id="t3"><label for="t3"><span class="box"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="title">Review Amara&#x27;s pull request on the export screen, then reply with two questions about the date format</span></label><button type="button" class="btn-delete" aria-label="Delete Review Amara&#x27;s pull request on the export screen, then reply with two questions about the date format">Delete</button></li><li class="todo is-done"><input type="checkbox" id="t4" checked><label for="t4"><span class="box"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="title">Renew laptop charger order</span></label><button type="button" class="btn-delete" aria-label="Delete Renew laptop charger order">Delete</button></li></ul><p role="status" class="status" data-region="status"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg><span>Saved “Send Q4 budget draft to Priya”.</span></p></main></div></body></html>

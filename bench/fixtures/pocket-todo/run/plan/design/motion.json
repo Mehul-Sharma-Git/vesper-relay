@@ -1,0 +1,106 @@
+{
+  "$description": "Pocket Todo · Notebook. Every animation, its job, and its reduced-motion fallback. All motion is CSS (transitions, @keyframes, @starting-style) in the built stylesheet: no JS animation library, nothing written to style attributes, so the CSP holds. Only transform and opacity move; colour transitions are allowed. Under prefers-reduced-motion: reduce nothing moves or scales. The seed's global rule (src/styles/index.css) clamps every duration to 1ms under reduce, which also satisfies each fallback below (an instant change is always an allowed fallback). Token references point at plan/design/tokens.json motion.*. Mock: plan/design/screens/notebook.css.",
+  "principles": [
+    "Nothing used many times an hour animates its layout: adding, completing, deleting and filtering todos, switching lists and status messages change at once (motion.md: when not to animate).",
+    "Nothing delays the next action: every interaction is operable during its animation.",
+    "No hover lift or scale on anything (AP-18); hover changes colour or underline only."
+  ],
+  "interactions": {
+    "button-press-hover": {
+      "job": "Confirms the pointer is on a control",
+      "applies_to": "Button (all variants), list items, row Delete",
+      "property": "background-color, color, text-decoration-color",
+      "duration": "{motion.duration.fast}",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: colour only, no movement"
+    },
+    "checkbox-toggle": {
+      "job": "Shows the todo's new state where the person clicked",
+      "applies_to": "Checkbox circle fill/border; tick appears with the fill",
+      "property": "background-color, border-color",
+      "duration": "{motion.duration.fast}",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: colour only. The title's strike-through and muted colour change at once"
+    },
+    "filter-select": {
+      "job": "Moves the 'you are here' underline to the pressed filter",
+      "applies_to": "FilterBar buttons",
+      "property": "color, border-bottom-color (the underline cross-fades in place; it does not slide)",
+      "duration": "{motion.duration.fast}",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: colour only"
+    },
+    "list-toggle-chevron": {
+      "job": "Says the list sheet is open (chevron points up) or closed",
+      "applies_to": "#list-toggle chevron",
+      "property": "transform: rotate(0 -> 180deg)",
+      "duration": "{motion.duration.fast}",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "No rotation transition: the chevron flips instantly"
+    },
+    "list-sheet-open": {
+      "job": "Shows the lists arriving from the headline that opened them (phone, <720px)",
+      "applies_to": "#list-panel when it opens on the phone",
+      "property": "opacity 0 -> 1, transform translateY(-0.5rem) -> 0 (@keyframes on open)",
+      "duration": "{motion.duration.base}",
+      "easing": "{motion.ease.enter}",
+      "reduced_motion": "Opacity only, {motion.duration.fast}; no translate"
+    },
+    "list-sheet-close": {
+      "job": "Gets out of the way: the person has chosen",
+      "applies_to": "#list-panel closing (Escape, toggle, choosing a list)",
+      "property": "none: the sheet is removed at once and the page shows",
+      "duration": "0ms",
+      "easing": "{motion.ease.exit}",
+      "reduced_motion": "Same: instant"
+    },
+    "dialog-open": {
+      "job": "Draws attention to a decision that deletes data, without hiding where it came from",
+      "applies_to": "ConfirmDialog and its ::backdrop",
+      "property": "dialog opacity 0 -> 1 and transform scale(0.97) -> 1 via @starting-style; ::backdrop opacity 0 -> 1",
+      "duration": "{motion.duration.slow}",
+      "easing": "{motion.ease.enter}",
+      "reduced_motion": "Opacity only, {motion.duration.fast}; no scale"
+    },
+    "dialog-close": {
+      "job": "Returns to the page",
+      "applies_to": "ConfirmDialog closing (Cancel, Escape, Delete list after the reply)",
+      "property": "opacity 1 -> 0 (transition with overlay/display allow-discrete)",
+      "duration": "{motion.duration.exit}",
+      "easing": "{motion.ease.exit}",
+      "reduced_motion": "Instant"
+    },
+    "rename-reveal": {
+      "job": "Marks the swap of the actions row for the rename field",
+      "applies_to": "RenameForm appearing",
+      "property": "opacity 0 -> 1",
+      "duration": "{motion.duration.base}",
+      "easing": "{motion.ease.enter}",
+      "reduced_motion": "Opacity only (already), {motion.duration.fast}, or instant"
+    },
+    "status-message": {
+      "job": "None: the text changes in place and the live region announces it",
+      "applies_to": "StatusLine",
+      "property": "none",
+      "duration": "0ms",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: instant"
+    },
+    "todo-add-complete-delete": {
+      "job": "None: rows appear, change and disappear at once (used many times an hour)",
+      "applies_to": "TodoItem, EmptyState",
+      "property": "none",
+      "duration": "0ms",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: instant"
+    },
+    "focus-ring": {
+      "job": "Shows keyboard focus",
+      "applies_to": "Every focusable element",
+      "property": "none: the 3px outline appears at once",
+      "duration": "0ms",
+      "easing": "{motion.ease.move}",
+      "reduced_motion": "Same: instant"
+    }
+  }
+}

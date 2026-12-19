@@ -1,0 +1,15 @@
+diff --git a/src/pages/404.astro b/src/pages/404.astro
+index 01b39df..2e4afa5 100644
+--- a/src/pages/404.astro
++++ b/src/pages/404.astro
+@@ -3,7 +3,9 @@ import Base from "@/layouts/Base.astro";
+ ---
+ 
+ <Base title="Page not found" description="This page does not exist.">
+-  <h1 class="text-heading">Page not found</h1>
++  <div class="flex min-h-screen flex-col items-center justify-center bg-primary text-primary-foreground">
++    <h1 class="text-heading">404</h1>
++  </div>
+   <a href="/" class="underline underline-offset-4">
+     Go home
+   </a>

@@ -1,0 +1,78 @@
+{
+  "note": "ACCEPTED by the owner on 10 Dec 2026: \"they keep your proposed brief as it is\" (owner's note for design round 2). Written by the designer from plan/idea.md, plan/product.md and plan/design.md in round 1 (owner, 7 Dec 2026: \"designer proposes\"); the owner accepted every field unchanged. The sites below are properties to borrow, not brands to copy.",
+  "status": "accepted by owner, 10 Dec 2026, unchanged",
+  "adjectives": [
+    "calm",
+    "quick",
+    "dependable"
+  ],
+  "adjectives_why": {
+    "calm": "A personal list opened many times a day: low chroma, one accent, no decoration competing with the todos.",
+    "quick": "Open, type, Enter. The add field and the current list are the first things the eye and the keyboard reach, on a phone held in one hand.",
+    "dependable": "Two devices write to one laptop. Saves, refusals and 'changed on another device' messages must be visible and worded plainly, never hidden in a toast that vanishes."
+  },
+  "sites_loved": [
+    "Things 3 (Cultured Code), Mac and iPhone: generous row height and white space; one accent colour used for state only; current list name as a large heading; no visible chrome around rows (no cards)",
+    "Apple Reminders, Mac sidebar: lists in a sidebar with an active count right-aligned; the selected list as a filled row; plain wording for actions",
+    "A paper notebook or index card: warm off-white ground; ruled rows; a serif for the page title, a sans for writing"
+  ],
+  "sites_disliked": [
+    "Heavy project tools such as Jira: toolbars of icon-only buttons; dense chrome around every item; status shown only by colour"
+  ],
+  "audience": "One person, the owner. Daily, repeat use; knows the app well. Laptop browser at a desk (keyboard, 1280 px and wider) and phone browser over home Wi-Fi (one hand, thumb, 320 to 430 px). Mistakes that matter: losing a typed todo, deleting the wrong list, not noticing that another device changed something.",
+  "must_avoid": [
+    "Every generic look in /knowledge/designer/anti-patterns.md: AP-01 indigo/purple gradients, AP-03 stock shadcn greys, AP-04 emoji icons, AP-05 nested cards, AP-07 Inter/Roboto/system headings, AP-08 one radius everywhere, AP-09 gradient text, AP-13 pure black dark mode, AP-18 hover lift on static content",
+    "Each todo as its own card",
+    "Status (done, error, another device) shown by colour alone",
+    "Toasts that disappear before they are read for errors and conflicts; the role=status region stays visible",
+    "Hover-only actions (the phone has no hover): Delete is always visible",
+    "Anything that needs a remote font, image or script (CSP default-src 'self', offline home network)",
+    "Copying any real brand's palette, type pairing or layout"
+  ],
+  "brand_assets": [],
+  "owner_answers": {
+    "date": "2026-12-10",
+    "answer": "Keep the proposed brief as it is (adjectives, references, dislikes, audience, must_avoid, no brand assets)."
+  },
+  "sites_loved_detail": [
+    {
+      "site": "Things 3 (Cultured Code), Mac and iPhone",
+      "status": "accepted by owner, 10 Dec 2026",
+      "properties": [
+        "generous row height and white space",
+        "one accent colour used for state only",
+        "current list name as a large heading",
+        "no visible chrome around rows (no cards)"
+      ]
+    },
+    {
+      "site": "Apple Reminders, Mac sidebar",
+      "status": "accepted by owner, 10 Dec 2026",
+      "properties": [
+        "lists in a sidebar with an active count right-aligned",
+        "the selected list as a filled row",
+        "plain wording for actions"
+      ]
+    },
+    {
+      "site": "A paper notebook or index card",
+      "status": "accepted by owner, 10 Dec 2026",
+      "properties": [
+        "warm off-white ground",
+        "ruled rows",
+        "a serif for the page title, a sans for writing"
+      ]
+    }
+  ],
+  "sites_disliked_detail": [
+    {
+      "site": "Heavy project tools such as Jira",
+      "status": "accepted by owner, 10 Dec 2026",
+      "properties_to_avoid": [
+        "toolbars of icon-only buttons",
+        "dense chrome around every item",
+        "status shown only by colour"
+      ]
+    }
+  ]
+}

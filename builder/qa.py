@@ -345,8 +345,10 @@ def prove(runner, against=None, launcher=None):
     ignore = contract.get("build", {}).get("ignore", ())
     base = Path(against).resolve() if against else runner.root / "seed"
     require(base.is_dir() and not base.is_symlink(), f"Not a directory: {base}")
-    require(against is None or (base != runner.root and runner.root not in base.parents
-                                and runner.control not in base.parents),
+    run = runner.root.resolve()
+    # Outside means neither in the run nor holding it (review of PR #130: a copy would hold .builder/).
+    require(against is None or (base != run and run not in base.parents and base not in run.parents
+                                and runner.control.resolve() not in base.parents),
             "--against must be a tree outside the run folder (a known-good solution)")
     before = inventory(base, ignore)
     runner.control.mkdir(mode=0o700, exist_ok=True)
@@ -481,6 +483,13 @@ change: the owner reviews it, and the plan critique and prove-checks run again.
    build, and the check must fail against it.
 4. Hand off with a short summary whose claims carry [verified], [inferred] or [assumed] labels.
 """
+# P5-T22a: the known-good solution the owner names, given to QA so its patches fit the tree
+# prove-checks applies them to (the live qa-draft smoke's patches were against seed/).
+KNOWN_GOOD_TASK = """
+known-good/ is the known-good solution the owner names, read-only. prove-checks --against runs every
+check on it and on it with the variant applied, so each check must pass on known-good/ as it is, and
+each change.patch must be against known-good/ (a/ and b/ paths relative to it, as for seed/).
+"""
 
 
 # P4-T5: the Go quality gates QA is offered for a plan with a backend job, as command gates. Each is
@@ -533,9 +542,11 @@ def has_backend_job(plan):
     return isinstance(jobs, list) and any(isinstance(job, dict) and job.get("role") == "backend" for job in jobs)
 
 
-def draft_checks(runner, brain, launcher, trust_host, timeout=600):
+def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=None):
     """`draft-checks`: QA writes the checks over a copy of plan/ and checks/ (seed/ read-only), and
-    what it changed replaces the run's plan/ and checks/ once the contract still validates."""
+    what it changed replaces the run's plan/ and checks/ once the contract still validates.
+    ``known_good`` (a tree outside the run) is copied in read-only as known-good/, the base QA writes
+    its variants against, and is never copied back."""
     from .brains import launch
     from .runner import copy_tree, drop_python_caches, read_tail
     from .team import profile, render
@@ -544,6 +555,13 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
     areas = ("plan", "checks", "seed")
     for name in areas:
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
+    if known_good is not None:
+        known_good = Path(known_good).resolve()
+        require(known_good.is_dir() and not known_good.is_symlink(),
+                f"The known-good tree is not a folder: {known_good}")
+        run = runner.root.resolve()
+        require(known_good != run and run not in known_good.parents and known_good not in run.parents,
+                "The known-good tree must be outside the run folder (a known-good solution)")
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in areas}
     with tempfile.TemporaryDirectory(prefix="draft-checks-", dir=runner.control) as temporary:
@@ -553,6 +571,12 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         for name in areas:
             copy_tree(runner.root / name, workspace / name)
         prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
+        solution = None
+        if known_good is not None:
+            copy_tree(known_good, workspace / "known-good")
+            drop_python_caches(workspace / "known-good")
+            solution = inventory(workspace / "known-good")
+            prompt += KNOWN_GOOD_TASK
         # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
         # finishes like its own checks.
         from .design import GATES_TASK, gates_apply, install_gates
@@ -569,10 +593,13 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600):
         said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
         require(code == 0, f"QA brain {brain.name} exited {code}\n{said[-3500:]}")
         drop_python_caches(workspace)
-        require(sorted(path.name for path in workspace.iterdir()) == sorted(areas),
+        expected = sorted((*areas, "known-good") if solution is not None else areas)
+        require(sorted(path.name for path in workspace.iterdir()) == expected,
                 "QA may change only plan/ and checks/: it added top-level entries")
         require(inventory(workspace / "seed") == originals["seed"],
                 "QA changed seed/, which is read-only; nothing was copied into the run")
+        require(solution is None or inventory(workspace / "known-good") == solution,
+                "QA changed known-good/, which is read-only; nothing was copied into the run")
         drafted = {name: inventory(workspace / name) for name in ("plan", "checks")}
         reviewed_contract(workspace / "plan", drafted["plan"], drafted["checks"])
         changed = sorted(f"{area}/{path}" for area in drafted

@@ -1,0 +1,1628 @@
+{
+  "version": 2,
+  "impact": {
+    "new_system": true,
+    "data": true,
+    "security": true,
+    "integrations": false,
+    "deployment": false,
+    "cross_layer": true
+  },
+  "rationale": "New build on the default stack: a Go server with SQLite and a React app (Vite) on one origin, reachable on the home network without login, so it refuses requests from other websites. Full architecture and independent critique apply to every build.",
+  "authors": [
+    "planner-session",
+    "architecture-session"
+  ],
+  "architecture": {
+    "owner": "technical-lead",
+    "author": "architecture-session",
+    "revision": "ac995a5e703ab722e531ad74a2be511c98c001308d12b51ae44b3205b8747dc7",
+    "artifact": "architecture.md",
+    "inputs": [
+      "product.md",
+      "decisions.md"
+    ],
+    "consumers": [
+      "backend",
+      "frontend",
+      "qa"
+    ]
+  },
+  "handoff": {
+    "canonical_contract": "api-contract.md",
+    "acknowledged_by": [
+      "backend",
+      "frontend",
+      "qa"
+    ]
+  },
+  "problem": {
+    "why": "The owner wants personal todos on the laptop and on the phone over home Wi-Fi, without accounts or hosting; P4-G rebuilds Pocket Todo on Vesper's default stack with a designed interface",
+    "success": "The owner can switch lists, add, complete, filter and manage todos at 320px and laptop widths; data survives a restart; other websites cannot read or change it; two devices never lose a todo or list without notice; the design gates, G_API and G_BROWSER pass in Vesper's sandbox; the exported project's CI runs every command gate word for word; the owner rates the design above the same brief built without Vesper (P4-G's blind rating)",
+    "non_goals": [
+      "Accounts or login",
+      "Hosting",
+      "Offline mode",
+      "Due dates, tags, reordering or sharing"
+    ]
+  },
+  "assumptions": [
+    {
+      "assumption": "Go 1.27 and pnpm 12 with Node 26 are what the owner builds with (the sandbox image's versions)",
+      "confirm": "GO_TEST and APP_BUILD run in the sandbox image; README lists the versions",
+      "when": "First gate runs of J_API and J_COMPONENTS"
+    },
+    {
+      "assumption": "The phone reaches the laptop over home Wi-Fi when the server runs with --addr 0.0.0.0:PORT and the OS firewall allows the port",
+      "confirm": "The owner opens http://<laptop IP>:8742 on the phone",
+      "when": "First use after export"
+    },
+    {
+      "assumption": "A real browser is available to the gates for the phone and laptop journeys",
+      "confirm": "G_BROWSER and APP_E2E run Playwright Chromium in the sandbox image",
+      "when": "First gate run of J_UI"
+    },
+    {
+      "assumption": "The shadcn/ui components the designer picks can run under default-src 'self' (no injected <style> element)",
+      "confirm": "G_BROWSER fails on a CSP violation; J_COMPONENTS's stories render under the same policy",
+      "when": "J_COMPONENTS and J_UI gate runs"
+    },
+    {
+      "assumption": "The laptop is the owner's Mac (macOS), so syscall.Umask, flock and file mode 600 apply; Windows is not supported",
+      "confirm": "Confirmed 11 Dec 2026: the owner's laptop is a Mac (00-context: Mac first, the Mac's Keychain; Vesper runs on it, Darwin 24.6.0); GO_DARWIN builds the server for macOS in every gate run and in CI",
+      "when": "Before approval (confirmed)"
+    },
+    {
+      "assumption": "The owner rates the built design above the same brief built without Vesper",
+      "confirm": "P4-G's blind rating of screenshots at 375 and 1280 px, light and dark",
+      "when": "After the build, before the gate report"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "A stale list delete from one device removes todos another device just added",
+      "check": "G_API"
+    },
+    {
+      "risk": "Another website open in the owner's browser changes todos (the CSRF hole that shipped on 9 Nov)",
+      "check": "G_API"
+    },
+    {
+      "risk": "The UI fits a 375px phone but scrolls sideways or hides controls at 320px",
+      "check": "G_BROWSER"
+    },
+    {
+      "risk": "A todo title containing markup runs script in the app",
+      "check": "G_BROWSER"
+    },
+    {
+      "risk": "The phone cannot reach the laptop because the OS firewall blocks the port",
+      "mitigation": "decisions.md records the dependency; product.md gives the exact start command and address"
+    },
+    {
+      "risk": "A Radix primitive injects a <style> element that the app's CSP blocks, so a menu or dialog breaks only in the served app",
+      "check": "G_BROWSER"
+    },
+    {
+      "risk": "The pages drift from the designer's mocks or use colours and sizes outside the tokens",
+      "check": "DESIGN_FIDELITY"
+    },
+    {
+      "risk": "CI drifts from the gates, so the exported project's CI passes what the gates would fail",
+      "mitigation": "vesper.ci on J_API (which changes ci.yml) and on the final job checks every command gate runs word for word; vesper.actionlint lints it"
+    },
+    {
+      "risk": "Storybook renders only light (the seed's decorator forces it), so the design gates' dark runs check light twice",
+      "check": "DESIGN_FIDELITY"
+    },
+    {
+      "risk": "The approved mocks import their fonts from outside the folder the design gates serve, so fidelity compares against fallback fonts",
+      "mitigation": "QA copied plan/design/fonts into checks/design-gates/mocks/fonts and pointed notebook.css at it (verified: both faces load, no 404)"
+    },
+    {
+      "risk": "The full-depth QA extras are missing: Firefox and WebKit runs, a load test, a baseline security scan, Core Web Vitals and record-only mutation testing (QA's draft-checks was not told the plan's depth; P4-G finding 87)",
+      "mitigation": "Proposed for the owner to accept at approval: Chromium journeys at 320 px and laptop widths, the Go race detector and GO_VULN cover the behaviour this product depends on; the extras need another QA round and new package decisions (StrykerJS, Gremlins)"
+    },
+    {
+      "risk": "A committed .golangci.yml switches linters off, so GO_LINT passes weaker code",
+      "mitigation": "J_API's goal: no linter config that disables or excludes the default linters; the reviewer checks any .golangci.yml change"
+    }
+  ],
+  "stack": {
+    "choice": "Go API (standard library, SQLite through modernc.org/sqlite) and React with TypeScript strict on Vite, one Go program serving both",
+    "reason": "Vesper's default stack, the owner's answer in ADR-0004 (accepted 11 Dec 2026); one origin keeps the approved browser-safety rules"
+  },
+  "threat_model": {
+    "trusted": [
+      "The owner and the owner's own devices and browser",
+      "With --addr 0.0.0.0:PORT, every device on the home Wi-Fi (A9)",
+      "Programs and accounts on the laptop that use the loopback port (A11)"
+    ],
+    "in_scope": [
+      "Other websites open in the owner's browser: cross-site writes, DNS rebinding, framing, reading",
+      "Wrong, malformed or oversized input from any client",
+      "The owner's own devices changing the same data at once",
+      "Other accounts on the laptop reading the database file (A10)"
+    ],
+    "out_of_scope": [
+      "Someone watching or flooding the home network (A12)",
+      "Other web content that used the same browser origin earlier (A13)",
+      "Hostile local programs using the port (A11)",
+      "Anyone with physical access to the laptop"
+    ]
+  },
+  "reachability": [
+    {
+      "id": "A1",
+      "item": "The owner's browser, laptop or phone, at localhost or the laptop's IP",
+      "gates": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "A2",
+      "item": "Another website in the owner's browser sending a form or fetch to write todos and lists",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A3",
+      "item": "Another website that rebinds its own host name to the laptop",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A4",
+      "item": "Another website reading the JSON",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A5",
+      "item": "Another website framing the page to trick a click",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A6",
+      "item": "A todo title or list name containing markup or script",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "A7",
+      "item": "A request for any other path (/the server, ../, the database)",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A8",
+      "item": "An oversized or malformed body",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A9",
+      "item": "Other devices on the home Wi-Fi when started with --addr 0.0.0.0:PORT, with full access",
+      "accept": "No login in v1 (D3); loopback is the default"
+    },
+    {
+      "id": "A10",
+      "item": "Other accounts on the laptop reading the database file",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "A11",
+      "item": "Any program or account on the laptop using the loopback port, with full access",
+      "accept": "No login in v1: a local program can do what the owner can"
+    },
+    {
+      "id": "A12",
+      "item": "Someone on the home network watching or flooding traffic (with --addr 0.0.0.0:PORT)",
+      "accept": "Outside the owner's threat model (decisions.md); no TLS in v1"
+    },
+    {
+      "id": "A13",
+      "item": "Another web app the owner ran earlier on the same address and port (its service worker or cached files)",
+      "accept": "Outside the owner's threat model; give Pocket Todo its own port; the default port is Pocket Todo's own (8742), not the common 8080"
+    },
+    {
+      "id": "A14",
+      "item": "A compromised or typo-squatted npm or Go package runs code at build time or in the browser: only packages an accepted decision approves are allowed (the runner's dependency check), lockfiles are committed, and Go modules are scanned",
+      "accept": "The runner's dependency check refuses any package no accepted decision approves and lockfiles are committed, but packages those bring with them (transitive) are not checked; QA's GO_VULN and CI's Trivy scan report known vulnerabilities, not malicious code"
+    }
+  ],
+  "concurrency": [
+    {
+      "id": "C1",
+      "item": "Device A confirms Delete list while device B adds, completes or deletes one of its todos, or renames the list",
+      "gates": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "C2",
+      "item": "Device A adds a todo to a list that device B deleted",
+      "gates": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "C3",
+      "item": "Device A acts on a todo or list id that was deleted and might be reused",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "id": "C4",
+      "item": "Device A completes or deletes a todo that device B deleted",
+      "gates": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "C5",
+      "item": "Two devices rename the same list, or set the same todo done and not done",
+      "accept": "Last write wins: one owner, and only a name or a tick is overwritten, never a todo or a list"
+    },
+    {
+      "id": "C6",
+      "item": "An Add whose response is lost after the server saved it, then retried by the owner",
+      "accept": "The UI never retries by itself; a duplicate is visible and deletable (one owner, reversible)"
+    },
+    {
+      "id": "C7",
+      "item": "An older read finishing after a newer one (switching lists while todos still load)",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "C8",
+      "item": "Two server processes on one database file: the second refuses to start while the first holds PATH.lock (flock)",
+      "gates": [
+        "G_API",
+        "GO_TEST"
+      ]
+    },
+    {
+      "id": "C9",
+      "item": "Device A acts on a list or todo device B already deleted, or takes a name B just took",
+      "gates": [
+        "G_API",
+        "G_BROWSER"
+      ]
+    },
+    {
+      "id": "C10",
+      "item": "Both devices write at the same moment",
+      "gates": [
+        "G_API",
+        "GO_TEST"
+      ]
+    }
+  ],
+  "failure_paths": [
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Create \"Work\", then \"work\", \"École\", then \"école\" and \"ÉCOLE\"",
+      "assertion": "201, 409, 201, 409, 409",
+      "catches": "No uniqueness, or one that compares bytes",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Rename \"House\" to \"HOUSE\"",
+      "assertion": "200, name \"HOUSE\"",
+      "catches": "A uniqueness check that collides with the list's own row",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Rename or delete Inbox",
+      "assertion": "400",
+      "catches": "Inbox unprotected",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1"
+      ],
+      "scenario": "Create \"Straße\" then \"STRASSE\"; create \"inbox\" and \"INBOX\"; rename a list to \"Inbox\"; add \"apple\" to Home and Work",
+      "assertion": "409 each; lists ordered Inbox, apple, Home, Work",
+      "catches": "strings.ToLower or EqualFold instead of cases.Fold, an Inbox stored unfolded, or sorting by the typed name",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1",
+        "R2"
+      ],
+      "scenario": "A 40-character name, 40 \"é\" (80 bytes), a 200-character title, a rename to \"  Spaced  \" and to 41 characters; names and titles with quotes, apostrophes and SQL-looking text",
+      "assertion": "accepted, accepted, accepted, trimmed, 400; every text round-trips exactly",
+      "catches": "Exclusive limits, a byte count (len) instead of characters, a rename that skips the create rules, or SQL built from strings",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1",
+        "C1"
+      ],
+      "scenario": "Delete \"Work\" with no rev, rev=one, rev=-1, rev= (empty), an old rev, then the current rev",
+      "assertion": "400, 400, 400, 400, 409 (list and todos still there), 204",
+      "catches": "A delete with no guard, a signed or lenient rev parse, or a guard on name and count",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C1"
+      ],
+      "scenario": "Note rev, delete one todo and add another (same count), delete with the old rev",
+      "assertion": "409",
+      "catches": "A guard on the todo count instead of a revision",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C1"
+      ],
+      "scenario": "Complete, reopen, and re-send the same done value; each time delete with the rev from before",
+      "assertion": "rev rises each time; 409 each time",
+      "catches": "A revision that ignores completion or a no-op PATCH",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C1"
+      ],
+      "scenario": "Delete one todo alone; then a duplicate rename, a blank name, a bad done, a blank title and a repeat delete",
+      "assertion": "the delete raises rev; the refused writes change no record and no rev",
+      "catches": "A delete that skips the revision, or a refused write that bumps it",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R1",
+        "C1"
+      ],
+      "scenario": "Read the revisions around each change",
+      "assertion": "Inbox and a new list start at 1; each add, PATCH, todo delete and rename adds exactly 1; a PATCH's done value is stored",
+      "catches": "A revision starting at 0, raised twice, or a PATCH that is not saved",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C1",
+        "C9"
+      ],
+      "scenario": "25 rounds each: an add racing a delete that carries the revision from before it; two devices creating one name in two casings",
+      "assertion": "never 201 and 204 together, no orphan rows; one 201 and one 409",
+      "catches": "A revision read before BEGIN IMMEDIATE, or a name check outside the transaction",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R2"
+      ],
+      "scenario": "Add, complete, filter, delete todos; empty and long titles",
+      "assertion": "statuses and lists as in the contract",
+      "catches": "Missing validation or filters",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R2"
+      ],
+      "scenario": "Wrong types: title 5, null or []; listId true, \"1\", null, 1.5 or missing; done 1, null or \"true\"; a body that is an array, a number or null",
+      "assertion": "400 each, nothing created or changed",
+      "catches": "Decoding into Go structs that coerce or default (a missing done is false; a float truncates)",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R2"
+      ],
+      "scenario": "Every list and todo in every reply; a 204 reply",
+      "assertion": "the contract's fields and types (done is true or false); an empty body",
+      "catches": "Rows missing fields, or done as 0 and 1",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R2",
+        "A8"
+      ],
+      "scenario": "Malformed ids and parameters (abc, 30 digits, (1)OR(inbox=0), -1, 1e3, no list, unknown routes, PUT); bodies that are empty, invalid UTF-8, nested 20,000 deep, a 5,000-digit integer, cut JSON, two JSON values; two Content-Length values, a short body, a negative length; a fragment or a malformed request target",
+      "assertion": "a 4xx each, never a 5xx; nothing changed",
+      "catches": "A 500 on input the contract calls wrong, a short body taken as complete, or a decoder that ignores trailing data",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R2",
+        "A8"
+      ],
+      "scenario": "A lone surrogate in a name or title (Go's decoder reads it as U+FFFD)",
+      "assertion": "201 or 400, never a 5xx",
+      "catches": "A crash on text Go decodes leniently",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R3"
+      ],
+      "scenario": "Delete a list with a todo, then restart the server",
+      "assertion": "its todos are gone; the rest survives",
+      "catches": "No cascade (foreign_keys off on a pooled connection), or data kept only in memory",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R3",
+        "C3"
+      ],
+      "scenario": "Delete a list, then read the database file; leave a populated list, retire the highest ids and restart",
+      "assertion": "no orphan rows; lists, todos, ids and revisions unchanged; new ids above the retired ones",
+      "catches": "Todos hidden instead of deleted, or ids without AUTOINCREMENT",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C3"
+      ],
+      "scenario": "Delete the newest list and todo, then create new ones",
+      "assertion": "new ids are larger than the deleted ones",
+      "catches": "Ids reused after a delete",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A7"
+      ],
+      "scenario": "--static is a fixture: GET and HEAD of dot-files (/.env, /assets/.secret.js, /.well-known/), a symlink out and a symlinked folder, /assets and /assets/ (a listing), ../ and encoded ../ (%2e%2e, ..%2f) to a file and to the database beside dist, /api/fixture.txt (a file under dist/api), /go.mod, /server/go.mod, /lists/1/extra, /lists/, a missing file",
+      "assertion": "404 each and no byte of a file outside the rules; /api/lists is still the API",
+      "catches": "http.FileServer or http.Dir (serves dot-files and listings, follows symlinks), ServeMux's 301 for a non-clean path, or /api/* falling through to a file",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A7"
+      ],
+      "scenario": "GET and HEAD of /, /lists/1, /lists/99999, the built JS, CSS, SVG and woff2 files; HEAD of them with a foreign Host; a missing --static folder",
+      "assertion": "200 with index.html (the same reply for the app routes) and the right type for each file; 403; 404 for app paths while the API still works",
+      "catches": "A handler that misses the app routes, serves the wrong type, skips the Host check on HEAD, or crashes without dist",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A8"
+      ],
+      "scenario": "A 70 KB body on all four body routes; a chunked 70 KB body",
+      "assertion": "413 each, nothing changed",
+      "catches": "No limit, one on some routes, or a limit that trusts Content-Length (chunked bodies have none)",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A8"
+      ],
+      "scenario": "A 64,000-byte body, a 65,537-byte body and a 30-digit Content-Length; a small chunked body; a request stalled mid-body while another device reads and writes",
+      "assertion": "201, 413, 400 or 413; 201 read whole or a 4xx; the other device is served and its write saved",
+      "catches": "A limit off by a few bytes, a server without read timeouts, or a write lock held while a body is read",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A3"
+      ],
+      "scenario": "On every route and method (GET /, /lists/{id}, an asset, /health, both lists, both todo collections; POST, PATCH, DELETE of lists and todos): Host evil.example, localhost.evil.example, LOCALHOST.evil.example, 127.0.0.1.evil.example:PORT, 127.0.0.1:PORT.evil.example, 1.2.3.4.evil.example, localhost.:PORT, 127.0.0.1:x, a@127.0.0.1, empty, missing, or two Host headers",
+      "assertion": "403 each; Go's own parser answers 400 for a@127.0.0.1, a missing Host and two Host headers before any handler, which is accepted as the refusal",
+      "catches": "No Host check, a prefix or unanchored match, or a case-insensitive one",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A3"
+      ],
+      "scenario": "Host localhost, localhost:PORT, 127.0.0.1:PORT, [::1], [::1]:PORT",
+      "assertion": "served",
+      "catches": "A Host check that refuses legitimate addresses",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A3"
+      ],
+      "scenario": "Host 1.2.3.4.5, 256.1.1.1, 1.2.3, 999.0.0.1:PORT, [1::2::3], [::1, [::g], ::1, 127.0.0.1:PORT:PORT, 0x7f.0.0.1; OPTIONS, PUT, TRACE, FOO-BAR, get and HEAD with a foreign or no Host; a malformed header line before a second Host",
+      "assertion": "403 each (400 from Go's parser for no Host); a 4xx for the hidden second Host",
+      "catches": "Digit-shaped text taken as an address, net.ParseIP accepting an unbracketed IPv6, or a check only in the known handlers",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A1",
+        "A3"
+      ],
+      "scenario": "Host 192.168.1.20:8080, 192.168.1.20, localhost:000080 or [fe80::1]:PORT; a write with that LAN Host and its Origin",
+      "assertion": "served; 201",
+      "catches": "A Host check that allows only loopback names, which breaks the phone",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A2"
+      ],
+      "scenario": "On all six write routes, Origin http://evil.example, null, https://HOST, http://127.0.0.1:OTHER, http://localhost:PORT (Host is 127.0.0.1:PORT), http://HOST.evil.example, http://HOST/, HTTP://HOST, http://HOST:PORT",
+      "assertion": "403, nothing changed",
+      "catches": "No Origin check, or one that compares the host name only, a prefix, or case-insensitively",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A2"
+      ],
+      "scenario": "On all four body routes, text/plain, form, multipart, application/jsonx, text/json or no Content-Type",
+      "assertion": "415, nothing changed",
+      "catches": "A server that parses any body as JSON, a prefix match on the media type, or a check on some routes",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A2"
+      ],
+      "scenario": "Writes from the app's own origin, JSON with charset",
+      "assertion": "succeed",
+      "catches": "An Origin check that blocks the app itself",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A2"
+      ],
+      "scenario": "Two Origin headers, the app's own then a foreign one, on all six write routes",
+      "assertion": "403",
+      "catches": "An Origin check that reads only the first header (Header.Get)",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A4"
+      ],
+      "scenario": "A request with a foreign Origin",
+      "assertion": "no Access-Control-Allow-Origin in the reply",
+      "catches": "A server that sends CORS headers",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R6",
+        "A5"
+      ],
+      "scenario": "/, /api/lists, a 404, and refused 400, 403, 413 and 415 replies",
+      "assertion": "CSP with frame-ancestors 'none', X-Frame-Options: DENY, nosniff; JSON replies typed application/json",
+      "catches": "Headers set only on success paths",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A4",
+        "A5"
+      ],
+      "scenario": "Every reply the app writes: assets, app routes, reads, 201, 200, 204, 400, 403, 404, 409, 413, 415, a preflight, PUT and an unknown method",
+      "assertion": "one CSP of exactly default-src 'self'; frame-ancestors 'none', one DENY, one nosniff, no Access-Control-*; every 4xx a JSON {\"error\"} (405 included)",
+      "catches": "Headers added only in the app's handlers, a CSP with an extra source, or ServeMux's plain-text 404 and 405",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A8"
+      ],
+      "scenario": "Replies Go's HTTP parser writes itself: a bad request line or version, HTTP/0.9, a 1.1 MB header",
+      "assertion": "framed HTTP with a 4xx or 5xx status (net/http writes these without the app's headers: accepted, see Corrections)",
+      "catches": "A server that drops the connection or answers garbage",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A10"
+      ],
+      "scenario": "Start the server on a new database",
+      "assertion": "the database and any journal files have no group or other permissions",
+      "catches": "A database file created with the default umask",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A10"
+      ],
+      "scenario": "Write, then restart on the database with its mode set to 644",
+      "assertion": "the database and journals stay owner-only; the server makes the existing file owner-only",
+      "catches": "A umask that covers only new files",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "A1"
+      ],
+      "scenario": "Start with --addr 127.0.0.1:0, with no --addr (the default 127.0.0.1:8742), then with --addr 0.0.0.0:0, where 127.0.0.2 is loopback (Linux)",
+      "assertion": "READY names 127.0.0.1 and 127.0.0.2 is refused for the first two; reachable with 0.0.0.0",
+      "catches": "A server that binds every interface by default, or ignores --addr",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C10"
+      ],
+      "scenario": "20 adds to one list at the same moment; then 10 ticks, 9 adds and a rename at once",
+      "assertion": "all succeed, rev up by exactly 20 each time",
+      "catches": "No busy timeout or no _txlock=immediate (SQLITE_BUSY), or lost revision updates",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C10"
+      ],
+      "scenario": "Go unit tests of the store and handlers under the race detector",
+      "assertion": "no data race",
+      "catches": "Shared state without a lock in the server",
+      "gates": [
+        "GO_TEST"
+      ]
+    },
+    {
+      "items": [
+        "A10"
+      ],
+      "scenario": "A sentinel list name and todo title created, refused as a duplicate and sent to an unknown list; all server output read",
+      "assertion": "neither text, nor any other title or name the gate used, appears in standard output or error",
+      "catches": "Request bodies or names logged (architecture.md, Launch)",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone at 320x740 in a real browser",
+      "assertion": "labels visible; the menu starts closed and opens from the keyboard; Escape closes it and focuses the toggle; a visible focus ring; 44px targets; the toggle's accessible name is 'List: Inbox'; requests only to the app",
+      "catches": "Hidden labels, outline: none, small targets, a toggle named only by its text, or assets loaded from elsewhere",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5",
+        "A6"
+      ],
+      "scenario": "Every page and state the journeys reach, menu and dialog open, under the server's real CSP",
+      "assertion": "no CSP violation, no uncaught script error, no <style> element",
+      "catches": "A Radix Dialog, Sheet or Popover (scroll lock injects <style>), an inline script, or a crash",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone at 320x740: add, complete, filter (aria-pressed), add, choose, rename and delete lists (cancel first), Escape",
+      "assertion": "each visible effect, no horizontal scroll",
+      "catches": "A layout that only fits 375px, or a broken journey",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone: an empty title",
+      "assertion": "#new-todo aria-invalid with aria-describedby pointing at 'Type a todo first.', the same in the status region, nothing sent; typing clears it",
+      "catches": "A disabled Add with no message, or an error shown in colour only",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone: Add double-clicked and Enter pressed while the POST is held",
+      "assertion": "one POST, one todo",
+      "catches": "A double submit (no busy state on Add)",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone: Add while the network fails; Enter in New list; Add list; Inbox current; a 40-character name",
+      "assertion": "the draft kept, 'not saved' announced and one POST only; the list added; the menu, the current list and focus in an empty #new-list stay; no Rename list; no horizontal scroll",
+      "catches": "A draft cleared or retried on failure, Add list that switches lists, or a long name that overflows",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone: Rename list, then Escape; Rename list, a new name, Enter or Save",
+      "assertion": "'List name' field focused, prefilled and selected; Escape sends nothing and returns focus to Rename list; Enter or Save renames",
+      "catches": "A rename that saves on Escape, opens unselected or loses focus",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Phone and laptop: Delete list, from the mouse and from the keyboard",
+      "assertion": "a native modal dialog (dialog:modal, alertdialog) naming the list and its count, focus on Cancel, Tab and Shift+Tab move between its two buttons; Escape or Cancel sends nothing and returns focus to Delete list; accept deletes and makes Inbox current",
+      "catches": "window.confirm, a div that is not modal, focus left behind the dialog, or Cancel that deletes",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Widths 719 and 720",
+      "assertion": "the toggle below 720px, the sidebar from 720px",
+      "catches": "A breakpoint other than design.md's 720px",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Laptop at 1280x800: choose a list in the sidebar, reload, add and complete a todo there; open /lists/99999",
+      "assertion": "each visible effect; the URL is /lists/{id} and a reload keeps the list; 'not found' for an unknown id",
+      "catches": "A sidebar that cannot switch lists, a current list kept only in memory, or a blank page for an unknown id",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "Laptop: Active and Done filters, reopen and delete a todo, rename the list, delete it (cancel, then accept)",
+      "assertion": "each visible effect and the server's state; no dialog for a todo delete; focus back on Rename list after a save",
+      "catches": "Laptop styles that hide filters or list actions, or a save shown but not sent",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5",
+        "A6"
+      ],
+      "scenario": "Add a todo titled <img src=x onerror=\"window.__xss=1\"> and a list named <b>Bold</b>",
+      "assertion": "both shown as text; window.__xss stays undefined",
+      "catches": "Rendering with dangerouslySetInnerHTML",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5",
+        "A6"
+      ],
+      "scenario": "Rename a list to <img src=x onerror=window.__xss=2> and choose it",
+      "assertion": "text in the picker, toggle, h1 and status; no element parsed from it",
+      "catches": "One surface built from markup",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C1",
+        "R5"
+      ],
+      "scenario": "While the delete dialog is open, another device adds a todo; accept",
+      "assertion": "the DELETE is sent and gets 409; 'another device' announced; the list stays; the next dialog shows 2 todos",
+      "catches": "A UI that sends no guard, ignores the 409, or quietly gives up",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5",
+        "C1"
+      ],
+      "scenario": "Open the delete dialog under the Active filter, with the list's one todo done",
+      "assertion": "the dialog says 1 todo",
+      "catches": "A count of the visible rows",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C2"
+      ],
+      "scenario": "Another device deletes the current list; type a title and press Add",
+      "assertion": "Inbox becomes current, the title is still in the field, 'another device' announced, no todo posted",
+      "catches": "A UI that loses the draft or posts it to another list",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C4"
+      ],
+      "scenario": "Another device deletes a todo; click its checkbox",
+      "assertion": "the todo disappears and 'another device' is announced",
+      "catches": "A UI that ignores a 404 and keeps a dead todo",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C4"
+      ],
+      "scenario": "Another device deletes a todo and adds another; click the first one's Delete",
+      "assertion": "it disappears, 'another device' is announced and the new todo shows",
+      "catches": "A 404 on Delete taken as success, or a recovery that removes the row without reloading",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R7",
+        "C7"
+      ],
+      "scenario": "Hold Inbox's todo reply, switch to another list, then release it",
+      "assertion": "only the current list's todos show",
+      "catches": "A UI that renders whichever reply arrives last",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C7"
+      ],
+      "scenario": "Hold the Active reply, choose Done, then release it (a UI that filters locally sends none: the gate says so)",
+      "assertion": "only done todos show; Done stays pressed",
+      "catches": "A UI that renders whichever filter reply arrives last",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C9"
+      ],
+      "scenario": "Another device deletes the current list; then Rename list, or Delete list",
+      "assertion": "Inbox becomes current; 'another device' announced; the typed rename kept",
+      "catches": "A UI that ignores a 404 on list actions",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C9"
+      ],
+      "scenario": "Another device creates \"Garage\"; this device adds a list named \"garage\"",
+      "assertion": "'already' announced; the name stays in #new-list",
+      "catches": "A UI that drops a 409 or the typed name",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C9"
+      ],
+      "scenario": "Another device deletes a list still in the picker; choose it. Another device deletes the current list; tick its todo",
+      "assertion": "Inbox current, 'another device' announced, Inbox's todos show",
+      "catches": "A UI that ignores a 404 when choosing a list, or on a todo in a deleted list",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C9"
+      ],
+      "scenario": "Rename to a name another device just took",
+      "assertion": "'already' announced; the typed name stays in #rename-list",
+      "catches": "A rename that drops the typed text",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R8"
+      ],
+      "scenario": "Every source file under src/ and index.html, outside src/styles/theme.css",
+      "assertion": "no raw colour or px",
+      "catches": "A hex, rgb() or [13px] value in a component or page",
+      "gates": [
+        "DESIGN_TOKENS"
+      ]
+    },
+    {
+      "items": [
+        "R8"
+      ],
+      "scenario": "Every component and state in components.json, as Storybook stories at 375 and 1280 px, light and dark",
+      "assertion": "a story for each; each renders with no axe violation",
+      "catches": "A component built only inside a page, a state with no story, or a dark theme Storybook never shows",
+      "gates": [
+        "DESIGN_STORIES"
+      ]
+    },
+    {
+      "items": [
+        "R8"
+      ],
+      "scenario": "The nine screens (page stories Screens/<name>) at 375 and 1280 px, light and dark",
+      "assertion": "no axe violation; under reduced motion only motion.json's fallbacks; within 5% of the mock; none of anti-patterns.md's machine rules",
+      "catches": "An unlabelled control, motion that ignores reduced motion, a page that departs from its mock, or the stock shadcn look",
+      "gates": [
+        "DESIGN_A11Y",
+        "DESIGN_MOTION",
+        "DESIGN_FIDELITY",
+        "DESIGN_ANTIPATTERNS"
+      ]
+    },
+    {
+      "items": [
+        "R9"
+      ],
+      "scenario": "The project's commands: theme check, types, lint, format, unit tests, build, Storybook build, end-to-end",
+      "assertion": "each exits 0",
+      "catches": "A change that passes review but breaks the project's own gates",
+      "gates": [
+        "APP_THEME",
+        "APP_TYPES",
+        "APP_LINT",
+        "APP_FORMAT",
+        "APP_TEST",
+        "APP_BUILD",
+        "APP_STORYBOOK",
+        "APP_E2E"
+      ]
+    },
+    {
+      "items": [
+        "R9",
+        "A14"
+      ],
+      "scenario": "The Go module in server/: gofmt, go vet, staticcheck, golangci-lint, govulncheck against the fetched database, go test -race",
+      "assertion": "each clean",
+      "catches": "Unformatted code, a vet or lint finding, a reachable known vulnerability, or a race",
+      "gates": [
+        "GO_FMT",
+        "GO_VET",
+        "GO_STATICCHECK",
+        "GO_LINT",
+        "GO_VULN",
+        "GO_TEST"
+      ]
+    },
+    {
+      "items": [
+        "R3"
+      ],
+      "scenario": "Start the server with --db on a Python-era database, on another SQLite database and on a text file; then on a missing and on an empty file",
+      "assertion": "The first three exit non-zero with no READY line, name the file and leave it unchanged; the last two start and serve /api/lists (G_API)",
+      "catches": "Adopting any SQLite file with CREATE TABLE IF NOT EXISTS, or refusing only when goose's table is missing, or failing on an empty file",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R3"
+      ],
+      "scenario": "Run the server from server/ with no --static next to a dist/ folder; GET / and /lists/1",
+      "assertion": "Both 200 with dist/index.html (G_API)",
+      "catches": "A --static default of dist, an absolute build-machine path, or none",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "C8"
+      ],
+      "scenario": "A second server started on the database a running server holds",
+      "assertion": "The second exits non-zero with no READY; the first still serves and writes (G_API)",
+      "catches": "No lock, an in-process mutex, or a lock on a file in a temp folder",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R3"
+      ],
+      "scenario": "--db on another tool's goose database, and on this app's database with a goose version newer than its last migration",
+      "assertion": "Non-zero exit, no READY, the file named and unchanged (G_API)",
+      "catches": "Accepting any file that has goose_db_version",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "The source uses crypto.randomUUID, navigator.clipboard or another API that needs a secure context",
+      "assertion": "G_BROWSER fails naming the file; APP_LINT's no-restricted-properties rule refuses it",
+      "catches": "An app that works on 127.0.0.1 but breaks on the phone's http://<laptop IP>:8742",
+      "gates": [
+        "G_BROWSER",
+        "APP_LINT"
+      ]
+    },
+    {
+      "items": [
+        "R5",
+        "C6"
+      ],
+      "scenario": "Hold each write in flight and repeat it: tick a todo, Add list, Rename's Save, the dialog's Delete (1280 px)",
+      "assertion": "Each sends exactly one request; a single delete announces no 'another device' (G_BROWSER)",
+      "catches": "A busy state on Add only, so a double tap sends two writes that race or report a false conflict",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "The server answers Add and a rename with 500",
+      "assertion": "'Not saved' announced, typed text kept, sent once, never 'another device' (G_BROWSER)",
+      "catches": "A 5xx treated as a conflict, a retry loop, or a cleared field",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "C1"
+      ],
+      "scenario": "Another device adds a todo while the delete dialog is open; the user leaves the app and comes back (focus, visibilitychange, online)",
+      "assertion": "The dialog still shows the count it opened with and the DELETE gets 409 (G_BROWSER)",
+      "catches": "A rev read from a cache that refetched on focus, which deletes another device's new todo",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R3"
+      ],
+      "scenario": "--db on another goose app's database (versions 0, 1, 2 and a foreign table, no identity mark)",
+      "assertion": "Refused before goose runs, file unchanged; the app's own file carries application_id 0x50544F44 (G_API)",
+      "catches": "Trusting any goose table whose versions look like this app's",
+      "gates": [
+        "G_API"
+      ]
+    },
+    {
+      "items": [
+        "R5"
+      ],
+      "scenario": "After a save, a refused stale delete and a 500, wait 6 s with no input",
+      "assertion": "#status still shows each message (G_BROWSER)",
+      "catches": "A toast that clears or fades the status after a few seconds",
+      "gates": [
+        "G_BROWSER"
+      ]
+    },
+    {
+      "items": [
+        "R2",
+        "R5"
+      ],
+      "scenario": "A tick and a todo Delete with no reply, then with a 500",
+      "assertion": "The checkbox shows the server's state, the row stays, 'Not saved' is announced, one request each (G_BROWSER)",
+      "catches": "An optimistic tick or delete that is never rolled back",
+      "gates": [
+        "G_BROWSER"
+      ]
+    }
+  ],
+  "options": {
+    "approaches": [
+      {
+        "name": "One Go program on the laptop serving the API and the built React app",
+        "tradeoffs": "One origin, the approved browser-safety rules unchanged, no hosting or login; works only while the laptop is on; needs Go and pnpm to build"
+      },
+      {
+        "name": "Go API and the React app on two origins",
+        "tradeoffs": "Faster frontend reloads while building; two ports, CORS and an Origin allow-list, two processes"
+      },
+      {
+        "name": "Hosted app with login",
+        "tradeoffs": "Reachable anywhere; needs hosting, accounts and TLS, which the owner excluded"
+      }
+    ],
+    "recommendation": "One Go program on the laptop serving the API and the built React app",
+    "reason": "D3 and the approved browser-safety rules: one origin, data on the laptop, both devices share it"
+  },
+  "components": {
+    "cache": {
+      "decision": "no"
+    },
+    "queue": {
+      "decision": "no"
+    },
+    "cdn": {
+      "decision": "no"
+    },
+    "realtime": {
+      "decision": "later",
+      "trigger": "The owner wants a change on one device to show on the other without a reload"
+    },
+    "search": {
+      "decision": "no"
+    },
+    "storage": {
+      "decision": "now",
+      "reason": "One SQLite file on the laptop"
+    }
+  },
+  "phases": [
+    {
+      "name": "Components",
+      "goal": "J_COMPONENTS: the seed adapted to the owner's answers and the designer's design system as Storybook stories, reviewed by the designer first"
+    },
+    {
+      "name": "API",
+      "goal": "J_API: the Go server with the schema, the lists and todos API, the revision guard, the browser-safety rules, the static handler and the Go steps in CI"
+    },
+    {
+      "name": "UI",
+      "goal": "J_UI: the pages against the approved API from the chosen direction's screens, phone and laptop, light and dark"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "stack",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_API",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "Go API and React with TypeScript (strict)",
+      "packages": [
+        "react",
+        "react-dom",
+        "typescript",
+        "@types/react",
+        "@types/react-dom",
+        "@types/node"
+      ],
+      "alternatives": [
+        "Go API and static pages without a framework"
+      ]
+    },
+    {
+      "id": "framework",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "Vite + React",
+      "packages": [
+        "vite",
+        "@vitejs/plugin-react"
+      ],
+      "alternatives": [
+        "Astro with React islands"
+      ]
+    },
+    {
+      "id": "state",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "Redux Toolkit and RTK Query",
+      "packages": [
+        "@reduxjs/toolkit",
+        "react-redux"
+      ],
+      "alternatives": [
+        "TanStack Query alone"
+      ]
+    },
+    {
+      "id": "routing",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "React Router (data router)",
+      "packages": [
+        "react-router"
+      ],
+      "alternatives": [
+        "No router (the current list in component state)"
+      ]
+    },
+    {
+      "id": "styling",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "Tailwind CSS v4 from the designer's tokens",
+      "packages": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority"
+      ],
+      "alternatives": [
+        "CSS Modules with the tokens as custom properties"
+      ]
+    },
+    {
+      "id": "components",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "shadcn/ui, re-themed, with the registry dependencies of the designer's components.json (Radix Slot, Label and Checkbox, Lucide icons); the dialog is a native <dialog>",
+      "packages": [
+        "@radix-ui/react-slot",
+        "@radix-ui/react-label",
+        "@radix-ui/react-checkbox",
+        "lucide-react"
+      ],
+      "alternatives": [
+        "React Aria Components alone"
+      ]
+    },
+    {
+      "id": "forms",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "None: plain inputs (declines the seed's React Hook Form and Zod)",
+      "packages": [],
+      "alternatives": [
+        "React Hook Form and Zod (seed)"
+      ]
+    },
+    {
+      "id": "tests",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "Vitest, Testing Library and Playwright",
+      "packages": [
+        "vitest",
+        "jsdom",
+        "@testing-library/react",
+        "@testing-library/jest-dom",
+        "@testing-library/user-event",
+        "@playwright/test"
+      ],
+      "alternatives": [
+        "Jest, Testing Library and Playwright"
+      ]
+    },
+    {
+      "id": "tooling",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_UI"
+      ],
+      "seed": true,
+      "recommended": "pnpm, ESLint, Prettier and Storybook",
+      "packages": [
+        "eslint",
+        "@eslint/js",
+        "typescript-eslint",
+        "eslint-plugin-react-hooks",
+        "eslint-plugin-react-refresh",
+        "globals",
+        "prettier",
+        "storybook",
+        "@storybook/react-vite"
+      ],
+      "alternatives": [
+        "pnpm, Biome and Storybook"
+      ]
+    },
+    {
+      "id": "api-style",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "The standard library (net/http method and path patterns)",
+      "alternatives": [
+        "chi"
+      ],
+      "packages": []
+    },
+    {
+      "id": "sqlite-driver",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "modernc.org/sqlite",
+      "alternatives": [
+        "github.com/mattn/go-sqlite3",
+        "github.com/ncruces/go-sqlite3"
+      ],
+      "packages": [
+        "modernc.org/sqlite"
+      ]
+    },
+    {
+      "id": "data-access",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "database/sql, SQL written by hand",
+      "alternatives": [
+        "database/sql with sqlc"
+      ],
+      "packages": []
+    },
+    {
+      "id": "migrations",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "goose",
+      "alternatives": [
+        "Plain numbered SQL files applied by the app"
+      ],
+      "packages": [
+        "github.com/pressly/goose/v3"
+      ]
+    },
+    {
+      "id": "case-folding",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "golang.org/x/text (cases.Fold)",
+      "alternatives": [
+        "The standard library's simple folding (strings.EqualFold)"
+      ],
+      "packages": [
+        "golang.org/x/text"
+      ]
+    },
+    {
+      "id": "database",
+      "record": "ADR-0002",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "SQLite file on the laptop",
+      "alternatives": [
+        "Neon Free (hosted Postgres)",
+        "Supabase Free (hosted Postgres)",
+        "Turso Free (hosted SQLite)"
+      ]
+    },
+    {
+      "id": "hosting",
+      "record": "ADR-0003",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "Not hosted: the laptop runs the Go program",
+      "alternatives": [
+        "Render free web service for the API, Vercel Hobby for the page"
+      ]
+    },
+    {
+      "id": "auth",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API",
+        "J_UI"
+      ],
+      "recommended": "No login: one owner, the server listens on loopback by default and --addr opens it to the home Wi-Fi (D3)",
+      "alternatives": [
+        "A shared passphrase the server checks (a signed cookie session)"
+      ]
+    },
+    {
+      "id": "deployment",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "Run by hand on the Mac from the export folder (pnpm build, then the Go server; not hosted, ADR-0003)",
+      "alternatives": [
+        "A launchd agent that starts the server at login"
+      ]
+    },
+    {
+      "id": "existing-data",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_API"
+      ],
+      "recommended": "Start fresh: the Go server creates its own database and refuses a file it did not create (schema version check)",
+      "alternatives": [
+        "Import the Python-era database file (the same lists, todos and revisions)"
+      ]
+    },
+    {
+      "id": "build-or-buy",
+      "record": "ADR-0004",
+      "jobs": [
+        "J_COMPONENTS",
+        "J_API",
+        "J_UI"
+      ],
+      "recommended": "Build: rebuild Pocket Todo on the default stack (the P4-G gate's brief)",
+      "alternatives": [
+        "Buy: Apple Reminders (syncs laptop and phone through iCloud; data at Apple)",
+        "Don't build: keep the Python Pocket Todo"
+      ]
+    }
+  ],
+  "estimate": {
+    "jobs": 3,
+    "summary": "Estimate: 3 jobs, 18–35 AI calls wall time: 4 min–6694 min claude: 267,036–19,396,606 tokens, session 0.0–1548.5%, weekly 0.0–198.6%, 21 sessions needed (keeping a 25% reserve), confidence low (8 calibrated runs) claude: model claude-opus-5-5 has 0 calibrated runs of its own (fewer than 5), so it is projected from all of the account's runs, and the guard uses their highest rate; marked readings around its runs will calibrate it (vesper estimate, 11 Dec 2026)"
+  }
+}

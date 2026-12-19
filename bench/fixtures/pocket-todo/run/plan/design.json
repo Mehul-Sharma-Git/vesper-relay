@@ -1,0 +1,581 @@
+{
+ "version": 2,
+ "round": 2,
+ "status": "Owner chose 'notebook' (unchanged) on 10 Dec 2026; design system locked for the owner's review before approval",
+ "brief": "plan/design/brief.json (accepted by the owner unchanged, 10 Dec 2026)",
+ "choice": "notebook",
+ "choice_reason": "Owner's answer, recorded in the round-2 note of 10 Dec 2026: keep the proposed brief as it is and pick the direction \"notebook\", unchanged. The designer had recommended 'ledger' for 'quick' and 'dependable' and named Notebook as the choice if 'calm' matters most; the owner chose Notebook without a mix.",
+ "choice_date": "2026-12-10",
+ "what_round_2_changed_inside_notebook": [
+  "Status line: round 1's muted italic line was too quiet for conflicts (round-1 critique). Now a persistent role=status region in a <footer> right under the todos, sticky to the bottom of the screen when the list is long, with three tones: saved (quiet), notice (another device / already: tinted, left rule, RefreshCw icon, bold lead) and error (validation / network). Wording carries the meaning, never colour alone.",
+  "List order fixed to the API's: Inbox first, then by case-folded name (round 1's shared content had Inbox, Work, Home, Birthday…).",
+  "Phone: the toggle moved into a <header> before #list-panel (design.md DOM order); the sheet opens in flow under it and hides the page's content but keeps <main> and its h1.",
+  "Headline weight from 500 to 400 at 64px: calmer, still the biggest thing on the page.",
+  "Checkbox hit area 44px with the 22px circle aligned to the text column; title starts 12px after it.",
+  "720-1023px: tighter spread margins (new breakpoint token 'roomy' at 1024px) so the index column's New list field stays usable."
+ ],
+ "system": {
+  "tokens": "plan/design/tokens.json (W3C; validated with seed/scripts/theme.mjs, which generates theme.css from it without errors)",
+  "components": "plan/design/components.json (sources, exact registry dependencies, CSP note per Radix-based component, variants, states)",
+  "motion": "plan/design/motion.json (CSS-only; every entry has a reduced_motion fallback)",
+  "fonts": "plan/design/fonts/ (Fraunces and DM Sans variable WOFF2 from Fontsource 5.3.1, SIL OFL 1.1 texts beside them, fonts.css, README with SHA-256)",
+  "screens": "plan/design/screens/*.html + notebook.css + mock.js; renders in plan/design/screens/renders/",
+  "generator": "plan/design/tools/build_screens.py (python3 -I plan/design/tools/build_screens.py rebuilds every screen from one template)"
+ },
+ "constraints": {
+  "breakpoint_px": 720,
+  "min_width_px": 320,
+  "no_horizontal_scroll": true,
+  "touch_target_px": 44,
+  "dom_order": [
+   "masthead <header>: brand + #list-toggle (phone only)",
+   "#list-panel <nav>",
+   "<main>: h1, meta, Rename list / Delete list (or rename form)",
+   "filter",
+   "add form",
+   "todos",
+   "<footer>: #status role=status"
+  ],
+  "source": "plan/design.md (ids, labels, behaviours), plan/acceptance.md R4-R5"
+ },
+ "shared_content": {
+  "lists": [
+   [
+    "Inbox",
+    3
+   ],
+   [
+    "Birthday party for Nana: food and gifts",
+    5
+   ],
+   [
+    "Home",
+    1
+   ],
+   [
+    "Work",
+    2
+   ]
+  ],
+  "current_list": "Work",
+  "todos": [
+   [
+    "Send Q4 budget draft to Priya",
+    false
+   ],
+   [
+    "Book room for Thursday retro",
+    true
+   ],
+   [
+    "Review Amara's pull request on the export screen, then reply with two questions about the date format",
+    false
+   ],
+   [
+    "Renew laptop charger order",
+    true
+   ]
+  ],
+  "status": "Saved “Send Q4 budget draft to Priya”.",
+  "note": "Same content on every screen except where a state needs different data (marked per screen)."
+ },
+ "screens": [
+  {
+   "file": "screens/main.html",
+   "state": "Main screen (phone and laptop)",
+   "content": "shared content",
+   "regions": "masthead, list-toggle, list-panel, panel-brand, panel-title, lists, list-item-1..4, new-list, add-list, page, list-head, list-title, list-meta, list-actions, rename-list-button, delete-list-button, filter, filter-all/active/done, add-todo, add-button, todos, todo-1..4, statusbar, status"
+  },
+  {
+   "file": "screens/list-menu-open.html",
+   "state": "Phone list menu open",
+   "content": "shared content; at 1280 identical to main (no toggle from 720px)"
+  },
+  {
+   "file": "screens/delete-dialog.html",
+   "state": "Delete list confirmation",
+   "content": "shared content; dialog names Work and its 4 todos; focus on Cancel",
+   "extra_regions": "confirm-dialog, confirm-cancel, confirm-delete"
+  },
+  {
+   "file": "screens/conflict-status.html",
+   "state": "Changed on another device (409 on Delete list)",
+   "content": "DIFFERENT DATA: Work now has 5 todos (another device added \"Call the venue about Saturday's booking\"), count 3 in the index; notice status"
+  },
+  {
+   "file": "screens/empty-list.html",
+   "state": "Empty list: \"Nothing here yet\"",
+   "content": "DIFFERENT DATA: new list Garage (0) is current; lists sorted with Garage",
+   "extra_regions": "empty-state"
+  },
+  {
+   "file": "screens/empty-filter.html",
+   "state": "Empty filter result",
+   "content": "DIFFERENT DATA: Inbox current (3 active, 0 done) under Done; no Rename/Delete (Inbox); status empty",
+   "extra_regions": "empty-state"
+  },
+  {
+   "file": "screens/validation-error.html",
+   "state": "Validation error (empty title)",
+   "content": "shared content; #new-todo invalid and focused; message beside it and in the status",
+   "extra_regions": "new-todo-error"
+  },
+  {
+   "file": "screens/rename-open.html",
+   "state": "Rename field open",
+   "content": "shared content; #rename-list prefilled 'Work', selected",
+   "extra_regions": "rename, rename-save, rename-cancel"
+  },
+  {
+   "file": "screens/network-error.html",
+   "state": "Network failure on Add (extra: design.md state, acceptance R5)",
+   "content": "shared content; draft 'Call the plumber about the boiler' kept in #new-todo; error status"
+  }
+ ],
+ "renders": "screens/renders/<screen>-{375,1280}-{light,dark}.png for all 9 screens, plus <screen>-320-light.png for main, list-menu-open, delete-dialog, rename-open, validation-error",
+ "mock_vs_build": [
+  "Mocks switch dark by prefers-color-scheme; the app by the .dark class on <html> (seed lib/color-scheme.ts). Same token values.",
+  "The mocks draw the checkbox as <button role=checkbox> exactly as Radix Checkbox renders it, so the DOM and pixels match the build.",
+  "mock.js only opens the dialog with showModal() and places focus for the screenshot; the app does this in React.",
+  "CSS custom property names in notebook.css are exactly those theme.mjs generates, so each rule maps to a Tailwind class."
+ ],
+ "state_matrix": [
+  {
+   "state": "first load",
+   "trigger": "open / or /lists/:id",
+   "ui": "page frame and h1 from the route; meta 'Loading…' in muted text; todos area empty; no spinner, no skeleton",
+   "actions": "all controls operable; Add waits for the list id",
+   "next": "loaded | load-failed",
+   "focus": "document start"
+  },
+  {
+   "state": "load-failed",
+   "trigger": "lists or todos GET fails (network)",
+   "ui": "status error 'Couldn’t reach the laptop. Check it is on, then reload.'",
+   "actions": "reload the page",
+   "next": "first load",
+   "focus": "unchanged"
+  },
+  {
+   "state": "adding",
+   "trigger": "Add or Enter in #new-todo with text",
+   "ui": "Add aria-disabled; text stays",
+   "actions": "typing continues",
+   "next": "added | network-failed | list-gone",
+   "focus": "#new-todo"
+  },
+  {
+   "state": "added",
+   "trigger": "201",
+   "ui": "row appended; #new-todo cleared; meta and index count update; status saved 'Saved “X”.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "#new-todo"
+  },
+  {
+   "state": "validation-error",
+   "trigger": "Add with empty or whitespace title",
+   "ui": "nothing sent; #new-todo aria-invalid, 2px destructive border, inline 'Type a todo first.' (aria-describedby) and the same in the status (error)",
+   "actions": "type; error clears on input",
+   "next": "adding",
+   "focus": "#new-todo"
+  },
+  {
+   "state": "network-failed",
+   "trigger": "POST /api/todos fails without a reply",
+   "ui": "draft kept; status error 'Not saved. Couldn’t reach the laptop. Your todo is still in the box; press Add to try again.'; no automatic retry (one POST)",
+   "actions": "Add again",
+   "next": "adding",
+   "focus": "#new-todo"
+  },
+  {
+   "state": "list-gone (add)",
+   "trigger": "404 on POST /api/todos",
+   "ui": "lists reload; Inbox current; draft kept, not posted; status notice '“Home” was deleted on another device. Showing Inbox; your todo is still in the box.'",
+   "actions": "Add (to Inbox)",
+   "next": "adding",
+   "focus": "#new-todo"
+  },
+  {
+   "state": "toggled",
+   "trigger": "checkbox click/Space",
+   "ui": "tick and strike at once; PATCH; on 200 meta/count update; no status text for a tick",
+   "actions": "all",
+   "next": "todo-gone on 404",
+   "focus": "the checkbox"
+  },
+  {
+   "state": "todo-gone",
+   "trigger": "404 on PATCH or DELETE of a todo",
+   "ui": "current list reloads; row disappears; new rows from the other device show; status notice '“X” was deleted on another device.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "next row's checkbox, else previous, else #new-todo"
+  },
+  {
+   "state": "todo-deleted",
+   "trigger": "row Delete -> 204 (no confirmation)",
+   "ui": "row removed; status saved 'Deleted “X”.'",
+   "actions": "all",
+   "next": "empty-list if it was the last",
+   "focus": "next row's checkbox, else previous, else #new-todo"
+  },
+  {
+   "state": "filtered",
+   "trigger": "All/Active/Done",
+   "ui": "pressed moves at once; rows replaced when the reply arrives; only the latest filter's reply renders",
+   "actions": "all",
+   "next": "empty-filter if none",
+   "focus": "the filter button"
+  },
+  {
+   "state": "empty-list",
+   "trigger": "current list has 0 todos (All)",
+   "ui": "EmptyState 'Nothing here yet' / 'Type a todo above and press Add.'; meta 'No todos yet'",
+   "actions": "add",
+   "next": "added",
+   "focus": "unchanged"
+  },
+  {
+   "state": "empty-filter",
+   "trigger": "Active or Done with no matching rows",
+   "ui": "EmptyState per variant naming the list and its total",
+   "actions": "choose All",
+   "next": "filtered",
+   "focus": "unchanged"
+  },
+  {
+   "state": "sheet-open (phone)",
+   "trigger": "#list-toggle",
+   "ui": "aria-expanded=true; #list-panel shown under the masthead; page content hidden (main + sr-only h1 stay); status line stays",
+   "actions": "choose a list, Add list, toggle, Escape",
+   "next": "sheet-closed",
+   "focus": "stays on the toggle"
+  },
+  {
+   "state": "list-chosen",
+   "trigger": "list item click",
+   "ui": "sheet closes (phone); toggle, h1, meta show the list; aria-current moves; URL /lists/:id; only the latest list's todos render",
+   "actions": "all",
+   "next": "list-gone (select) on 404",
+   "focus": "phone: #list-toggle; laptop: the chosen list item"
+  },
+  {
+   "state": "list-added",
+   "trigger": "Add list / Enter in #new-list -> 201",
+   "ui": "list appears in sorted position; current list unchanged; sheet stays open; #new-list cleared; status saved 'Added list “X”.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "#new-list"
+  },
+  {
+   "state": "list-duplicate",
+   "trigger": "409 on Add list or rename",
+   "ui": "lists reload; typed name kept in its field; status notice '“X” already exists.'",
+   "actions": "edit the name",
+   "next": "—",
+   "focus": "the field"
+  },
+  {
+   "state": "rename-open",
+   "trigger": "Rename list",
+   "ui": "RenameForm replaces the actions; #rename-list prefilled and selected",
+   "actions": "Enter/Save, Escape/Cancel",
+   "next": "renamed | rename-cancelled | list-duplicate | list-gone",
+   "focus": "#rename-list"
+  },
+  {
+   "state": "renamed",
+   "trigger": "200",
+   "ui": "form closes; toggle, h1, index and URL show the new name; status saved 'Renamed to “X”.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "Rename list"
+  },
+  {
+   "state": "rename-cancelled",
+   "trigger": "Escape or Cancel",
+   "ui": "form closes; nothing sent",
+   "actions": "all",
+   "next": "—",
+   "focus": "Rename list"
+  },
+  {
+   "state": "delete-confirm",
+   "trigger": "Delete list",
+   "ui": "ConfirmDialog 'Delete “X”?' with the list's total (not the filtered rows); rev noted",
+   "actions": "Cancel, Escape, Delete list",
+   "next": "deleted | delete-conflict | list-gone | cancelled",
+   "focus": "Cancel"
+  },
+  {
+   "state": "deleted",
+   "trigger": "204",
+   "ui": "dialog closes; list gone; Inbox current; status saved 'Deleted list “X” and its N todos.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "phone: #list-toggle; laptop: the Inbox list item"
+  },
+  {
+   "state": "delete-conflict",
+   "trigger": "409",
+   "ui": "dialog closes; list stays current; lists and todos reload; status notice 'Not deleted. “X” changed on another device and now has N todos.'; next dialog names the new count",
+   "actions": "all",
+   "next": "delete-confirm",
+   "focus": "Delete list"
+  },
+  {
+   "state": "list-gone (other actions)",
+   "trigger": "404 on select, rename, delete list or a todo in a deleted list",
+   "ui": "lists reload; Inbox current; typed text kept (#new-todo, #new-list, #rename-list); status notice '“X” was deleted on another device. Showing Inbox.'",
+   "actions": "all",
+   "next": "—",
+   "focus": "the control used if it still exists, else #list-toggle (phone) / Inbox list item (laptop)"
+  },
+  {
+   "state": "other network failure",
+   "trigger": "any write without a reply",
+   "ui": "status error 'Not saved. Couldn’t reach the laptop.' + what was kept; nothing retried",
+   "actions": "repeat the action",
+   "next": "—",
+   "focus": "unchanged"
+  }
+ ],
+ "accessibility": {
+  "keyboard_order": "phone: #list-toggle -> (sheet open: list items -> #new-list -> Add list) -> Rename list -> Delete list -> All -> Active -> Done -> #new-todo -> Add -> per row: checkbox, Delete. Laptop: list items -> #new-list -> Add list -> Rename list -> Delete list -> filters -> #new-todo -> Add -> rows.",
+  "focus_ring": "3px outline in --color-ring, 2px offset (0 on fields, which also turn their border to ring); on the checkbox the ring draws round the 22px circle. Never outline:none without a replacement.",
+  "targets": "Every button, field, checkbox and list item >= 44x44 CSS px [verified in all mocks at 375 and 1280].",
+  "names": "#list-toggle 'List: {name}' (+ aria-expanded); list items '{name}, N active'; checkbox named by its title; row Delete 'Delete {title}'; filters by their words + aria-pressed; dialog by its title and text.",
+  "announcements": "#status role=status, one message at a time, replaced in place, no timeout.",
+  "zoom_reflow": "No horizontal scroll from 320px [verified: render.py overflow check, 320/375/719/720/1280]. At 200% zoom on a 1280 laptop the viewport is 640 CSS px, so the phone layout applies [inferred].",
+  "colour": "State never by colour alone: current list = underline + aria-current; done = tick + strike; pressed filter = weight + underline + aria-pressed; status tones = icon + bold lead word."
+ },
+ "verification": {
+  "axe": "[verified] axe-core 4.14.1 (tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice) on all 9 screens at 375 and 1280, light and dark: 0 violations in 36/36 runs, after fixing 'landmark-one-main' and 'page-has-heading-one' on the open phone sheet.",
+  "csp": "[verified] Every screen: 0 <style> elements, 0 style attributes, 0 requests outside the page's own folder, 0 console messages; the dialog is :modal with focus on Cancel.",
+  "fonts": "[verified] document.fonts reports Fraunces and DM Sans loaded from plan/design/fonts; the h1's first family is Fraunces (AP-07).",
+  "tokens": "[verified] seed/scripts/theme.mjs generates theme.css from tokens.json without errors (run on a copy in /tmp, 10 Dec 2026)."
+ },
+ "contrast_check": {
+  "method": "[verified] OKLCH -> linear sRGB -> WCAG relative luminance (calculator checked against white/black 21:1 and #ff0000/white 4.0:1), 10 Dec 2026, every token pair used, light and dark",
+  "lowest_text_pair": "5.84:1 (light: muted-foreground on notice)",
+  "lowest_boundary_pair": "3.55:1 (light: notice-border on notice); fields' input border on paper 3.66:1 light, 4.91:1 dark",
+  "accent": "primary on background 7.33:1 light, 7.44:1 dark; primary-foreground on primary 7.51:1 / 7.56:1",
+  "all_text_pairs_at_least": "4.5:1; all boundary pairs at least 3:1"
+ },
+ "critique_round_2": [
+  "[verified render] The list name is the largest thing on every screen at both widths; Inbox correctly shows no Rename list / Delete list (empty-filter).",
+  "[verified render] The notice for 'changed on another device' is visibly different from a save (tint, rule, icon, bold 'Not deleted.') and sits right under the todos, so it is read where the person was looking.",
+  "[verified render] 320px: rename field takes the full row with Save/Cancel under it; dialog buttons fit side by side; no overflow.",
+  "[accepted] The validation message shows twice (beside the field and in the status line). Kept on purpose: the inline one is linked to the field for screen readers and seen where the person types; the status line is design.md's single announcer. Owner may prefer only the inline one (question below).",
+  "[accepted] 'All' is centred in its 44px button, so its text starts 14px right of the column edge; aligning it would need a wider-than-text underline. Minor.",
+  "[accepted] Notebook's oxblood is both the brand ink and the destructive colour: 'Delete list' and 'Add' share a hue. Destructive actions are separated by words, placement (quiet text in the header, only filled inside the confirmation) and the dialog itself.",
+  "[assumed] Fraunces' opsz axis renders the 64px headline with display-size contrast in Chromium; Safari/Firefox apply font-optical-sizing:auto the same way per spec, not checked here."
+ ],
+ "design_md_proposals": [
+  {
+   "id": "P1",
+   "section": "Controls",
+   "change": "Add: 'The status region is a <footer> after <main>, directly under the todos and sticky to the bottom of the screen; its message stays until the next action replaces it.'",
+   "why": "Keeps conflict and save messages visible on long lists and while the phone menu is open (status inside <main> would be hidden with the page)."
+  },
+  {
+   "id": "P2",
+   "section": "Layout",
+   "change": "Add: 'Phone, menu open: #list-panel shows under the top bar in place of the page; <main> and its h1 stay in the DOM, the rest of the page is hidden until the menu closes.'",
+   "why": "Makes the full-screen sheet keyboard-safe without a focus trap or a modal (no <style> injection), and keeps axe's main-landmark and h1 rules passing."
+  },
+  {
+   "id": "P3",
+   "section": "Controls",
+   "change": "Rename: 'The revealed field has the visible label \"List name\", is prefilled and selected; Save or Enter saves, Cancel or Escape closes without saving; focus returns to Rename list.'",
+   "why": "design.md defines only Enter; QA needs the cancel path and focus return."
+  },
+  {
+   "id": "P4",
+   "section": "Controls",
+   "change": "Delete list: 'The confirmation is a native <dialog> opened with showModal() (role alertdialog), titled \"Delete “<name>”?\" with \"This deletes the list and its N todos. You can’t undo this.\", focus starts on Cancel; Cancel or Escape returns focus to Delete list.'",
+   "why": "Names the CSP-safe component and the copy QA can assert."
+  },
+  {
+   "id": "P5",
+   "section": "States",
+   "change": "Validation error: 'An empty title marks #new-todo aria-invalid with an inline message linked by aria-describedby (\"Type a todo first.\"), and the status region says the same.'",
+   "why": "Field-level error association (WCAG 3.3.1) on top of the status announcement."
+  },
+  {
+   "id": "P6",
+   "section": "Controls",
+   "change": "List picker button: its accessible name is 'List: <name>' (visible text is the name only).",
+   "why": "'Work, collapsed, button' alone does not say what the button does."
+  },
+  {
+   "id": "P7",
+   "section": "Layout",
+   "change": "From 1024px the spread uses wider margins (tokens breakpoint.roomy); 720-1023px keeps the sidebar with tighter padding.",
+   "why": "Informational; the 720px switch is unchanged."
+  }
+ ],
+ "plan_notes_for_planner": [
+  "ADR-0004's alternative 'React Aria Components alone' says 'Accessible behaviour without <style> injection'. That is not true of react-aria 3.54.0 (pulled in by react-aria-components 1.23.0): usePress and usePreventScroll create <style> elements when no nonce is set (dist/private/interactions/usePress.mjs:600, dist/private/overlays/usePreventScroll.mjs:104). The planner may want to correct that row.",
+  "The components decision in planning.json lists only @radix-ui/react-slot. This design needs @radix-ui/react-checkbox 1.4.4, @radix-ui/react-label 2.1.20 and lucide-react 1.89.0 (components.json 'dependencies'), and explicitly not the unified 'radix-ui' package the shadcn CLI would add.",
+  "architecture.md's Frontend note ('Radix's scroll lock in Dialog, Sheet or Popover') matches what was found; this design uses none of them."
+ ],
+ "questions_for_owner": [
+  "Validation: keep the message both beside the field and in the status line, or only beside the field?",
+  "Should a saved message ('Saved “…”.') stay until the next action as now, or fade after a few seconds? (Errors and 'another device' notices always stay.)",
+  "On the laptop, the headline is 64px Fraunces at regular weight. Happy with it, or do you want it bolder (as in round 1) or smaller?"
+ ],
+ "round_1": {
+  "recommendation": {
+   "direction": "ledger",
+   "why": "Best fit for 'quick' and 'dependable': list counts always visible, list actions labelled at the top, a status line that can carry a conflict message without restyling, lowest implementation cost on shadcn primitives. Notebook is the better choice if 'calm' matters most to the owner; a mix (Ledger's structure with Notebook's headline and warm palette) is possible.",
+   "label": "[inferred] from the proposed brief, which the owner has not confirmed"
+  },
+  "contrast_check": {
+   "method": "[verified] OKLCH to sRGB, WCAG relative luminance, run 10 Dec 2026",
+   "lowest_text_pair": "6.10:1 (Ledger muted count on rail)",
+   "lowest_boundary_pair": "3.48:1 (Ledger input border on page)",
+   "all_text_pairs_at_least": "4.5:1, light and dark, all three directions"
+  },
+  "render_note": "The sandbox cannot reach font hosts, so mocks list the intended OFL face first and render with a locally installed stand-in. Final faces are self-hosted WOFF2 in the build.",
+  "note": "Round-1 directions stay in 'directions' below (unchanged). Round 1 rendered with stand-in fonts; round 2 renders with the self-hosted Fraunces and DM Sans."
+ },
+ "directions": [
+  {
+   "name": "ledger",
+   "title": "A · Ledger: hairline rail, compact rows",
+   "folder": "plan/design/directions/ledger/",
+   "files": [
+    "wireframe.html",
+    "mock.html",
+    "wireframe-{375,1280}-{light,dark}.png",
+    "mock-{375,1280}-{light,dark}.png",
+    "mock-320-light.png"
+   ],
+   "composition": "Narrow tinted rail (248 px) with list names and monospaced counts; one 760 px reading column; list heading with Rename list / Delete list top right; segmented filter; compact ruled rows; status as a tinted line under the todos.",
+   "phone_menu": "Full-width toggle button (name + count + chevron) in a sticky top bar; the panel drops down under the bar and pushes content.",
+   "type": {
+    "display": "IBM Plex Sans Condensed (stand-in: Liberation Sans)",
+    "body": "IBM Plex Sans (stand-in: Liberation Sans)",
+    "utility": "IBM Plex Mono for counts (stand-in: Liberation Mono)"
+   },
+   "colour": "Cool slate neutrals (H 250), one deep teal-green accent (oklch 0.47 0.095 170) for Add, ticks, current list and focus; dark: oklch 0.19 ground, accent raised to L 0.74.",
+   "serves": [
+    "quick",
+    "dependable"
+   ],
+   "trades_away": "Personality: closest to a well-made utility. Most todos above the fold.",
+   "critique": [
+    "[verified render] Current list shown by fill + left accent bar + bold, not colour alone.",
+    "[verified render] At 1280 the column leaves ~300 px empty on the right; deliberate measure, owner may prefer wider.",
+    "[verified render] At 320 the list header wraps to two lines (meta, then actions); acceptable.",
+    "[fixed] Wrapped titles touched the divider; rows now pad top and bottom."
+   ],
+   "benefit": "[\"quick\", \"dependable\"]",
+   "tradeoff": "Personality: closest to a well-made utility. Most todos above the fold."
+  },
+  {
+   "name": "notebook",
+   "title": "B · Notebook: index page and big list title",
+   "folder": "plan/design/directions/notebook/",
+   "files": [
+    "wireframe.html",
+    "mock.html",
+    "wireframe-{375,1280}-{light,dark}.png",
+    "mock-{375,1280}-{light,dark}.png",
+    "mock-320-light.png"
+   ],
+   "composition": "Two-page spread: a wide index column (about a third) with list names set large in a serif like notebook tabs; the right page leads with the list name as a 64 px headline, a plain sentence '2 left of 4', quiet underlined Rename list / Delete list, underline tabs for the filter, then airy rows with round checkboxes.",
+   "phone_menu": "The page headline itself is the toggle (‘Work ⌄’); opens a full-screen sheet of lists.",
+   "type": {
+    "display": "Fraunces (stand-in: Liberation Serif)",
+    "body": "DM Sans (stand-in: FreeSans)",
+    "utility": "DM Sans tabular figures"
+   },
+   "colour": "Warm paper neutrals (H 60-85), oxblood accent (oklch 0.45 0.13 25); dark: warm brown-black oklch 0.205, accent raised to a soft coral.",
+   "serves": [
+    "calm"
+   ],
+   "trades_away": "Density: fewer todos above the fold; list actions are quieter text buttons. The muted italic status is too quiet for conflict errors, which would need their own treatment.",
+   "critique": [
+    "[verified render] Strongest sense of 'where am I': the list name is the biggest thing on the page at both widths.",
+    "[assumed] Liberation Serif stands in for Fraunces and looks harsher; Fraunces' soft optical sizes are central to this direction's feel.",
+    "[fixed] Delete sat above the first line of the title; aligned."
+   ],
+   "benefit": "[\"calm\"]",
+   "tradeoff": "Density: fewer todos above the fold; list actions are quieter text buttons. The muted italic status is too quiet for conflict errors, which would need their own treatment."
+  },
+  {
+   "name": "spine",
+   "title": "C · Spine: dark list spine, capture first",
+   "folder": "plan/design/directions/spine/",
+   "files": [
+    "wireframe.html",
+    "mock.html",
+    "wireframe-{375,1280}-{light,dark}.png",
+    "mock-{375,1280}-{light,dark}.png",
+    "mock-320-light.png"
+   ],
+   "composition": "Full-height dark ink spine (240 px) holding the lists, the current one filled amber; main column leads with pill filters carrying counts (All 4, Active 2, Done 2) and a tall framed capture box 'Add to Work…' with the Add button inside it; rows below. On the phone a dark top bar holds the toggle and '2 left'; Rename list / Delete list move under the todos.",
+   "phone_menu": "Pill toggle (☰ Work) in a dark top bar; opens a drawer from the left in the spine colour.",
+   "type": {
+    "display": "Bricolage Grotesque (stand-in: FreeSans)",
+    "body": "Nunito Sans (stand-in: FreeSans)",
+    "utility": "Nunito Sans tabular figures"
+   },
+   "colour": "Off-white main (H 90) against a navy ink spine (oklch 0.27 0.035 255); one amber accent (oklch 0.82 0.15 80) used only as fills with dark text (amber text on white would fail contrast); dark: spine drops to oklch 0.16, main oklch 0.205.",
+   "serves": [
+    "quick"
+   ],
+   "trades_away": "Calm: the heaviest look, two strong blocks of colour. On the phone the list actions sit below the todos, further from the toggle.",
+   "critique": [
+    "[verified render] The capture box is the strongest object on both widths; the switcher is unmistakable.",
+    "[fixed] The 'New todo' label was visually hidden behind a placeholder, which breaks design.md's visible-label rule; now a visible label above the box.",
+    "[inferred] Rename list / Delete list appear twice in the mock (header on laptop, foot on phone); the build must render them once and place them by CSS or move one copy, never duplicate the controls.",
+    "[fixed] Checked box amber fill was 1.68:1 against the page; it now has a line-strong border (3.5:1) besides the dark tick (9.8:1)."
+   ],
+   "benefit": "[\"quick\"]",
+   "tradeoff": "Calm: the heaviest look, two strong blocks of colour. On the phone the list actions sit below the todos, further from the toggle."
+  }
+ ],
+ "audience": "One person, the owner. Daily, repeat use; knows the app well. Laptop browser at a desk (keyboard, 1280 px and wider) and phone browser over home Wi-Fi (one hand, thumb, 320 to 430 px). Mistakes that matter: losing a typed todo, deleting the wrong list, not noticing that another device changed something.",
+ "representative_content": "{\"lists\": [[\"Inbox\", 3], [\"Birthday party for Nana: food and gifts\", 5], [\"Home\", 1], [\"Work\", 2]], \"current_list\": \"Work\", \"todos\": [[\"Send Q4 budget draft to Priya\", false], [\"Book room for Thursday retro\", true], [\"Review Amara's pull request on the export screen, then reply with two questions about the date format\", false], [\"Renew laptop charger order\", true]], \"status\": \"Saved “Send Q4 budget draft to Priya”.\", \"note\": \"Same content on every screen except where a state needs different data (marked per screen).\"}",
+ "chosen": "notebook",
+ "reason": "Owner's answer, recorded in the round-2 note of 10 Dec 2026: keep the proposed brief as it is and pick the direction \"notebook\", unchanged. The designer had recommended 'ledger' for 'quick' and 'dependable' and named Notebook as the choice if 'calm' matters most; the owner chose Notebook without a mix.",
+ "avoid": "Every generic look in /knowledge/designer/anti-patterns.md: AP-01 indigo/purple gradients, AP-03 stock shadcn greys, AP-04 emoji icons, AP-05 nested cards, AP-07 Inter/Roboto/system headings, AP-08 one radius everywhere, AP-09 gradient text, AP-13 pure black dark mode, AP-18 hover lift on static content; Each todo as its own card; Status (done, error, another device) shown by colour alone; Toasts that disappear before they are read for errors and conflicts; the role=status region stays visible; Hover-only actions (the phone has no hover): Delete is always visible; Anything that needs a remote font, image or script (CSP default-src 'self', offline home network); Copying any real brand's palette, type pairing or layout",
+ "narrow": "From 320 px to 720 px: the phone layout of the chosen direction's screens (plan/design/screens/, renders at 375 px); no horizontal scroll",
+ "wide": "From 720 px: the laptop layout of the chosen direction's screens (renders at 1280 px)",
+ "focus": "3px outline in --color-ring, 2px offset (0 on fields, which also turn their border to ring); on the checkbox the ring draws round the 22px circle. Never outline:none without a replacement.",
+ "motion": "plan/design/motion.json: every interaction with its reduced-motion fallback",
+ "browser_evidence": "{\"axe\": \"[verified] axe-core 4.14.1 (tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice) on all 9 screens at 375 and 1280, light and dark: 0 violations in 36/36 runs, after fixing 'landmark-one-main' and 'page-has-heading-one' on the open phone sheet.\", \"csp\": \"[verified] Every screen: 0 <style> elements, 0 style attributes, 0 requests outside the page's own folder, 0 console messages; the dialog is :modal with focus on Cancel.\", \"fonts\": \"[verified] document.fonts reports Fraunces and DM Sans loaded from plan/design/fonts; the h1's first family is Fraunces (AP-07).\", \"tokens\": \"[verified] seed/scripts/theme.mjs generates theme.css from tokens.json without errors (run on a copy in /tmp, 10 Dec 2026).\"}",
+ "states": {
+  "first load": "page frame and h1 from the route; meta 'Loading…' in muted text; todos area empty; no spinner, no skeleton",
+  "load-failed": "status error 'Couldn’t reach the laptop. Check it is on, then reload.'",
+  "adding": "Add aria-disabled; text stays",
+  "added": "row appended; #new-todo cleared; meta and index count update; status saved 'Saved “X”.'",
+  "validation-error": "nothing sent; #new-todo aria-invalid, 2px destructive border, inline 'Type a todo first.' (aria-describedby) and the same in the status (error)",
+  "network-failed": "draft kept; status error 'Not saved. Couldn’t reach the laptop. Your todo is still in the box; press Add to try again.'; no automatic retry (one POST)",
+  "list-gone (add)": "lists reload; Inbox current; draft kept, not posted; status notice '“Home” was deleted on another device. Showing Inbox; your todo is still in the box.'",
+  "toggled": "tick and strike at once; PATCH; on 200 meta/count update; no status text for a tick",
+  "todo-gone": "current list reloads; row disappears; new rows from the other device show; status notice '“X” was deleted on another device.'",
+  "todo-deleted": "row removed; status saved 'Deleted “X”.'",
+  "filtered": "pressed moves at once; rows replaced when the reply arrives; only the latest filter's reply renders",
+  "empty-list": "EmptyState 'Nothing here yet' / 'Type a todo above and press Add.'; meta 'No todos yet'",
+  "empty-filter": "EmptyState per variant naming the list and its total",
+  "sheet-open (phone)": "aria-expanded=true; #list-panel shown under the masthead; page content hidden (main + sr-only h1 stay); status line stays",
+  "list-chosen": "sheet closes (phone); toggle, h1, meta show the list; aria-current moves; URL /lists/:id; only the latest list's todos render",
+  "list-added": "list appears in sorted position; current list unchanged; sheet stays open; #new-list cleared; status saved 'Added list “X”.'",
+  "list-duplicate": "lists reload; typed name kept in its field; status notice '“X” already exists.'",
+  "rename-open": "RenameForm replaces the actions; #rename-list prefilled and selected",
+  "renamed": "form closes; toggle, h1, index and URL show the new name; status saved 'Renamed to “X”.'",
+  "rename-cancelled": "form closes; nothing sent",
+  "delete-confirm": "ConfirmDialog 'Delete “X”?' with the list's total (not the filtered rows); rev noted",
+  "deleted": "dialog closes; list gone; Inbox current; status saved 'Deleted list “X” and its N todos.'",
+  "delete-conflict": "dialog closes; list stays current; lists and todos reload; status notice 'Not deleted. “X” changed on another device and now has N todos.'; next dialog names the new count",
+  "list-gone (other actions)": "lists reload; Inbox current; typed text kept (#new-todo, #new-list, #rename-list); status notice '“X” was deleted on another device. Showing Inbox.'",
+  "other network failure": "status error 'Not saved. Couldn’t reach the laptop.' + what was kept; nothing retried"
+ },
+ "planner_mapping": "Keys audience to states, and each direction's benefit and tradeoff, were copied by the planner from the designer's own fields so that review can read them (P4-G finding 86); no design content was added.",
+ "primary_task": "Open the app, pick a list, type a todo and press Add; later tick it done, filter to Active, delete it; create, rename and delete lists (product.md, User and journey)"
+}

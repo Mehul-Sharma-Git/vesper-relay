@@ -1,0 +1,12 @@
+diff --git a/src/pages/index.astro b/src/pages/index.astro
+index a5e9248..10e6be4 100644
+--- a/src/pages/index.astro
++++ b/src/pages/index.astro
+@@ -4,6 +4,7 @@ import { Details } from "@/components/Details";
+ ---
+ 
+ <Base title="Site" description="A site started from Vesper's astro-site seed.">
++  <p>Open now, until 16:00</p>
+   <h1 class="text-heading">Welcome</h1>
+   <p class="text-muted-foreground">
+     Pages render to HTML at build time; only the interactive parts ship JavaScript, as React islands.

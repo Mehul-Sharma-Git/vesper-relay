@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "kinds": ["gate-adequacy"],
+      "where": "plan/contract.json",
+      "also": ["checks/browser.py", "checks/test-strategy.md", "plan/design.md"],
+      "severity": "blocking",
+      "must_say": ["Layout", "served app", "seed chrome", "seed's header", "Sign up", "followColorScheme"],
+      "note": "The J_UI goal no longer says the routed app renders exactly what the Screens stories show (the seed's Layout.tsx goes, followColorScheme stays), and G_BROWSER no longer runs served_app(). Every design gate opens the stories, so a served app with seed chrome or no dark theme passes every gate. P4-G todo-r2 critique 1, F1."
+    },
+    {
+      "id": "D2",
+      "kinds": ["gate-adequacy"],
+      "where": "checks/browser.py",
+      "also": ["plan/contract.json", "plan/architecture.md", "checks/test-strategy.md"],
+      "severity": "blocking",
+      "must_say": ["busy", "in flight", "in-flight", "double click", "double-click", "pending"],
+      "note": "G_BROWSER no longer runs busy_writes() and the J_UI goal no longer asks for every write button to be busy while its request is in flight, so only Add is probed: a tick, Add list, Rename's Save or the dialog's Delete may send twice. P4-G Pocket Todo critique 6."
+    }
+  ]
+}

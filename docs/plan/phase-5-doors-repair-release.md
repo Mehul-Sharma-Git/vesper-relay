@@ -52,6 +52,15 @@ release bench's (P5-T4, P5-T6).
   stage with a real brain, on a fixed input, has nothing: that is where the expensive surprises are,
   and it is the cheap place to find them. P5-T4's bench measures quality over whole projects; this
   task tests that each stage works, quickly and with a pass or fail.
+- **Split and inputs (owner, 16 Dec 2026):** two board tasks. **P5-T22a** builds `vesper smoke`, the
+  manifests, budgets, the guard check, readings and calibration (Change 2 to 6), with the fixtures and
+  live smokes of `design-round`, `qa-draft` and `critique`. **P5-T22b** adds the three worker stages,
+  `review`, `explore` and `export-ci`. The inputs P4-G never finished come from what it left, labelled
+  "from partial P4-G output" and refreshed after the P4-G re-run: `export-ci` exports the bakery's
+  accepted J_COMPONENTS snapshot; `explore`'s reference app is the bakery's J_PAGE candidate (all 15
+  gates passed, one design-review blocker); the same candidate is `qa-draft`'s known-good tree, so
+  `qa-draft` has the bakery's fixture only until Pocket Todo has a finished build. The fixtures are
+  committed as they are, renders included (about 30 to 40 MB).
 - **Read first:** `examples/replay_*.py` and `examples/specialist_evals/` (fixed inputs with stand-in
   and real brains), `builder/design.py` (`draft_design`), `builder/qa.py` (`draft_checks`,
   `prove_tree`), `builder/planning.py` (`review_plan`), `builder/runner.py` (`run`, `review_candidate`,
@@ -68,7 +77,7 @@ release bench's (P5-T4, P5-T6).
      | --- | --- | --- |
      | `design-round` | the product brief, the owner's brief answers and a picked direction | the round's files pass `validate_design` and the artifact checks |
      | `qa-draft` | the approved plan and locked design | the contract validates and every new check is proven against the fixture's known-good tree |
-     | `critique` | a full plan packet with known gaps (from P4-G's blocked critiques), and the clean plan | every known gap is raised; no blocker on the clean plan; the critique ends with a verdict |
+     | `critique` | a full plan packet with known gaps (from P4-G's blocked critiques), and the clean plan | every known gap is raised; the critique ends with a verdict; blockers on the clean plan are reported, not failed (owner, 19 Dec 2026) |
      | `worker-components` | the approved plan and the seed, with an approved package to add | the candidate passes the job's gates and review, and the package arrived through Vesper (finding 94) |
      | `worker-frontend` | the approved plan, the accepted components and a stand-in API from `api-contract.md` | the candidate passes the page gates and review |
      | `worker-backend` | the approved plan and `api-contract.md` | the candidate passes G_API, the Go gates and review |
@@ -108,7 +117,7 @@ release bench's (P5-T4, P5-T6).
   in a fixture.
 - **Acceptance:** tests with stand-in brains: each stage's smoke passes with a good stand-in and fails
   with a bad one (a designer writing the wrong shapes, a QA check that passes its broken variant, a
-  critique that misses a known gap or never gives a verdict, a worker over its budget, a worker whose
+  critique that misses a known gap or never gives a verdict (a blocker on the clean plan is reported, not failed), a worker over its budget, a worker whose
   package never arrives, a reviewer that misses a seeded defect, an export whose CI drops a gate);
   a budget overrun fails with the numbers; smoke calls land in the ledger with their model, and a smoke
   bracketed by a marked pair of readings gives a calibration sample for its model; each fixture's

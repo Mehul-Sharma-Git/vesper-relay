@@ -1,0 +1,10 @@
+diff --git a/.storybook/preview.ts b/.storybook/preview.ts
+index 4f6d94c..0c28a73 100644
+--- a/.storybook/preview.ts
++++ b/.storybook/preview.ts
+@@ -1,4 +1,5 @@
+ import "../src/styles/index.css";
++import "../src/styles/missing.css";
+ 
+ import type { Preview } from "@storybook/react-vite";
+ 

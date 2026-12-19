@@ -128,14 +128,15 @@ def weighted_tokens(call):
     return round(value)
 
 
-def record_call(*, run, job, role, brain, start, end, counts, model=None):
+def record_call(*, run, job, role, brain, start, end, counts, model=None, turns=None):
     """Called once per AI call (``brains.launch``). ``model`` is the model the adapter reports;
-    the call is logged with the brain's own model when it names one, else with that (P4-T0)."""
+    the call is logged with the brain's own model when it names one, else with that (P4-T0).
+    ``turns`` is the agent turns the adapter reports, for a stage smoke's budget (P5-T22)."""
     return append({"kind": "call", "run": str(run) if run else None, "job": job, "role": role,
                    "brain": brain.name, "adapter": brain.adapter.name,
                    "account": ACCOUNTS.get(brain.adapter.name, brain.adapter.name),
                    "model": brain.model or model, "effort": brain.effort, "start": start, "end": end,
-                   "tokens": total_tokens(counts), "token_detail": counts or None})
+                   "tokens": total_tokens(counts), "token_detail": counts or None, "turns": turns})
 
 
 MARKS = ("before", "after")

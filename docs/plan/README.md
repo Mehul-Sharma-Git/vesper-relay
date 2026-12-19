@@ -36,7 +36,7 @@ then `/next-task`.
 
 1. **One task per session.** Pick the first task on the status board that is `todo`
    and whose dependencies are `done` (a `blocked` dependency counts as `done` only where
-   `00-context.md` says so: P4-G, for P5-T22, T23, T9, T10, T12, T11 and T13 only). If no `todo` task can start
+   `00-context.md` says so: P4-G, for P5-T22a, T22b, T23, T9, T10, T12, T11 and T13 only). If no `todo` task can start
    because the tasks left wait on a gate whose own dependencies are `done`, that gate is next:
    `/phase-gate`. Do not start a second task in the same session.
    Run the drift check below first.
@@ -231,13 +231,14 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-T13 | Runs survive a sleeping Mac; a timed-out review is retried (finding 71) | P3-G | S | done |
 | P4-T14 | Every framework and library choice put to the owner (a recommended set; owner, 6 Dec 2026) | P4-T6, P4-T7, P4-T8 | L | done |
 | P4-G | Phase 4 gate (re-run after P5-T13; `00-context.md`, "Phase 5 starts with P4-G blocked") | P4-T0..T14, P5-T13 | M | blocked (criterion 1 partial: bakery flow unfinished, Pocket Todo not measured; criteria 3 and 4 not measured: no Pocket Todo pages, no rating, no export; re-run both briefs after P5-T13, owner 15 Dec 2026) |
-| P5-T22 | Stage smoke tests on frozen fixtures (owner, 13 Dec 2026) | P4-G | L | todo |
-| P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22 | M | todo |
+| P5-T22a | Stage smokes, part 1: `vesper smoke`, budgets, calibration; design-round, qa-draft, critique (owner, 13 and 16 Dec 2026) | P4-G | L | done |
+| P5-T22b | Stage smokes, part 2: the three worker stages, review, explore, export-ci (owner, 16 Dec 2026) | P5-T22a | L | todo |
+| P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22b | M | todo |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
 | P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
-| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22 | L | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22b | L | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
 | P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
 | P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P4-G, P5-T13 | S | todo |
@@ -249,7 +250,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T21 | Facilities checks: the office is ready before long work | P5-T9, P5-T15 | S | todo |
 | P5-T2 | Packaging: Claude Code plugin, uv/pipx, sandbox image, `vesper open` | P4-G | M | todo |
 | P5-T3 | Automatic repair loop up to a pull request | P2-T2, P4-G | L | todo |
-| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10, P5-T22 | L | todo |
+| P5-T4 | Evaluation bench and scorecard (with model clearance) | P5-T1, P5-T2, P5-T9, P5-T10, P5-T22b | L | todo |
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-G, P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-G, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |

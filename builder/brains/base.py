@@ -109,6 +109,11 @@ class Adapter:
         adapter does not say (P4-T0). The ledger uses it when the brain names no model."""
         return
 
+    def turns(self, text):
+        """The agent turns the call took, from the same reply or log as ``usage``, or None when the
+        adapter does not say. A stage smoke's budget counts them (P5-T22)."""
+        return
+
     def environment(self, launcher, environ=None):
         """The variables the brain's process sees. A launcher logs in on its own side."""
         environ = os.environ if environ is None else environ

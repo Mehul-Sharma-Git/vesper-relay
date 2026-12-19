@@ -1,0 +1,13 @@
+diff --git a/src/styles/theme.css b/src/styles/theme.css
+index 2e3677c..558a142 100644
+--- a/src/styles/theme.css
++++ b/src/styles/theme.css
+@@ -6,7 +6,7 @@
+   --color-card-foreground: #18181b;
+   --color-popover: #ffffff;
+   --color-popover-foreground: #18181b;
+-  --color-primary: #1f2937;
++  --color-primary: #1f2938;
+   --color-primary-foreground: #fafafa;
+   --color-secondary: #f4f4f5;
+   --color-secondary-foreground: #18181b;

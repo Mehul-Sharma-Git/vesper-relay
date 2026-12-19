@@ -1,0 +1,68 @@
+---
+// The landing page (plan/design/screens/landing.html). Static HTML from J_COMPONENTS' components,
+// with the bakery's data from src/content/bakery.ts. Three islands hydrate: the status (strip and
+// rail line), today's row (rail table and phone week) and the cake enquiry.
+import { BakeShelf } from "@/components/BakeShelf";
+import { CakeSteps } from "@/components/CakeSteps";
+import { FindUs } from "@/components/FindUs";
+import { Intro } from "@/components/Intro";
+import { Rail } from "@/components/Rail";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SkipLink } from "@/components/SkipLink";
+import { bakes, cakeDefaults, cakeSizes, contact, findUs, flavours, site, week } from "@/content/bakery";
+import CakeIsland from "@/islands/CakeIsland";
+import StatusIsland from "@/islands/StatusIsland";
+import TodayIsland from "@/islands/TodayIsland";
+import Base from "@/layouts/Base.astro";
+---
+
+<Base title={site.title} description={site.description}>
+  <SkipLink />
+  <StatusIsland client:load variant="strip" days={week} contact={contact} className="min-[56.25rem]:hidden" />
+  <div class="min-[56.25rem]:grid min-[56.25rem]:grid-cols-[var(--spacing-rail)_minmax(0,1fr)]">
+    <Rail days={week} today={null} status={null} contact={contact} className="hidden min-[56.25rem]:block">
+      <StatusIsland client:load slot="statusLine" variant="line" days={week} contact={contact} />
+      <TodayIsland client:load slot="hoursTable" variant="table" days={week} />
+    </Rail>
+    <div class="min-w-0 px-gutter min-[56.25rem]:max-w-main min-[56.25rem]:px-gutter-wide">
+      <SiteHeader />
+      <main id="main" tabindex="-1">
+        <Intro title={site.tagline} lead={site.lead} />
+        <FindUs
+          contact={contact}
+          walk={findUs.walk}
+          directionsHref={findUs.directionsHref}
+          map={findUs.map}
+        />
+        <TodayIsland client:load variant="week" days={week} className="mt-xl min-[56.25rem]:sr-only" />
+        <BakeShelf categories={bakes} />
+        <section id="cakes" aria-labelledby="cakes-heading" data-region="cakes" class="pt-2xl pb-xs">
+          <div class="min-[56.25rem]:grid min-[56.25rem]:grid-cols-[4fr_7fr] min-[56.25rem]:items-start min-[56.25rem]:gap-2xl">
+            <div>
+              <div class="mb-md">
+                <h2 id="cakes-heading" class="text-heading-sm min-[56.25rem]:text-heading-lg">
+                  Celebration cakes
+                </h2>
+                <p class="mt-xs max-w-measure text-muted-foreground">
+                  Birthdays, weddings, leaving dos: baked to order.
+                </p>
+              </div>
+              <CakeSteps className="min-[56.25rem]:mt-lg" />
+            </div>
+            <CakeIsland
+              client:idle
+              sizes={cakeSizes}
+              flavours={flavours}
+              contact={contact}
+              bakery={site.name}
+              initialSize={cakeDefaults.size}
+              initialFlavour={cakeDefaults.flavour}
+            />
+          </div>
+        </section>
+      </main>
+      <SiteFooter days={week} contact={contact} tagline={site.tagline} />
+    </div>
+  </div>
+</Base>

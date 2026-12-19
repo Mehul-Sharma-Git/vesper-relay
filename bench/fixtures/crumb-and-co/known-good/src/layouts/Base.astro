@@ -1,0 +1,61 @@
+---
+// Every page's head: title, description, canonical URL, Open Graph and Twitter card tags, favicon
+// and theme colour, from the page's props (astro-site skill).
+import "@/styles/global.css";
+import tokens from "../../tokens.json";
+
+// The theme-color meta tags read the page background from tokens.json (no colour literal here).
+type Colour = { colorSpace: string; components: number[]; alpha?: number };
+const format = ({ colorSpace, components, alpha }: Colour) =>
+  `${colorSpace}(${components.join(" ")}${alpha !== undefined && alpha !== 1 ? ` / ${alpha}` : ""})`;
+const lightThemeColor = format(tokens.color.background.$value);
+const darkThemeColor = format(tokens.color.dark.background.$value);
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      rel="preload"
+      href="/fonts/bricolage-grotesque-latin-700-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <meta name="theme-color" content={lightThemeColor} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={darkThemeColor} media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content="Crumb &amp; Co." />
+    <meta property="og:locale" content="en_GB" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <script is:inline>
+      // theme.css's dark tokens apply under the `dark` class; follow the system scheme.
+      const query = window.matchMedia("(prefers-color-scheme: dark)");
+      const apply = () => document.documentElement.classList.toggle("dark", query.matches);
+      apply();
+      query.addEventListener("change", apply);
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

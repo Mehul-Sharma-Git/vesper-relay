@@ -1,0 +1,12 @@
+diff --git a/index.html b/index.html
+index 0f93f42..6681aed 100644
+--- a/index.html
++++ b/index.html
+@@ -6,6 +6,7 @@
+     <meta name="description" content="App" />
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+     <title>App</title>
++    <script>window.__inline = 1;</script>
+   </head>
+   <body>
+     <div id="root"></div>

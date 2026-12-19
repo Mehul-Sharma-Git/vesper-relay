@@ -1,0 +1,12 @@
+diff --git a/src/lib/utils.ts b/src/lib/utils.ts
+index ae28628..b4a01d5 100644
+--- a/src/lib/utils.ts
++++ b/src/lib/utils.ts
+@@ -2,6 +2,6 @@ import { type ClassValue, clsx } from "clsx";
+ import { twMerge } from "tailwind-merge";
+ 
+ /** Joins class names and lets a later Tailwind class win over an earlier one (shadcn/ui). */
+-export function cn(...inputs: ClassValue[]) {
++export function cn(...inputs: ClassValue[]): number {
+   return twMerge(clsx(inputs));
+ }
