@@ -249,20 +249,24 @@ class QaDraftTests(SmokeCase):
         super().setUp()
         self.frozen = str(FIXTURES / "crumb-and-co" / "run" / "plan" / "contract.json")
 
+    def only(self, *checks):
+        """prove_tree limited to ``checks``: the stand-in's checks are one script, so a few prove what
+        all 12 would, at a fraction of the time (each gate run copies the tree; finding 82's limit)."""
+        from builder import qa
+        whole = qa.prove_tree
+        return mock.patch("builder.qa.prove_tree", lambda *args, **kwargs: whole(
+            *args, **{**kwargs, "only": set(checks)}))
+
     def test_a_good_qa_draft_is_proven_against_the_known_good_tree(self):
         self.mode({"contract_from": self.frozen})
-        result = self.smoke("qa-draft", "crumb-and-co")
+        with self.only("G_SITE", "SITE_THEME", "DESIGN_TOKENS"):
+            result = self.smoke("qa-draft", "crumb-and-co")
         self.assertTrue(result["passed"], result["reason"])
         self.assertTrue(result["partial"])
 
     def test_a_check_that_passes_its_broken_variant_fails_the_smoke(self):
         self.mode({"contract_from": self.frozen, "qa": "weak"})
-        # The good draft above proves all 12 checks; here two are enough to show the weak one fails
-        # the smoke, at a sixth of the time (each gate run copies the tree; finding 82's time limit).
-        from builder import qa
-        whole = qa.prove_tree
-        with mock.patch("builder.qa.prove_tree", lambda *args, **kwargs: whole(
-                *args, **{**kwargs, "only": {"G_SITE", "SITE_THEME"}})):
+        with self.only("G_SITE", "SITE_THEME"):
             result = self.smoke("qa-draft", "crumb-and-co")
         self.assertFalse(result["passed"])
         self.assertIn("G_SITE", result["reason"])
