@@ -334,6 +334,30 @@ class DraftDesignTests(Base):
                 self.assertEqual(inventory(self.root / "plan"), before)
                 self.assertEqual((self.root / "seed" / "app.js").read_text(), "export {};\n")
 
+    def test_the_designer_is_told_the_shape_validate_design_checks(self):
+        # P5-T22a's live design-round smoke: the designer wrote browser_evidence as a list, which
+        # validate_design refuses; the prompt names every field it checks and its shape.
+        from builder.team import DESIGN_TEXT, validate_design
+        for field in (*DESIGN_TEXT, "directions", "states"):
+            self.assertIn(field, design.DRAFT_TASK)
+        self.assertIn("non-empty string", design.DRAFT_TASK)
+        validate_design(copy.deepcopy(DESIGN))
+        listed = {**copy.deepcopy(DESIGN), "browser_evidence": ["[verified] rendered at 375 and 1280 px"]}
+        with self.assertRaisesRegex(BuilderError, "browser_evidence"):
+            validate_design(listed)
+
+    def test_the_designer_is_told_the_token_value_formats(self):
+        # The second live smoke: the designer wrote color.background as "oklch(0.97 0.012 95)", a CSS
+        # string the 2025.10 format does not allow; the prompt gives each type's value format.
+        for words in ('"colorSpace"', '"components"', '{"value": 16, "unit": "px"}', '{"value": 200, "unit": "ms"}',
+                      "cubicBezier", "not CSS functions"):
+            self.assertIn(words, design.DRAFT_TASK)
+        tokens = copy.deepcopy(TOKENS)
+        design.validate_tokens(tokens)
+        tokens["color"]["background"] = {"$type": "color", "$value": "oklch(0.97 0.012 95)"}
+        with self.assertRaisesRegex(BuilderError, "not a valid color value"):
+            design.validate_tokens(tokens)
+
     def test_draft_design_is_refused_after_approval(self):
         write_design(self.root)
         self.approve()

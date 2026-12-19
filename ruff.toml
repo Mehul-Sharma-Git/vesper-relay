@@ -5,6 +5,8 @@ extend-exclude = [
   # Recorded evidence from the live Pocket Todo run (plan, gates, reference server): tests
   # read these files byte for byte as they were approved, so lint never rewrites them.
   "docs/plan/fixtures",
+  # Stage fixtures frozen from P4-G (P5-T22): the approved gates and candidates, kept as they were.
+  "bench/fixtures",
 ]
 
 [lint.per-file-ignores]

@@ -1,0 +1,12 @@
+diff --git a/index.html b/index.html
+index 0f93f42..679376d 100644
+--- a/index.html
++++ b/index.html
+@@ -9,6 +9,6 @@
+   </head>
+   <body>
+     <div id="root"></div>
+-    <script type="module" src="/src/main.tsx"></script>
++    <script type="module" src="/src/main.ts"></script>
+   </body>
+ </html>

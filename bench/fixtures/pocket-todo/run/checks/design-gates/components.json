@@ -1,0 +1,207 @@
+{
+  "$description": "Pocket Todo · Notebook. Every component J_COMPONENTS builds (with a Storybook story per variant and state) and J_UI composes. Ids and labels are design.md's. Mocks: plan/design/screens/*.html; tokens: plan/design/tokens.json; motion: plan/design/motion.json. Sources checked on 10 Dec 2026 against the shadcn registry (ui.shadcn.com/r/styles/new-york-v4/<name>.json) and the npm tarballs named below.",
+  "dependencies": {
+    "$description": "For the planner's `components` decision (plan/planning.json). Exact versions as resolved from npm on 10 Dec 2026. Install the scoped Radix packages, NOT the unified `radix-ui` package the shadcn CLI adds: `radix-ui` 1.8.4 depends on @radix-ui/react-dialog 1.3.4 -> react-remove-scroll -> react-style-singleton, which injects <style> (verified in the tarballs). So copy each registry file by hand (or run the CLI and then remove `radix-ui`) and change its import, as the seed's button already does.",
+    "add": [
+      { "package": "@radix-ui/react-checkbox", "version": "1.4.4", "licence": "MIT", "for": "Checkbox", "transitive": ["@radix-ui/utils 0.0.5", "@radix-ui/react-context 1.3.2", "@radix-ui/react-presence 1.1.13", "@radix-ui/react-use-size 1.1.7", "@radix-ui/react-primitive 2.2.3", "@radix-ui/react-compose-refs 1.1.7", "@radix-ui/react-use-is-hydrated 0.1.5", "@radix-ui/react-use-controllable-state 1.3.3"] },
+      { "package": "@radix-ui/react-label", "version": "2.1.20", "licence": "MIT", "for": "Label", "transitive": ["@radix-ui/react-primitive 2.2.3"] },
+      { "package": "lucide-react", "version": "1.89.0", "licence": "ISC", "for": "Icons: ChevronDown, Check, CircleCheck, CircleAlert, RefreshCw (components.json iconLibrary is already lucide)", "transitive": [] }
+    ],
+    "keep": [
+      { "package": "@radix-ui/react-slot", "version": "1.5.1 (seed pin; 1.5.3 is current)", "licence": "MIT", "for": "Button asChild (seed)" },
+      { "package": "class-variance-authority", "version": "0.7.1 (seed)", "for": "Button and Status variants" },
+      { "package": "clsx, tailwind-merge", "version": "seed", "for": "cn()" }
+    ],
+    "do_not_add": [
+      { "package": "radix-ui", "why": "Unified package; pulls in react-dialog and react-remove-scroll (injects <style>)" },
+      { "package": "@radix-ui/react-dialog, @radix-ui/react-alert-dialog (shadcn dialog, alert-dialog, sheet, drawer)", "why": "DialogOverlay wraps RemoveScroll -> RemoveScrollBar -> react-style-singleton document.createElement('style') (verified: @radix-ui/react-dialog 1.3.4 dist/index.mjs, react-remove-scroll 2.7.2 SideEffect.js, react-style-singleton 2.2.3 singleton.js). Replaced by ConfirmDialog (native <dialog>)" },
+      { "package": "react-aria-components", "why": "react-aria 3.54.0 injects <style> from usePress (every pressable, private/interactions/usePress.mjs:600) and usePreventScroll (private/overlays/usePreventScroll.mjs:104) unless a nonce exists; the CSP has none" },
+      { "package": "@radix-ui/react-toggle-group", "why": "type=single renders role=radio + aria-checked (1.2.4 dist line 155), but design.md requires three buttons with aria-pressed" },
+      { "package": "motion", "why": "All motion in motion.json is CSS transitions/keyframes in the built stylesheet; no JS animation library is needed" }
+    ]
+  },
+  "csp": "The app's CSP is `default-src 'self'; frame-ancestors 'none'`, so style-src is 'self': no <style> element, no style=\"\" attribute in markup, no remote font. React's `style` prop is applied through the CSSOM (element.style), which CSP does not govern [inferred from the CSP spec]; Radix Checkbox uses it for its hidden form input. G_BROWSER fails on any CSP violation in the console; QA's Storybook test should also assert `document.querySelectorAll('style').length === 0` with each component mounted and open.",
+  "components": {
+    "Button": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/button (already in seed: src/components/ui/button.tsx, button-variants.ts)",
+      "registry_dependencies": ["@radix-ui/react-slot@1.5.1 (seed)"],
+      "csp": "Radix Slot only merges props onto its child; it renders no <style> (verified: @radix-ui/react-slot 1.5.3 dist/index.mjs has no createElement('style') or RemoveScroll).",
+      "restyle": "Replace the seed's h-10/h-9/size-10 with min-h-target (44px) and min-w-target; font-semibold for filled, font-normal for quiet; radius rounded-md for filled and bordered, none for quiet; focus ring outline-3 outline-offset-2 outline-ring; transitions duration-fast ease-move on colour only (no scale, no lift: AP-18).",
+      "variants": ["primary", "secondary", "destructive", "quiet", "quiet-danger", "filter", "row-delete"],
+      "variant_use": {
+        "primary": "bg-primary text-primary-foreground. Add (#new-todo), Save (rename). One per form.",
+        "secondary": "bg-secondary border border-input. Add list, Cancel (rename and dialog).",
+        "destructive": "bg-destructive text-destructive-foreground (same oxblood as primary in Notebook). Only the dialog's 'Delete list'. Its meaning is carried by the words.",
+        "quiet": "No fill, text-meta, underline decoration-input underline-offset-4; hover decoration-current. 'Rename list'.",
+        "quiet-danger": "quiet + text-destructive. The header's 'Delete list'.",
+        "filter": "No fill; text-meta text-muted-foreground; border-b-3 transparent; aria-pressed=true -> text-foreground font-semibold border-primary. All, Active, Done.",
+        "row-delete": "No fill; text-sm text-muted-foreground; hover text-foreground underline. A todo's 'Delete' with aria-label 'Delete <title>'."
+      },
+      "sizes": ["default", "text"],
+      "size_use": {
+        "default": "min-h-target, px-lg (primary/destructive) or px-md (secondary)",
+        "text": "min-h-target min-w-target, px-sm (quiet), px-2xs (filter), px-xs (row-delete)"
+      },
+      "states": ["default", "hover", "focus-visible", "active", "pressed (filter only, aria-pressed)", "busy (aria-disabled while its request is in flight)"],
+      "state_spec": {
+        "busy": "While a POST/PATCH/DELETE started by this button is pending: aria-disabled=\"true\" (not disabled, so focus stays), clicks ignored, label unchanged; opacity stays 1. Prevents double submits (acceptance R5: one POST only).",
+        "disabled": "Not used: every control stays operable; empty input is answered with a message instead of a disabled Add."
+      }
+    },
+    "Input": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/input",
+      "registry_dependencies": [],
+      "csp": "Plain <input>; no Radix.",
+      "restyle": "min-h-target, px-sm, rounded-md, border border-input, bg-field, text-body (16px so iOS does not zoom). Focus: outline-3 outline-ring outline-offset-0 + border-ring. aria-invalid=true: border-2 border-destructive. Drop the registry's shadow-xs and ring-[3px]/50 classes (no translucent ring; the outline is the focus indicator).",
+      "variants": ["default"],
+      "sizes": ["default"],
+      "states": ["empty", "filled", "focus-visible", "invalid", "busy (form submitting; value kept)"],
+      "instances": {
+        "#new-todo": "label 'New todo', maxlength 200, autocomplete off, enterkeyhint 'done'",
+        "#new-list": "label 'New list', maxlength 40, autocomplete off",
+        "#rename-list": "label 'List name', maxlength 40, prefilled with the current name and selected on open"
+      }
+    },
+    "Label": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/label",
+      "registry_dependencies": ["@radix-ui/react-label@2.1.20"],
+      "csp": "Radix Label renders a <label> and only prevents text selection on double-click; no <style> (verified: @radix-ui/react-label 2.1.20 dist/index.mjs). Change the registry's `import { Label as LabelPrimitive } from \"radix-ui\"` to `import * as LabelPrimitive from \"@radix-ui/react-label\"`.",
+      "restyle": "block text-label (14px, 600) mb-2xs text-foreground. Always visible: no placeholder-only labels.",
+      "variants": ["default"],
+      "sizes": ["default"],
+      "states": ["default"]
+    },
+    "Checkbox": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/checkbox",
+      "registry_dependencies": ["@radix-ui/react-checkbox@1.4.4", "lucide-react@1.89.0 (Check)"],
+      "csp": "Radix Checkbox renders <button role=checkbox> plus, only inside a <form>, a hidden <input> positioned with the React style prop (CSSOM, allowed). No <style> element, no RemoveScroll (verified: @radix-ui/react-checkbox 1.4.4 dist/index.mjs). Todos are not in a form. Change the import from \"radix-ui\" to \"@radix-ui/react-checkbox\".",
+      "restyle": "Root: size-target (44x44 hit area), grid place-items-center, no border, transparent; -ml-[0.6875rem] so the 22px circle aligns with the column edge. Circle drawn by ::before: size 1.375rem rounded-full border-[1.5px] border-input bg-field; data-[state=checked]: bg-primary border-primary. Indicator: lucide Check size-3.5 stroke-3 text-primary-foreground. Focus-visible: the outline goes on the circle (::before), not the 44px box.",
+      "label": "Labelled by its title: <label for={checkboxId}> wrapping the title text (design.md: 'a checkbox labelled by its title'); clicking the title toggles.",
+      "variants": ["round"],
+      "sizes": ["default"],
+      "states": ["unchecked", "checked", "hover", "focus-visible", "busy (PATCH in flight: aria-disabled, tick already shown)"]
+    },
+    "ListToggle": {
+      "source": "custom",
+      "why_custom": "It is the phone headline itself (Notebook's signature) and must carry design.md's exact contract: id=list-toggle, aria-controls=list-panel pointing at the SAME <nav> that is the laptop sidebar. shadcn sheet/drawer would portal a second copy (and inject <style>); Radix Collapsible generates its own aria-controls id.",
+      "registry_dependencies": ["lucide-react@1.89.0 (ChevronDown)"],
+      "markup": "<button type=button id=list-toggle aria-expanded aria-controls=list-panel><span class=sr-only>List: </span><span>{current list name}</span><ChevronDown aria-hidden/></button> inside <header> (banner) before #list-panel. Hidden from 720px (wide:hidden).",
+      "look": "font-display text-display-phone (36px/1.1, 500), long names wrap (overflow-wrap:anywhere), 2px bottom border border-input (border-primary when expanded), chevron size-7 text-primary rotates 180deg when expanded.",
+      "variants": ["default"],
+      "sizes": ["default"],
+      "states": ["collapsed", "expanded", "focus-visible", "long-name (wraps to 2-3 lines)"],
+      "behaviour": "Click/Enter/Space toggles. Escape anywhere in the open sheet closes it and focuses the toggle. Choosing a list closes it and focuses the toggle (now showing the new name). Add list keeps it open (focus stays in #new-list, cleared). Saving a rename while it is open keeps it open."
+    },
+    "ListPanel": {
+      "source": "custom",
+      "why_custom": "shadcn sidebar renders a Sheet (Radix Dialog) on mobile (style injection) and brings cookies/shortcuts this app does not need; the panel is a <nav> with buttons, which no listed primitive models better.",
+      "registry_dependencies": [],
+      "parts": {
+        "nav": "<nav id=list-panel aria-label=Lists>. Phone: hidden unless open; open = in flow directly under the masthead, the page's content (all but the visually hidden h1) hidden, status line below it. From 720px: sticky full-height first column minmax(spacing-panel, 32%), border-r border-border, always visible.",
+        "brand": "<p> 'Pocket Todo' text-eyebrow uppercase text-muted-foreground; shown from 720px (the masthead shows it on the phone).",
+        "title": "<h2> 'Lists' text-eyebrow; visible in the phone sheet, visually hidden from 720px.",
+        "ListItem": "<button type=button> name + count; aria-current=\"true\" on the current list. font-display text-index (24px); text-muted-foreground, current text-foreground with a 3px primary underline (offset 6px) on the name; hover text-foreground + 1px underline in input colour. Count: text-count tabular-nums text-muted-foreground, sr text ', N active'. Phone: rows divided by border-border; wide: no rules.",
+        "NewListForm": "<form>: Label 'New list' + Input#new-list + Button secondary 'Add list'; Enter submits. Field and button wrap to two rows when the column is narrower than 10rem + button (720-1023px)."
+      },
+      "variants": ["sidebar (>=720px)", "sheet (<720px, open)"],
+      "sizes": ["default"],
+      "states": ["closed (phone)", "open (phone)", "loading (lists request pending: previous lists stay; no spinner)", "add-list busy", "add-list duplicate (409: name kept in #new-list, notice in status)", "long names wrap"]
+    },
+    "ListHeader": {
+      "source": "custom",
+      "why_custom": "Page composition of Notebook's headline: h1, a plain-language count and two quiet actions, or the rename form in their place.",
+      "registry_dependencies": [],
+      "parts": {
+        "h1": "Current list name. Phone: visually hidden (the toggle is the visible headline). From 720px: font-display text-display (64px/1.05, 400, -0.02em), wraps.",
+        "meta": "<p> text-meta text-muted-foreground: '{active} left of {total}', or 'No todos yet' at 0. Counts the whole list, never the filtered rows.",
+        "actions": "Button quiet 'Rename list' + Button quiet-danger 'Delete list', -ml-sm so the text aligns with the h1. Not rendered for Inbox.",
+        "RenameForm": "Replaces the actions while open: Label 'List name' + Input#rename-list (prefilled, selected) + Button primary 'Save' + Button secondary 'Cancel'. Phone: input full width, buttons on the next row; from 720px one row."
+      },
+      "variants": ["list", "inbox (no actions)"],
+      "sizes": ["default"],
+      "states": ["actions", "rename-open", "rename-busy", "rename-duplicate (409 'already': input keeps the typed text, notice in status, focus stays in input)", "rename-gone (404: Inbox becomes current, typed text kept per design.md, notice 'another device')"],
+      "behaviour": "Rename list -> form appears, focus in #rename-list with text selected. Enter/Save -> PATCH; on 200 form closes, focus returns to 'Rename list', status 'Renamed to “X”.'. Escape/Cancel -> closes without saving, focus to 'Rename list'."
+    },
+    "FilterBar": {
+      "source": "custom",
+      "why_custom": "Three shadcn Buttons (variant filter) in a role=group; shadcn toggle-group is rejected because Radix ToggleGroup single uses role=radio/aria-checked, not design.md's aria-pressed.",
+      "registry_dependencies": [],
+      "markup": "<div role=group aria-label=Filter> with Button filter ×3 (All, Active, Done), aria-pressed on each, exactly one true. Bottom rule border-b border-border; gap-lg.",
+      "variants": ["default"],
+      "sizes": ["default"],
+      "states": ["All pressed", "Active pressed", "Done pressed", "focus-visible", "request pending (pressed state moves at once; only the latest filter's reply is rendered, acceptance C7)"]
+    },
+    "AddTodoForm": {
+      "source": "custom",
+      "why_custom": "Composition: Label + Input#new-todo + Button primary 'Add' + inline FieldError.",
+      "registry_dependencies": ["lucide-react@1.89.0 (CircleAlert)"],
+      "parts": {
+        "FieldError": "<p id=new-todo-error> CircleAlert + text, text-meta font-medium text-destructive, mt-xs. Input gets aria-invalid=true aria-describedby=new-todo-error. Cleared on the next input event."
+      },
+      "variants": ["default"],
+      "sizes": ["default"],
+      "states": ["empty", "typing", "busy (POST in flight: Add aria-disabled, value kept)", "invalid (empty or whitespace title: nothing sent)", "network-failed (draft kept, one POST only, error in status)", "list-gone (404: Inbox current, draft kept, not posted, notice in status)"]
+    },
+    "TodoItem": {
+      "source": "custom",
+      "why_custom": "Composition: Checkbox + <label> title + Button row-delete, in a 3-column grid row (2.125rem | 1fr | auto) with border-b border-border; no card (AP-05).",
+      "registry_dependencies": [],
+      "look": "Title text-todo (17px/1.45), overflow-wrap:anywhere, py 0.6875rem so one line is 44px tall. Done: text-muted-foreground line-through decoration-input (state also carried by the checkbox's aria-checked and tick, not colour alone). Titles render as text (React children), never innerHTML.",
+      "variants": ["active", "done"],
+      "sizes": ["default"],
+      "states": ["active", "done", "long-title (wraps; Delete stays top-right)", "toggling (PATCH in flight)", "deleting (DELETE in flight: row stays until 204, then removed; no confirmation)", "gone (404: list reloads, row disappears, notice in status)"]
+    },
+    "EmptyState": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/empty (Empty, EmptyHeader, EmptyTitle, EmptyDescription only)",
+      "registry_dependencies": [],
+      "csp": "Plain <div>s; no Radix.",
+      "restyle": "Left-aligned, not centred; no dashed border, no icon tile (EmptyMedia unused). py-2xl, border-b border-border. Title font-display text-title; description text-body text-muted-foreground max-w-[34ch] text-pretty. Replaces the todos <ul> (data-region empty-state).",
+      "variants": ["empty-list", "empty-filter"],
+      "variant_copy": {
+        "empty-list": "Nothing here yet / Type a todo above and press Add.",
+        "empty-filter (Active)": "Nothing left to do in {list} / Choose All to see its {total} todo(s).",
+        "empty-filter (Done)": "Nothing done in {list} yet / Choose All to see its {total} todo(s)."
+      },
+      "sizes": ["default"],
+      "states": ["default"]
+    },
+    "StatusLine": {
+      "source": "custom",
+      "why_custom": "One persistent role=status region (design.md). shadcn alert uses role=alert and is meant per-message; sonner toasts disappear (brief must_avoid).",
+      "registry_dependencies": ["lucide-react@1.89.0 (CircleCheck, RefreshCw, CircleAlert)"],
+      "markup": "<footer> after <main> (a landmark, so it stays visible and announced while the phone sheet hides the page) holding <p id=status role=status>. The <p> always exists; empty = no text and no box (footer padding 0).",
+      "placement": "Directly under the todos; position:sticky bottom:0 so it stays on screen when the list is longer than the viewport. bg-background; phone: border-t border-border. From 720px: column 2 under the page.",
+      "variants": ["saved", "notice", "error"],
+      "variant_use": {
+        "saved": "CircleCheck text-primary + text-meta text-muted-foreground. 'Saved “X”.', 'Added list “X”.', 'Renamed to “X”.', 'Deleted “X”.', 'Deleted list “X” and its N todos.'",
+        "notice": "bg-notice, border-l-4 border-notice-border, rounded-sm, p-sm, RefreshCw in notice-border, text-foreground; lead in <strong>. Another device / already: 'Not deleted. “Work” changed on another device and now has 5 todos.', '“Home” was deleted on another device. Showing Inbox; your todo is still in the box.', '“Garage” already exists.'",
+        "error": "bg-danger-surface, border-l-4 border-destructive, CircleAlert text-destructive, text-foreground. 'Type a todo first.', 'Not saved. Couldn’t reach the laptop. Your todo is still in the box; press Add to try again.'"
+      },
+      "sizes": ["default"],
+      "states": ["empty", "saved", "notice", "error"],
+      "behaviour": "A message stays until the next action replaces it (no timeout). Each new message replaces the text in place so the live region announces it once. Never colour alone: icon + wording ('Not deleted.', 'Not saved.')."
+    },
+    "ConfirmDialog": {
+      "source": "custom",
+      "why_custom": "The listed source (shadcn alert-dialog on Radix) injects a <style> element through its overlay's scroll lock, and React Aria's Modal does the same through usePreventScroll/usePress (both verified in the package source). The native <dialog> with showModal() gives modality, inert background, top-layer stacking, Escape, ::backdrop and focus placement with no JS styling at all.",
+      "registry_dependencies": [],
+      "csp": "No <style>: backdrop via ::backdrop, scroll lock via a stylesheet rule `html:has(dialog[open]) { overflow: hidden }` in src/styles/index.css, enter animation via @starting-style.",
+      "markup": "<dialog role=alertdialog aria-labelledby=confirm-title aria-describedby=confirm-text> <h2 id=confirm-title>Delete “{name}”?</h2> <p id=confirm-text>This deletes the list and its {N todo(s)}. You can’t undo this.</p> (N = 0: 'This deletes the empty list.') Cancel (secondary, autoFocus) then 'Delete list' (destructive). Rendered once in the app root; opened with showModal() via a ref.",
+      "look": "bg-popover border border-input rounded-lg shadow-dialog p-lg, w-[calc(100%-2*md)] max-w-dialog; title font-display text-title; text text-body text-pretty; actions right-aligned, wrap on narrow screens. ::backdrop bg-backdrop.",
+      "variants": ["delete-list"],
+      "sizes": ["default"],
+      "states": ["closed", "open (focus on Cancel)", "confirming (DELETE in flight: both buttons aria-disabled, dialog stays)", "closed after 204 (Inbox current, focus to #list-toggle on phone / the Inbox list item from 720px, status 'Deleted list …')", "closed after 409 (list stays, lists+todos reload, focus returns to 'Delete list', notice in status)", "closed after 404 (Inbox current, notice 'another device')", "cancelled (Cancel, Escape or backdrop click: nothing sent, focus returns to 'Delete list')"],
+      "behaviour": "Captures the list's rev and total when it opens and sends that rev. Focus return is done explicitly in the close handler (do not rely on the browser's)."
+    }
+  },
+  "icons": {
+    "source": "lucide-react@1.89.0 (ISC)",
+    "set": { "ChevronDown": "list toggle", "Check": "checkbox tick", "CircleCheck": "status saved", "RefreshCw": "status notice (another device / already)", "CircleAlert": "status error, field error" },
+    "rules": "aria-hidden on every icon; size-[1.125rem] stroke-2 by default; the meaning always also in text."
+  }
+}

@@ -1,0 +1,11 @@
+diff --git a/src/lib/utils.ts b/src/lib/utils.ts
+index ae28628..2968604 100644
+--- a/src/lib/utils.ts
++++ b/src/lib/utils.ts
+@@ -5,3 +5,6 @@ import { twMerge } from "tailwind-merge";
+ export function cn(...inputs: ClassValue[]) {
+   return twMerge(clsx(inputs));
+ }
++
++/** The longest list name the API accepts (api-contract.md). */
++export const LIST_NAME_MAX: number = "40";

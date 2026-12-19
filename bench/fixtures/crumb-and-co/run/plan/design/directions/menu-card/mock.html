@@ -1,0 +1,179 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crumb &amp; Co. · Bakery on Alder Lane, Riverside (Direction B · Menu card mock)</title><style>@font-face{font-family:'Fraunces';src:url('../../fonts/fraunces-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Fraunces';src:url('../../fonts/fraunces-latin-600-normal.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'Fraunces';src:url('../../fonts/fraunces-latin-400-italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Newsreader';src:url('../../fonts/newsreader-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Newsreader';src:url('../../fonts/newsreader-latin-600-normal.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+:root{
+ --bg:oklch(0.965 0.02 90);--surface:oklch(0.985 0.012 90);--sunk:oklch(0.93 0.025 85);
+ --text:oklch(0.24 0.03 40);--muted:oklch(0.44 0.035 45);--border:oklch(0.78 0.03 70);--rule:oklch(0.24 0.03 40);
+ --accent:oklch(0.43 0.13 25);--accent-hover:oklch(0.37 0.12 25);--on-accent:oklch(0.98 0.012 90);--accent-text:oklch(0.43 0.13 25);
+ --open:oklch(0.45 0.10 150);--today:oklch(0.91 0.05 85);
+ --map-ground:oklch(0.95 0.02 90);--map-water:oklch(0.88 0.03 220);--map-rail:oklch(0.24 0.03 40);--map-block:oklch(0.90 0.025 85);
+ --map-line:oklch(0.24 0.03 40);--map-road:oklch(0.985 0.012 90);--map-route:oklch(0.43 0.13 25);--map-shop:oklch(0.43 0.13 25);--map-pin:oklch(0.24 0.03 40);
+ --map-label:oklch(0.24 0.03 40);--map-on-shop:oklch(0.98 0.012 90);
+ --r-sm:2px;--r-md:3px;--r-full:999px;
+ color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+ --bg:oklch(0.20 0.018 45);--surface:oklch(0.24 0.02 45);--sunk:oklch(0.28 0.022 45);
+ --text:oklch(0.92 0.02 85);--muted:oklch(0.76 0.03 75);--border:oklch(0.42 0.03 55);--rule:oklch(0.86 0.02 85);
+ --accent:oklch(0.80 0.11 70);--accent-hover:oklch(0.86 0.10 75);--on-accent:oklch(0.21 0.02 45);--accent-text:oklch(0.82 0.11 70);
+ --open:oklch(0.80 0.12 150);--today:oklch(0.32 0.05 70);
+ --map-ground:oklch(0.25 0.02 45);--map-water:oklch(0.33 0.04 230);--map-rail:oklch(0.86 0.02 85);--map-block:oklch(0.31 0.02 45);
+ --map-line:oklch(0.86 0.02 85);--map-road:oklch(0.40 0.02 45);--map-route:oklch(0.80 0.11 70);--map-shop:oklch(0.80 0.11 70);--map-pin:oklch(0.92 0.02 85);
+ --map-label:oklch(0.92 0.02 85);--map-on-shop:oklch(0.21 0.02 45);
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 1.125rem/1.5 'Newsreader',serif}
+a{color:var(--accent-text);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.skip{position:absolute;left:16px;top:-60px;background:var(--surface);padding:10px 14px}
+.skip:focus{top:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1140px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:'Fraunces',serif;font-weight:400;margin:0;line-height:1.1}
+.label{font:600 .8125rem/1.2 'Newsreader',serif;text-transform:uppercase;letter-spacing:.14em}
+header.site .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px;min-height:56px}
+header.site .est{color:var(--muted);font-style:italic}
+nav ul{display:flex;list-style:none;margin:0;padding:0}
+nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 9px;color:var(--text);text-decoration:none}
+nav a:hover{text-decoration:underline}
+.mast{border-top:4px double var(--rule);border-bottom:4px double var(--rule);text-align:center;padding:18px 0 16px}
+.mast h1{font-size:clamp(3rem,2rem + 6vw,6.5rem);font-weight:600;letter-spacing:-.02em;line-height:1}
+.mast .addr{margin:6px 0 0;color:var(--muted)}
+.state{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--rule);font-size:1.125rem}
+.state .open{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.state .dot{width:10px;height:10px;border-radius:var(--r-full);background:var(--open)}
+.state a{min-height:44px;display:inline-flex;align-items:center}
+.statement{font:italic 400 clamp(1.6rem,1.2rem + 2vw,2.6rem)/1.2 'Fraunces',serif;margin:28px 0 8px;max-width:22ch}
+.what{color:var(--muted);margin:0 0 28px;max-width:52ch}
+.spread{display:grid;gap:40px;padding-bottom:40px}
+.menu-group{margin-bottom:22px}
+.menu-group h3{display:flex;align-items:baseline;gap:10px;font-size:1.5rem;border-bottom:1px solid var(--rule);padding-bottom:6px;margin-bottom:6px}
+.menu-group h3 small{font:italic 400 1rem 'Newsreader',serif;color:var(--muted)}
+.item{padding:8px 0}
+.item .name{font-weight:600;overflow-wrap:anywhere}
+.item .desc{color:var(--muted);font-style:italic;font-size:1rem}
+.bakes-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:18px}
+.bakes-head h2,.col h2,.cakes h2{font-size:clamp(2rem,1.6rem + 1.6vw,2.75rem)}
+.bakes-head p{margin:0;color:var(--muted);font-style:italic}
+.leader{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums lining-nums}
+.leader .dots{flex:1;min-width:2ch;border-bottom:2px dotted var(--border);transform:translateY(-5px)}
+.col h2{font-size:1.75rem;margin-bottom:10px}
+.hours{list-style:none;margin:0;padding:0}
+.hours li{padding:6px 8px;margin:0 -8px}
+.hours li.today{background:var(--today);font-weight:600}
+.hours .t{font:600 .75rem 'Newsreader',serif;text-transform:uppercase;letter-spacing:.12em;margin-left:6px}
+.note{font-size:1rem;color:var(--muted);font-style:italic;margin:10px 0 0}
+.col section+section{border-top:1px solid var(--rule);margin-top:24px;padding-top:20px}
+.col .map{display:block;width:100%;height:auto;border:1px solid var(--rule);margin:12px 0}
+.map-label{font:600 22px 'Newsreader',serif;fill:var(--map-label)}
+.map-small{font:600 18px 'Newsreader',serif;fill:var(--map-label);letter-spacing:.08em}
+.map-shop-label{fill:var(--map-on-shop)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:var(--r-md);font:600 1.0625rem 'Newsreader',serif;text-decoration:none;border:2px solid var(--rule);color:var(--text)}
+.btn:hover{background:var(--sunk)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.cakes{border-top:4px double var(--rule);padding:36px 0 40px}
+.cakes .intro{display:grid;gap:14px;margin-bottom:24px}
+.cakes .intro p{margin:0}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:2.2rem 1fr;gap:6px}
+.steps li:before{counter-increment:s;content:counter(s) '.';font:italic 400 1.75rem/1 'Fraunces',serif;color:var(--accent-text)}
+.steps b{display:block}
+.steps span{color:var(--muted);font-style:italic;font-size:1rem}
+.notice{display:inline-block;border:2px solid var(--rule);padding:6px 12px;font-weight:600;margin:14px 0 0}
+.cake-form{display:grid;gap:28px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;margin-bottom:8px}
+.choice{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 10px;margin:0 -10px;cursor:pointer;border-radius:var(--r-sm)}
+.choice:hover{background:var(--sunk)}
+.choice:has(input:checked){background:var(--today)}
+.choice:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:1px}
+.choice input{width:20px;height:20px;margin:0;accent-color:var(--accent);flex:none}
+.choice .leader{flex:1}
+.choice small{color:var(--muted);font-style:italic;font-size:1rem}
+.preview{color:var(--muted);font-style:italic;font-size:1rem;margin:10px 0 0}
+footer{border-top:4px double var(--rule);padding:28px 0 44px;text-align:center}
+footer p{margin:4px 0}
+footer .fm{font:600 1.75rem 'Fraunces',serif}
+@media (min-width:760px){
+ .spread{grid-template-columns:8fr 4fr;gap:56px}
+ .spread .col{border-left:1px solid var(--rule);padding-left:32px}
+ .menu-cols{display:grid;grid-template-columns:1fr 1fr;column-gap:36px}
+ .menu-cols .wide{grid-column:1 / -1}
+ .cakes .intro{grid-template-columns:4fr 8fr;gap:40px;align-items:start}
+ .steps{grid-template-columns:repeat(3,1fr);gap:24px}
+ .cake-form{grid-template-columns:1fr 1fr;gap:56px}
+}
+@media (max-width:400px){.wrap{padding:0 16px}}
+</style></head><body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="site" data-region="header"><div class="wrap"><span class="est">Est. 2014</span>
+<nav aria-label="Sections"><ul><li><a href="#hours">Hours</a></li><li><a href="#find">Find us</a></li><li><a href="#cakes">Cakes</a></li></ul></nav></div></header>
+<main id="main"><div class="wrap">
+<div class="mast" data-region="masthead"><h1>Crumb &amp; Co.</h1><p class="addr">14 Alder Lane, Riverside</p></div>
+<p class="state" role="status" data-region="status-line"><span class="open"><span class="dot" aria-hidden="true"></span>Open now, until 16:00</span><a href="#hours">See the week</a></p>
+<p class="statement" data-region="statement">Bread, buns and cakes, baked on Alder Lane since 2014.</p>
+<p class="what">Sourdough loaves, morning buns and pastry, seasonal tarts, and whole cakes to order.</p>
+<div class="spread">
+ <section id="bakes" aria-labelledby="bakes-h" data-region="bakes"><div class="bakes-head"><h2 id="bakes-h">Today's bakes</h2><p>Baked every morning. They sell out, often by early afternoon.</p></div>
+  <div class="menu-cols"><div class="menu-group"><h3>Loaves<small>sourdough, long-fermented</small></h3><div class="item"><div class="name">Country white</div><div class="desc">our everyday loaf, open crumb</div></div><div class="item"><div class="name">Seeded rye</div><div class="desc">sunflower, pumpkin and linseed</div></div><div class="item"><div class="name">Spelt</div><div class="desc">nutty, a little sweet</div></div></div><div class="menu-group"><h3>Buns &amp; pastry<small>from 7:30</small></h3><div class="item"><div class="name">Cardamom bun</div><div class="desc">knotted, sugar-crusted</div></div><div class="item"><div class="name">Almond croissant</div><div class="desc">twice-baked, frangipane</div></div><div class="item"><div class="name">Pain au chocolat</div><div class="desc">two bars of dark chocolate</div></div></div><div class="menu-group wide"><h3>Tarts &amp; slices<small>this season</small></h3><div class="item"><div class="name">Rhubarb and blood orange frangipane tart</div><div class="desc">by the slice or whole</div></div><div class="item"><div class="name">Clementine and almond slice</div><div class="desc">gluten-free</div></div></div></div></section>
+ <div class="col">
+  <section id="hours" aria-labelledby="hours-h" data-region="hours"><h2 id="hours-h">Hours</h2><ul class="hours"><li><span class="leader"><span>Monday</span><span class="dots" aria-hidden="true"></span><span>Closed</span></span></li><li><span class="leader"><span>Tuesday</span><span class="dots" aria-hidden="true"></span><span>7:30–16:00</span></span></li><li><span class="leader"><span>Wednesday</span><span class="dots" aria-hidden="true"></span><span>7:30–16:00</span></span></li><li class="today"><span class="leader"><span>Thursday<span class=t>Today</span></span><span class="dots" aria-hidden="true"></span><span>7:30–16:00</span></span></li><li><span class="leader"><span>Friday</span><span class="dots" aria-hidden="true"></span><span>7:30–16:00</span></span></li><li><span class="leader"><span>Saturday</span><span class="dots" aria-hidden="true"></span><span>8:00–15:00</span></span></li><li><span class="leader"><span>Sunday</span><span class="dots" aria-hidden="true"></span><span>8:00–13:00</span></span></li></ul><p class="note">Bank holiday hours vary: ring us to check.</p></section>
+  <section id="find" aria-labelledby="find-h" data-region="find-us"><h2 id="find-h">Find us</h2><p style="margin:0"><b>14 Alder Lane, Riverside</b></p>
+  <svg class="map" viewBox="0 0 640 320" role="img" aria-labelledby="map-b">
+<title id="map-b">Map: from Riverside station, left along Alder Lane to Crumb &amp; Co. at number 14, about two minutes on foot.</title>
+<rect width="640" height="320" fill="var(--map-ground)"/>
+<path d="M0 282 C160 262 300 306 460 286 S640 274 640 274 V320 H0Z" fill="var(--map-water)"/>
+<rect x="0" y="34" width="640" height="14" fill="var(--map-rail)"/>
+<rect x="48" y="62" width="200" height="58" rx="6" fill="var(--map-block)" stroke="var(--map-line)" stroke-width="2"/>
+<text x="148" y="100" text-anchor="middle" class="map-label">Riverside stn</text>
+<path d="M0 196 H640" stroke="var(--map-road)" stroke-width="40"/>
+<path d="M148 120 V196" stroke="var(--map-road)" stroke-width="28"/>
+<text x="560" y="204" text-anchor="middle" class="map-small">ALDER LANE</text>
+<rect x="262" y="228" width="86" height="40" fill="var(--map-block)"/><rect x="364" y="228" width="110" height="40" fill="var(--map-block)"/><rect x="490" y="228" width="130" height="40" fill="var(--map-block)"/>
+<rect x="262" y="124" width="70" height="48" fill="var(--map-block)"/><rect x="530" y="124" width="90" height="48" fill="var(--map-block)"/>
+<path d="M148 126 V196 H424" fill="none" stroke="var(--map-route)" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 13"/>
+<rect x="352" y="124" width="150" height="48" rx="4" fill="var(--map-shop)"/>
+<text x="427" y="155" text-anchor="middle" class="map-label map-shop-label">Crumb &amp; Co.</text>
+<circle cx="427" cy="196" r="11" fill="var(--map-pin)" stroke="var(--map-ground)" stroke-width="4"/>
+<text x="196" y="250" class="map-small">2 min walk</text>
+</svg><p style="margin:0;font-size:1rem">Two minutes from Riverside station: out of the main exit, turn left onto Alder Lane, and we are at number 14, opposite the post box.</p>
+  <div class="actions"><a class="btn primary" href="https://www.openstreetmap.org/directions?to=51.5000%2C-0.1000" target="_blank" rel="noopener">Get directions<span class="sr"> (opens in a new tab)</span></a></div></section>
+ </div>
+</div>
+<section class="cakes" id="cakes" aria-labelledby="cakes-h" data-region="cakes">
+ <div class="intro"><div><h2 id="cakes-h">Celebration cakes</h2><p class="notice">At least 10 days' notice</p></div><ol class="steps" data-region="cake-steps"><li><div><b>Choose a size and flavour</b><span>Sizes and starting prices are below.</span></div></li><li><div><b>Tell us the date and message</b><span>By email or phone, at least 10 days ahead.</span></div></li><li><div><b>Confirm and pay a deposit</b><span>In the shop or by phone, and the cake goes in the book.</span></div></li></ol></div>
+ <form class="cake-form" data-cake data-region="cake-enquiry" onsubmit="return false">
+  <fieldset><legend class="label">Size</legend><label class="choice"><input type="radio" name="size" value="6" data-label="6-inch"><span class="leader"><span>6-inch <small>serves 8–10</small></span><span class="dots" aria-hidden="true"></span><span>from £32</span></span></label><label class="choice"><input type="radio" name="size" value="8" data-label="8-inch" checked><span class="leader"><span>8-inch <small>serves 14–18</small></span><span class="dots" aria-hidden="true"></span><span>from £44</span></span></label><label class="choice"><input type="radio" name="size" value="10" data-label="10-inch"><span class="leader"><span>10-inch <small>serves 22–28</small></span><span class="dots" aria-hidden="true"></span><span>from £60</span></span></label></fieldset>
+  <div><fieldset><legend class="label">Flavour</legend><label class="choice"><input type="radio" name="flavour" value="Vanilla and raspberry"><span>Vanilla and raspberry</span></label><label class="choice"><input type="radio" name="flavour" value="Chocolate and salted caramel"><span>Chocolate and salted caramel</span></label><label class="choice"><input type="radio" name="flavour" value="Lemon and elderflower" checked><span>Lemon and elderflower</span></label><label class="choice"><input type="radio" name="flavour" value="Carrot and walnut"><span>Carrot and walnut</span></label></fieldset>
+  <div class="actions" style="margin-top:20px"><a class="btn primary" data-cake-link href="mailto:hello@crumbandco.example?subject=Cake%20enquiry%3A%208-inch%20lemon%20and%20elderflower&amp;body=Hello%20Crumb%20%26%20Co.%2C%0A%0AI%27d%20like%20to%20ask%20about%20a%208-inch%20lemon%20and%20elderflower%20cake.%0ADate%20wanted%3A%20%0AMessage%20on%20the%20cake%3A%20%0AMy%20phone%20number%3A%20%0A%0AThank%20you">Email us about a cake</a><a class="btn" href="tel:+441632960418">Call 01632 960 418</a></div>
+  <p class="preview" data-cake-preview aria-live="polite">Your email will start: 8-inch lemon and elderflower cake.</p></div>
+ </form>
+</section>
+</div></main>
+<footer data-region="footer"><div class="wrap"><p class="fm">Crumb &amp; Co.</p><p>14 Alder Lane, Riverside · <a href="tel:+441632960418">01632 960 418</a> · <a href="mailto:hello@crumbandco.example">hello@crumbandco.example</a></p>
+<p>Tue–Fri 7:30–16:00 · Sat 8:00–15:00 · Sun 8:00–13:00 · Mon closed</p></div></footer>
+<script>
+(() => {
+  const form = document.querySelector('[data-cake]');
+  if (!form) return;
+  const link = document.querySelector('[data-cake-link]');
+  const preview = document.querySelector('[data-cake-preview]');
+  const update = () => {
+    const size = form.querySelector('input[name=size]:checked');
+    const flavour = form.querySelector('input[name=flavour]:checked');
+    const s = size ? size.dataset.label : 'celebration';
+    const f = flavour ? flavour.value.toLowerCase() : '';
+    const subject = 'Cake enquiry: ' + s + ' ' + f;
+    const body = "Hello Crumb & Co.,\n\nI'd like to ask about a " + s + ' ' + f + ' cake.\nDate wanted: \nMessage on the cake: \nMy phone number: \n\nThank you';
+    link.href = 'mailto:hello@crumbandco.example?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    if (preview) preview.textContent = 'Your email will start: ' + s + ' ' + f + ' cake.';
+  };
+  form.addEventListener('change', update);
+  update();
+})();
+</script></body></html>

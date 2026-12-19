@@ -234,6 +234,44 @@ def repair_result(runner, args):
     return result
 
 
+def smoke_command(args):
+    """`vesper smoke STAGE | --all` (P5-T22): the stage's brain from the flag or [roles], readings
+    asked of the owner around each smoke, the reserve from the config."""
+    from builder import smoke
+    from builder.brains import load_settings
+    require((args.stage is None) == args.all, "Name one STAGE or pass --all")
+    require(not (args.all and args.fixture), "--fixture names one stage's fixture; not with --all")
+    settings = load_settings()
+    flag = chosen(args)
+
+    def brain_for(stage):
+        role = smoke.STAGES[stage]
+        selection = Selection(worker=flag, reviewer=flag, settings=settings)
+        return selection.reviewer() if role == "reviewer" else selection.worker(role)
+
+    launcher, trust_host = resolve_boundary(args)
+    reserve = settings.get("limits.reserve_percent", 25)
+    readings = None if args.no_readings else smoke.ask_reading
+    if args.all:
+        from builder.usage import entries
+        found = smoke.fixtures()
+        print(smoke.render_estimate(smoke.estimate(found, brain_for, entries())), file=sys.stderr)
+        stages = list(dict.fromkeys(item["stage"] for item in found))
+    else:
+        stages = [args.stage]
+    results = []
+    for stage in stages:
+        require(stage in smoke.STAGES, f"The {stage} smoke comes in {smoke.LATER.get(stage)}")
+        smoke.select(stage, args.fixture)
+        servers = servers_for("designer", settings) if stage == "design-round" else ()
+        results.append(smoke.run(stage, args.fixture, brain=brain_for(stage), launcher=launcher,
+                                 trust_host=trust_host, readings=readings, reserve=reserve,
+                                 ignore_limits=args.ignore_limits, servers=servers))
+    if not args.all:
+        return results[0]
+    return {"passed": all(item["passed"] for item in results), "smokes": results}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="Path to a Vesper run")
@@ -266,6 +304,9 @@ def main():
     boundary_options(drafting)
     drafting.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                           help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    drafting.add_argument("--known-good", type=Path, metavar="PATH",
+                          help="A known-good solution outside the run: QA sees it read-only and writes its "
+                          "broken variants against it, for prove-checks --against PATH")
     designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
                                     "over a copy of plan/, before approval")
     brain_options(designing)
@@ -273,6 +314,20 @@ def main():
     designing.add_argument("--task", help="The owner's note for this round (for example the direction they picked)")
     designing.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
                            help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    from builder.smoke import LATER, STAGES
+    smoking = commands.add_parser("smoke", help="Run one stage of the process on a frozen fixture with the "
+                                  "configured brain, and report pass or fail against its budget (P5-T22)")
+    smoking.add_argument("stage", nargs="?", choices=(*STAGES, *LATER), metavar="STAGE",
+                         help="One of: " + ", ".join(STAGES))
+    smoking.add_argument("--fixture", metavar="NAME", help="The fixture's project, for example pocket-todo "
+                         "(default: the stage's first fixture)")
+    smoking.add_argument("--all", action="store_true", help="Run every stage once, after printing the estimate")
+    brain_options(smoking)
+    boundary_options(smoking)
+    smoking.add_argument("--ignore-limits", action="store_true",
+                         help="Start even where the reserve guard would refuse (each limit crossed is noted)")
+    smoking.add_argument("--no-readings", action="store_true",
+                         help="Do not ask for plan readings around the smoke (no calibration sample)")
     rendering = commands.add_parser("render", help="Screenshot a page or URL at each width and theme (PNGs)")
     rendering.add_argument("target", metavar="PATH_OR_URL", help="An .html file, a folder with index.html, "
                            "or an http(s) URL")
@@ -418,7 +473,8 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout)
+                result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                      known_good=args.known_good)
         elif args.command == "draft-design":
             from builder.design import draft_design
             require(args.project, "Pass --project PATH before the command")
@@ -429,6 +485,10 @@ def main():
                 launcher, trust_host = resolve_boundary(args)
                 result = draft_design(runner, brain, launcher, trust_host, timeout=args.timeout, task=args.task,
                                       servers=servers_for("designer", selection.values()))
+        elif args.command == "smoke":
+            result = smoke_command(args)
+            print(json.dumps(result, indent=2))
+            return 0 if result["passed"] else 1
         elif args.command == "render":
             from builder.design import render as render_page
             from builder.sandbox import Sandbox

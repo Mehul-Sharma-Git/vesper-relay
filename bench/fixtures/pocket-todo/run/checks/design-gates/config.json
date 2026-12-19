@@ -1,0 +1,80 @@
+{
+  "source": [
+    "src",
+    "index.html"
+  ],
+  "token_files": [
+    "src/styles/theme.css"
+  ],
+  "build": [
+    "pnpm",
+    "run",
+    "build-storybook"
+  ],
+  "serve": "storybook-static",
+  "dark_class": null,
+  "widths": [
+    375,
+    1280
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "settle_ms": 500,
+  "storybook": {
+    "build": [
+      "pnpm",
+      "run",
+      "build-storybook"
+    ],
+    "out": "storybook-static"
+  },
+  "screens": {
+    "main": {
+      "path": "/iframe.html?id=screens-main--default&viewMode=story",
+      "mock": "mocks/main.html",
+      "threshold": 0.05
+    },
+    "empty-list": {
+      "path": "/iframe.html?id=screens-empty-list--default&viewMode=story",
+      "mock": "mocks/empty-list.html",
+      "threshold": 0.05
+    },
+    "empty-filter": {
+      "path": "/iframe.html?id=screens-empty-filter--default&viewMode=story",
+      "mock": "mocks/empty-filter.html",
+      "threshold": 0.05
+    },
+    "list-menu-open": {
+      "path": "/iframe.html?id=screens-list-menu-open--default&viewMode=story",
+      "mock": "mocks/list-menu-open.html",
+      "threshold": 0.05
+    },
+    "rename-open": {
+      "path": "/iframe.html?id=screens-rename-open--default&viewMode=story",
+      "mock": "mocks/rename-open.html",
+      "threshold": 0.05
+    },
+    "delete-dialog": {
+      "path": "/iframe.html?id=screens-delete-dialog--default&viewMode=story",
+      "mock": "mocks/delete-dialog.html",
+      "threshold": 0.05
+    },
+    "validation-error": {
+      "path": "/iframe.html?id=screens-validation-error--default&viewMode=story",
+      "mock": "mocks/validation-error.html",
+      "threshold": 0.05
+    },
+    "network-error": {
+      "path": "/iframe.html?id=screens-network-error--default&viewMode=story",
+      "mock": "mocks/network-error.html",
+      "threshold": 0.05
+    },
+    "conflict-status": {
+      "path": "/iframe.html?id=screens-conflict-status--default&viewMode=story",
+      "mock": "mocks/conflict-status.html",
+      "threshold": 0.05
+    }
+  }
+}

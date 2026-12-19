@@ -123,8 +123,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   runs QA as a writer over a copy of `plan/` and `checks/` (the seed is read-only): it writes
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
   changed reaches the run like any plan change, so `review` shows it and the critique and
-  proof run again. Each check may have `checks/_broken/<CHECK_ID>/` (`change.patch` in Git's
-  diff format, or `files/` replacements, plus `note.md`). `vesper --project PATH prove-checks
+  proof run again. With `--known-good PATH` (a known-good solution outside the run) QA sees that
+  tree read-only and writes its variants against it, for `prove-checks --against PATH`. Each
+  check may have `checks/_broken/<CHECK_ID>/` (`change.patch` in Git's diff format, or `files/`
+  replacements, plus `note.md`). `vesper --project PATH prove-checks
   [--against DIR]` runs each such check on a copy of the seed (or of a known-good tree such as
   a fixture solution) and on the same copy broken: `proven` passes then fails;
   `passes_broken` and `unusable` refuse approval; `fails_on_base` and `missing` are reported
@@ -397,6 +399,16 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `vesper setup` shows the default, and `vesper doctor`'s dry call checks that the
   CLI accepts the model and says which model each brain runs. Nothing moves to a
   cheaper model on its own.
+- **Stage smokes.** `vesper smoke STAGE [--fixture NAME]` runs one stage (`design-round`,
+  `qa-draft` or `critique`) with the configured brain on a throwaway copy of a fixture frozen
+  from P4-G (`bench/fixtures/`), and the program says pass or fail with the reason, the calls,
+  turns, brain wall time, weighted tokens and plan usage, written to
+  `~/.local/state/vesper-relay/smoke/<stage>-<time>.json`. Going over the fixture's budget fails
+  it with the numbers; the reserve guard checks first (`--ignore-limits` overrides it for that
+  smoke). It asks for your `/usage` readings at its start and end (`--no-readings` skips them),
+  so its calls calibrate their model. `vesper smoke --all` prints the estimate, then runs each
+  stage once. A smoke never approves, decides or accepts a risk, and it never runs in CI. The
+  critique smoke judges quality, so run it on the top model (`--brain` naming an Opus brain).
 
 Supervised mode uses the current assistant and the local runner. Unattended
 mode uses a separately authenticated agent CLI (a brain) and the operator's approved

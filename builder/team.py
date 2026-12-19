@@ -95,12 +95,17 @@ def render(profile_data):
     return "\n\n".join(text)
 
 
+# plan/design.json's fields that must each be a non-empty string; the designer's prompt names them
+# (P5-T22a's live smoke: a designer told nothing wrote browser_evidence as a list).
+DESIGN_BRIEF = ("audience", "primary_task", "representative_content", "chosen", "reason", "avoid")
+DESIGN_TEXT = (*DESIGN_BRIEF, "narrow", "wide", "focus", "motion", "browser_evidence")
+
+
 def validate_design(spec, artifacts=None):
     """plan/design.json: the brief, two to four directions that differ in composition, one chosen.
     ``artifacts`` ((plan folder, its inventory)) also requires the designer's plan/design/ files
     (P4-T2): a build or design run with a frontend job passes it."""
-    require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in
-            ("audience", "primary_task", "representative_content", "chosen", "reason", "avoid")),
+    require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in DESIGN_BRIEF),
             "Design brief needs audience, task, real content, a chosen direction, rationale, and patterns to avoid")
     options = spec.get("directions")
     require(isinstance(options, list) and 2 <= len(options) <= 4 and all(
@@ -111,7 +116,7 @@ def validate_design(spec, artifacts=None):
     compositions = {item["composition"].strip().casefold() for item in options}
     require(len(names) == len(options) == len(compositions) and spec["chosen"] in names,
             "Each design direction needs a distinct name and composition, with one selected")
-    for key in ("narrow", "wide", "focus", "motion", "browser_evidence"):
+    for key in DESIGN_TEXT[len(DESIGN_BRIEF):]:
         require(nonempty(spec.get(key)), f"Design brief is missing {key}")
     states = spec.get("states")
     require(isinstance(states, dict) and states and all(nonempty(value) for value in states.values()),

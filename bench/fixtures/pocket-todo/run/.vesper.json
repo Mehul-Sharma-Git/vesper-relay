@@ -1,0 +1,11 @@
+{
+  "intake": {
+    "mode": "build",
+    "repository": null,
+    "guidance": {},
+    "planning_version": 2,
+    "team_contract": 1,
+    "seed": "vite-app"
+  },
+  "seed_digest": "e691bb6800e6c5d32dfd3dff34679b04410f95ea7b9b3356083006e0aebc81e6"
+}

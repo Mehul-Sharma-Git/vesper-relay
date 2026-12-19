@@ -321,7 +321,7 @@ def note_call(brain, ledger, start, response, log):
     """Add one AI call to the usage ledger; a ledger problem never fails the call."""
     from ..usage import now, record_call
     end = now()
-    counts = model = None
+    counts = model = turns = None
     try:
         # An adapter whose log is not its reply (Codex: the event stream) counts tokens from the
         # log only: its reply is the last message, which may quote an event (PR #52's note).
@@ -332,9 +332,10 @@ def note_call(brain, ledger, start, response, log):
                 counts = usage(brain, text)
                 if counts:
                     model = reported_model(brain, text)
+                    turns = brain.adapter.turns(text)
                     break
         record_call(run=ledger.get("run"), job=ledger.get("job"), role=ledger.get("role"), brain=brain,
-                    start=start, end=end, counts=counts, model=model)
+                    start=start, end=end, counts=counts, model=model, turns=turns)
     except (OSError, ValueError, BuilderError) as exc:
         print(f"vesper: the usage ledger could not record this call: {exc}", file=sys.stderr)
 

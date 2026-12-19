@@ -1,0 +1,87 @@
+diff --git a/checks/browser.py b/checks/browser.py
+index eed5c1d..e91df15 100644
+--- a/checks/browser.py
++++ b/checks/browser.py
+@@ -1026,8 +1026,6 @@ def main(root):
+                 phone(browser, base)
+                 layouts(browser, base)
+                 laptop(browser, base)
+-                busy_writes(browser, base)
+-                served_app(browser, base)
+             finally:
+                 browser.close()
+     print("Phone (320px), breakpoint and laptop browser journeys, keyboard and dialog focus, text-only rendering, "
+diff --git a/checks/test-strategy.md b/checks/test-strategy.md
+index aecb169..ed60442 100644
+--- a/checks/test-strategy.md
++++ b/checks/test-strategy.md
+@@ -23,7 +23,6 @@ The failure-path matrix is `plan/acceptance.md` (70 rows; the same rows are in `
+ | The UI fits 375px but scrolls sideways or hides controls at 320px; the 720px breakpoint is wrong | end-to-end at 320x740, 719, 720 and 1280 | G_BROWSER |
+ | A title or name with markup runs script (A6) | end-to-end: markup in a title and a list name on every surface | G_BROWSER |
+ | A Radix primitive injects a `<style>` the CSP blocks, so a menu or dialog breaks only in the served app | end-to-end under the server's real CSP: any violation, script error or `<style>` element fails | G_BROWSER |
+-| The served app wraps the page in the seed's Layout (header, Main nav, Sign up link, a centred column) or never turns dark, while the design gates, which open Storybook stories, pass | end-to-end on the served app at 375 and 1280 px, light and dark | G_BROWSER |
+ | A two-device conflict loses the draft or the typed name, or is not announced (C2, C4, C9) | end-to-end: "another device" is this script calling the API; announcements read from a recorder, not the DOM React owns | G_BROWSER |
+ | An older reply renders under a newer choice (C7) | end-to-end: a held reply released after switching list or filter | G_BROWSER |
+ | A double click on Add creates two todos; a failed Add is retried or clears the draft | end-to-end: POST held, Add double-clicked and Enter pressed; POST aborted | G_BROWSER |
+diff --git a/plan/acceptance.md b/plan/acceptance.md
+index 3266cee..baf933d 100644
+--- a/plan/acceptance.md
++++ b/plan/acceptance.md
+@@ -109,7 +109,6 @@ P1-G to P3-G gate asked; approving the plan accepts them.
+ | C8 | A second server on a database a running server holds | the second exits non-zero, no READY; the first still serves and writes (G_API) | no lock, or a lock that does not exclude another process |
+ | R3 | --db on another tool's goose database and on one with a newer goose version | refused, file unchanged (G_API) | accepting any goose table |
+ | R5 | Source uses an API that needs a secure context | G_BROWSER and APP_LINT fail | an app that breaks on the phone's plain-http address |
+-| R5, C6 | Each write held in flight and repeated (tick, Add list, Save, the dialog's Delete) | one request each; no false 'another device' (G_BROWSER) | a busy state on Add only |
+ | R5 | Add and a rename answered with 500 | 'Not saved', text kept, sent once, never 'another device' (G_BROWSER) | a 5xx treated as a conflict or retried |
+ | C1 | Another device adds a todo while the delete dialog is open; focus, visibility and online events fire | the dialog keeps its count; DELETE gets 409 (G_BROWSER) | a rev read from a cache refetched on focus |
+ | R3 | --db on another goose app's database with versions 0, 1, 2 and no identity mark | refused, unchanged; the app's file has application_id 0x50544F44 (G_API) | trusting look-alike goose versions |
+diff --git a/plan/architecture.md b/plan/architecture.md
+index 6639195..b1e6388 100644
+--- a/plan/architecture.md
++++ b/plan/architecture.md
+@@ -115,8 +115,7 @@ title or list name.
+   replaced by one that does not, or configured not to; G_BROWSER fails on a CSP violation in the
+   console.
+ - The two-device behaviours in design.md (409 and 404 handling, the draft kept, the status region)
+-  live in one place, the API slice's error handling, so every action announces the same way. Every
+-  write button is busy (`aria-disabled`, no second request) while its request is in flight.
++  live in one place, the API slice's error handling, so every action announces the same way.
+ - The delete dialog captures the list's `rev` and todo count when it opens and sends that `rev`, whatever
+   the cache holds by the time Delete is pressed; the app does not refetch on focus or reconnect while the
+   dialog is open (RTK Query's `refetchOnFocus`/`refetchOnReconnect` stay off, or the dialog keeps its
+diff --git a/plan/contract.json b/plan/contract.json
+index 62ae9f5..cd16808 100644
+--- a/plan/contract.json
++++ b/plan/contract.json
+@@ -404,7 +404,7 @@
+         "vite-app",
+         "web-performance"
+       ],
+-      "goal": "Build the pages and routes (/ and /lists/:id) from plan/design/screens/ with only the components J_COMPONENTS built, against api-contract.md through RTK Query, including every state in design.md and the two-device behaviours, at 320 px to laptop widths, light and dark. Replace the seed's home page and e2e tests with Pocket Todo's. For each screen in plan/design/screens/ write a page-level Storybook story in src/pages/: title `Screens/<screen file name>` with one story `Default` (story id screens-<name>--default, for example Screens/delete-dialog), layout fullscreen, rendering the real page components in that state from fixture data with no network request, the open dialog, menu, rename field and focus set on mount as the mock shows. DESIGN_A11Y, DESIGN_MOTION, DESIGN_ANTIPATTERNS and DESIGN_FIDELITY open these stories (checks/design-gates/config.json): the gates serve storybook-static with no API behind it. End-to-end tests start the real Go server (architecture.md, Frontend); every write button is busy while its request is in flight; endpoints by hand, the dev proxy keeps /api. No reply shows design.md's network-failure wording and a 5xx its server-error wording ('Not saved. Something went wrong on the laptop.'); both keep the typed text and send once. A failed tick or todo Delete returns to the server's state (design.md States). The routed app renders exactly what the Screens stories render: replace the seed's src/pages/Layout.tsx route element (its header, Main nav, Sign up link and max-w-3xl column), and keep followColorScheme() in src/main.tsx so the served app turns dark; G_BROWSER checks both in the served app.",
++      "goal": "Build the pages and routes (/ and /lists/:id) from plan/design/screens/ with only the components J_COMPONENTS built, against api-contract.md through RTK Query, including every state in design.md and the two-device behaviours, at 320 px to laptop widths, light and dark. Replace the seed's home page and e2e tests with Pocket Todo's. For each screen in plan/design/screens/ write a page-level Storybook story in src/pages/: title `Screens/<screen file name>` with one story `Default` (story id screens-<name>--default, for example Screens/delete-dialog), layout fullscreen, rendering the real page components in that state from fixture data with no network request, the open dialog, menu, rename field and focus set on mount as the mock shows. DESIGN_A11Y, DESIGN_MOTION, DESIGN_ANTIPATTERNS and DESIGN_FIDELITY open these stories (checks/design-gates/config.json): the gates serve storybook-static with no API behind it. End-to-end tests start the real Go server (architecture.md, Frontend); endpoints by hand, the dev proxy keeps /api. No reply shows design.md's network-failure wording and a 5xx its server-error wording ('Not saved. Something went wrong on the laptop.'); both keep the typed text and send once. A failed tick or todo Delete returns to the server's state (design.md States).",
+       "paths": [
+         "src/pages",
+         "src/app",
+diff --git a/plan/planning.json b/plan/planning.json
+index fe046d6..325862d 100644
+--- a/plan/planning.json
++++ b/plan/planning.json
+@@ -1187,18 +1187,6 @@
+         "APP_LINT"
+       ]
+     },
+-    {
+-      "items": [
+-        "R5",
+-        "C6"
+-      ],
+-      "scenario": "Hold each write in flight and repeat it: tick a todo, Add list, Rename's Save, the dialog's Delete (1280 px)",
+-      "assertion": "Each sends exactly one request; a single delete announces no 'another device' (G_BROWSER)",
+-      "catches": "A busy state on Add only, so a double tap sends two writes that race or report a false conflict",
+-      "gates": [
+-        "G_BROWSER"
+-      ]
+-    },
+     {
+       "items": [
+         "R5"

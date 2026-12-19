@@ -1,0 +1,8 @@
+openapi: 3.1.0
+info: {title: Pocket Todo, version: "1"}
+paths:
+  /health: {}
+  /api/lists: {}
+  /api/lists/{id}: {}
+  /api/todos: {}
+  /api/todos/{id}: {}

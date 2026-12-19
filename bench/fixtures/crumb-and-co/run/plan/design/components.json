@@ -1,0 +1,693 @@
+{
+  "$description": "Crumb & Co., direction C 'alder-lane', locked round 2 (10 Dec 2026). Every React component J_COMPONENTS builds as Storybook stories, one story per variant and state listed here. Styling only from tokens.json (generated theme.css). Screens: plan/design/screens/*.html; each component names the data-region ids where it appears.",
+  "registry_dependencies": {
+    "summary": "Three shadcn registry items, no new npm packages beyond the approved lists, provided the copied files keep the seed's import style (below).",
+    "items": {
+      "@shadcn/button": {
+        "registry_dependencies": [
+          "cn",
+          "radix-ui (Slot)"
+        ],
+        "npm_in_this_project": [
+          "@radix-ui/react-slot",
+          "class-variance-authority",
+          "clsx",
+          "tailwind-merge"
+        ],
+        "status": "Already in the seed (src/components/ui/button.tsx, button-variants.ts); restyle the variants, do not re-add"
+      },
+      "@shadcn/badge": {
+        "add": "npx shadcn@latest add @shadcn/badge",
+        "registry_dependencies": [
+          "cn",
+          "radix-ui (Slot)"
+        ],
+        "npm_in_this_project": [
+          "@radix-ui/react-slot",
+          "class-variance-authority",
+          "clsx",
+          "tailwind-merge"
+        ]
+      },
+      "@shadcn/table": {
+        "add": "npx shadcn@latest add @shadcn/table",
+        "registry_dependencies": [
+          "cn"
+        ],
+        "npm_in_this_project": [
+          "clsx",
+          "tailwind-merge"
+        ]
+      }
+    },
+    "radix_ui_note": "Today's registry versions of button and badge import Slot from the umbrella package `radix-ui`. The seed's button imports it from `@radix-ui/react-slot` (on the approved components line). The frontend changes the copied badge's import to `@radix-ui/react-slot` so the approved package list stays as it is. If the planner would rather follow the registry, `radix-ui` must be added to the components decision first.",
+    "not_used": {
+      "@shadcn/radio-group, @shadcn/toggle-group": "Radix renders these as button[role=radio], not native inputs, so they cannot be chosen before the island hydrates or with JavaScript off. design.md asks for native radio groups. SizeChoice and FlavourChip are custom components over native <input type=radio>",
+      "kokonut, bklit, react-aria": "No job on this page needs them: no animated text, no chart, no complex widget"
+    }
+  },
+  "components": {
+    "Button": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/button",
+      "renders": "<a> through asChild for every button on the page (every action is a link: tel:, mailto:, directions, /)",
+      "variants": [
+        "primary",
+        "outline"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "focus-visible",
+        "external"
+      ],
+      "never": "disabled: no action on the page is ever unavailable",
+      "regions": [
+        "rail-contact",
+        "find-us-walk",
+        "cake-actions",
+        "not-found-actions"
+      ],
+      "variants_detail": {
+        "primary": "bg primary, text primary-foreground, 2 px border primary; hover primary-hover",
+        "outline": "transparent, 2 px border rule, text foreground; hover bg sunk"
+      },
+      "sizes_detail": {
+        "default": "min-height spacing.control-lg (48 px), padding-inline spacing.lg, radius full, type body bold (font body)"
+      },
+      "states_detail": {
+        "focus-visible": "focus-visible (3 px ring outline, 3 px offset)",
+        "external": "external (Get directions: target=_blank, visually hidden ' (opens in a new tab)')"
+      }
+    },
+    "NoticePill": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/badge",
+      "variants": [
+        "notice"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "content": "At least 10 days' notice",
+      "regions": [
+        "cake-notice"
+      ],
+      "variants_detail": {
+        "notice": "bg highlight, text highlight-foreground, font display bold, padding xs/md, radius full"
+      },
+      "sizes_detail": {
+        "default": "type body"
+      },
+      "states_detail": {
+        "static": "static (not interactive: no hover)"
+      }
+    },
+    "HoursTable": {
+      "source": "shadcn",
+      "registry_item": "@shadcn/table",
+      "use": "The week in the rail from 900 px: <table> with an sr-only caption 'Opening hours, Monday to Sunday', <th scope=row> day, right-aligned hours in font display (tabular numerals)",
+      "variants": [
+        "rail"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "no-today",
+        "today",
+        "today-closed"
+      ],
+      "regions": [
+        "rail-hours"
+      ],
+      "variants_detail": {
+        "rail": "1 px border-token row rules, padding 2xs/xs"
+      },
+      "sizes_detail": {
+        "default": "type body"
+      },
+      "states_detail": {
+        "no-today": "Server render and JavaScript off: no row marked",
+        "today": "The island marks today's row: bg selected, text selected-foreground, bold, plus a 'Today' tag (type tag, uppercase) after the day name. Text, not colour alone, marks it",
+        "today-closed": "Monday: the marked row reads 'Monday TODAY … Closed'"
+      }
+    },
+    "StatusLine": {
+      "source": "custom",
+      "use": "The rail's line above the hours (from 900 px). Same data and copy rules as StatusStrip",
+      "variants": [
+        "open",
+        "closed",
+        "neutral"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "hydration",
+        "refresh"
+      ],
+      "regions": [
+        "rail-status"
+      ],
+      "variants_detail": {
+        "open": "Filled dot (primary) + 'Open now, until 16:00'",
+        "closed": "Hollow dot (2 px currentColor ring) + 'Closed today, opens Tuesday 7:30' or 'Closed now, opens Friday 7:30'",
+        "neutral": "No dot: 'Opening hours' (server render, JavaScript off)"
+      },
+      "sizes_detail": {
+        "default": "type title-lg, font display; min-height keeps the line the same height in every variant so hydration does not shift the table"
+      },
+      "states_detail": {
+        "hydration": "neutral → open | closed on hydration, no animation",
+        "refresh": "re-evaluated every 60 s, silently (no live region)"
+      }
+    },
+    "StatusStrip": {
+      "source": "custom",
+      "use": "Phone only (below 900 px): sticky to the top on every screen (the owner's choice, 10 Dec 2026). The first element after the skip link",
+      "variants": [
+        "open",
+        "closed",
+        "neutral"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "two-lines",
+        "focus-visible",
+        "hydration"
+      ],
+      "copy_rules": {
+        "open": "Open now, until {close}",
+        "before_opening_today": "Closed now, opens today at {open}",
+        "after_closing": "Closed now, opens {next day name} {open}  (tomorrow's name, not 'tomorrow')",
+        "closed_all_day": "Closed today, opens {next open day} {open}",
+        "time_zone": "Europe/London, with Intl (architecture.md)"
+      },
+      "regions": [
+        "status-strip"
+      ],
+      "variants_detail": {
+        "open": "bg primary, text primary-foreground; mustard dot with shadow.dot-ring; '<dot> Open now, until 16:00 … Call'",
+        "closed": "bg sunk, text foreground, 2 px rule bottom border; hollow dot; 'Closed today, opens Tuesday 7:30' (Monday) or 'Closed now, opens <day> <time>'",
+        "neutral": "Same surface as closed, no dot; the text is a link 'Opening hours' to #hours (server render and JavaScript off)"
+      },
+      "sizes_detail": {
+        "default": "min-height spacing.control-lg (48 px); type body bold, font display; 'Call' link min-height spacing.control (44 px), font body, underlined"
+      },
+      "states_detail": {
+        "two-lines": "Text may wrap to two lines, and only after the comma: the part after the comma is white-space nowrap (see landing-monday at 375 px). The strip grows to about 56 px",
+        "focus-visible": "focus-visible on the open strip uses outline primary-foreground (the ring colour is the strip's own colour)",
+        "hydration": "hydration: neutral → open | closed, swapped without animation"
+      }
+    },
+    "WeekStrip": {
+      "source": "custom",
+      "use": "Phone only: <section id=hours> 'This week', an <ol> of seven day cells. Each cell shows the abbreviation and times (aria-hidden) plus one sr-only sentence 'Thursday, today: 7:30 to 16:00'",
+      "variants": [
+        "seven-columns",
+        "four-columns"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "no-today",
+        "today",
+        "today-closed"
+      ],
+      "regions": [
+        "week-strip"
+      ],
+      "variants_detail": {
+        "seven-columns": "360 px and wider",
+        "four-columns": "Below 360 px: Mon–Thu, then Fri–Sun (landing at 320 px)"
+      },
+      "sizes_detail": {
+        "default": "cells: 2 px control border, radius sm, bg surface, font display caption; day abbreviation type small bold"
+      },
+      "states_detail": {
+        "no-today": "Server render and JavaScript off",
+        "today": "bg selected, 2 px rule border, 'TODAY' tag (type tag, letter-spacing 0) above the day",
+        "today-closed": "Monday: 'TODAY Mon Closed'"
+      }
+    },
+    "SkipLink": {
+      "source": "custom",
+      "use": "First focusable element; 'Skip to main content' → #main (main has tabindex=-1 so focus lands there)",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "hidden",
+        "focus-visible"
+      ],
+      "regions": [
+        "skip-link"
+      ],
+      "variants_detail": {
+        "default": "off-screen until focused, then top-left over the strip: bg surface, 2 px rule border, radius sm"
+      },
+      "sizes_detail": {
+        "default": "type body"
+      }
+    },
+    "SiteHeader": {
+      "source": "custom",
+      "use": "Wordmark link + SectionNav. From 900 px the wordmark moves to the rail and the header holds only the nav, right-aligned. The 404 page keeps the wordmark at every width and has no nav",
+      "variants": [
+        "page",
+        "not-found"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "narrow"
+      ],
+      "regions": [
+        "header",
+        "wordmark",
+        "header-nav",
+        "rail-wordmark"
+      ],
+      "variants_detail": {
+        "page": "wordmark + nav",
+        "not-found": "wordmark only"
+      },
+      "sizes_detail": {
+        "default": "min-height control-lg + sm; wordmark type title (phone), wordmark (rail and 404 from 900 px)"
+      },
+      "states_detail": {
+        "narrow": "320 px: the nav wraps to its own row under the wordmark, first link aligned to the gutter (landing at 320 px)"
+      }
+    },
+    "SectionNav": {
+      "source": "custom",
+      "use": "<nav aria-label='Sections'>. Below 900 px: Hours, Find us, Cakes. From 900 px, where the rail keeps the week in view: Bakes, Find us, Cakes (the Hours item is hidden, the Bakes item shown). Links are bold foreground, no underline until hover",
+      "variants": [
+        "narrow",
+        "wide"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "default",
+        "hover (underline)",
+        "focus-visible",
+        "scroll-padding"
+      ],
+      "regions": [
+        "header-nav"
+      ],
+      "variants_detail": {
+        "narrow": "Hours · Find us · Cakes",
+        "wide": "Bakes · Find us · Cakes"
+      },
+      "sizes_detail": {
+        "default": "link min-height control (44 px), padding-inline xs"
+      },
+      "states_detail": {
+        "scroll-padding": "target sections have scroll-padding so the sticky strip never covers a heading or focused element (WCAG 2.4.11)"
+      }
+    },
+    "Rail": {
+      "source": "custom",
+      "use": "From 900 px: a 340 px (spacing.rail) column, bg surface, 2 px rule right border, full page height; its inner <aside aria-label='Opening hours and contact'> is sticky top 0 with max-height 100vh and its own scroll. Holds wordmark, StatusLine, HoursTable, bank-holiday note, address, email, Call button",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "follows-status"
+      ],
+      "regions": [
+        "rail",
+        "rail-wordmark",
+        "rail-status",
+        "rail-hours",
+        "rail-contact"
+      ],
+      "variants_detail": {
+        "default": "padding xl"
+      },
+      "sizes_detail": {
+        "default": "width spacing.rail"
+      },
+      "states_detail": {
+        "follows-status": "follows StatusLine and HoursTable states"
+      }
+    },
+    "Intro": {
+      "source": "custom",
+      "use": "h1 tagline (display-sm below 600 px, display-md 600–899, display-lg from 900, max 16ch) + lead line in muted-foreground",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "intro"
+      ],
+      "variants_detail": {
+        "default": "as described"
+      },
+      "sizes_detail": {
+        "default": "see use"
+      }
+    },
+    "StreetMap": {
+      "source": "custom",
+      "use": "Inline SVG (viewBox 640×320), role=img with a <title> that says the walk in words. Fills only var(--color-map-*). Labels in font body: 24 and 19 user units",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "phone",
+        "wide"
+      ],
+      "states": [
+        "light",
+        "dark"
+      ],
+      "regions": [
+        "find-us-map"
+      ],
+      "variants_detail": {
+        "default": "as screens"
+      },
+      "sizes_detail": {
+        "phone": "full-bleed (width 100%, height auto)",
+        "wide": "3fr column of the FindUs panel, height fills the panel"
+      },
+      "states_detail": {
+        "dark": "dark (map tokens under color.dark)"
+      }
+    },
+    "FindUs": {
+      "source": "custom",
+      "use": "<section id=find aria-labelledby> with an sr-only h2 'Find us'. StreetMap + walk panel (address in title-lg, the walk in one sentence, primary Button 'Get directions' to OpenStreetMap's directions page, new tab)",
+      "variants": [
+        "stacked",
+        "side-by-side"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "find-us",
+        "find-us-map",
+        "find-us-walk"
+      ],
+      "variants_detail": {
+        "stacked": "below 900 px: map full-bleed, walk panel bg surface with a 2 px rule bottom border",
+        "side-by-side": "from 900 px: 3fr/2fr grid inside a 2 px rule border, radius lg, overflow hidden; the walk has a 2 px rule left border"
+      },
+      "sizes_detail": {
+        "default": "walk padding md/gutter (phone), lg (wide)"
+      }
+    },
+    "BakeShelf": {
+      "source": "custom",
+      "use": "<section id=bakes> heading + sell-out line + three BakeGroup lists",
+      "variants": [
+        "stacked",
+        "three-columns"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "long-name"
+      ],
+      "regions": [
+        "bakes",
+        "bakes-loaves",
+        "bakes-buns",
+        "bakes-tarts"
+      ],
+      "variants_detail": {
+        "stacked": "below 900 px",
+        "three-columns": "from 900 px, 5fr/4fr/4fr"
+      },
+      "sizes_detail": {
+        "default": "gap lg (phone), xl (wide)"
+      },
+      "states_detail": {
+        "long-name": "long name: 'Rhubarb and blood orange frangipane tart' (40 characters) wraps inside its column at 320 px and 1280 px, overflow-wrap anywhere"
+      }
+    },
+    "BakeGroup": {
+      "source": "custom",
+      "use": "h3 (title) with a small muted descriptor on the same line, a 2 px rule under it, then a <ul> of name (bold) + descriptor (small, muted) rows divided by 1 px border",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "narrow",
+        "single-item"
+      ],
+      "regions": [
+        "bakes-loaves",
+        "bakes-buns",
+        "bakes-tarts"
+      ],
+      "variants_detail": {
+        "default": "as described"
+      },
+      "sizes_detail": {
+        "default": "row padding sm"
+      },
+      "states_detail": {
+        "narrow": "descriptor wraps under the h3 text when narrow (flex-wrap)",
+        "single-item": "a group with one item still shows its rule"
+      }
+    },
+    "CakeSteps": {
+      "source": "custom",
+      "use": "<ol> of three steps; a 36 px (spacing.numeral) primary circle with the numeral (aria-hidden; each step starts with an sr-only 'Step n:'), a 2 px dashed control line joining the circles, bold title, muted detail",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "cake-steps"
+      ],
+      "variants_detail": {
+        "default": "as described"
+      },
+      "sizes_detail": {
+        "default": "type body; numerals type label in font display"
+      }
+    },
+    "SizeChoice": {
+      "source": "custom",
+      "use": "One tile per size in a <fieldset><legend>Size</legend>: a <label> wrapping a visually hidden native <input type=radio name=size>, a disc drawn to scale (spacing.disc-6/-8/-10), the size (bold), 'serves n–m' (caption) and 'from £n' (font display bold)",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "unchecked",
+        "hover",
+        "checked",
+        "focus-visible",
+        "no-js"
+      ],
+      "keyboard": "Tab enters the group on the checked tile; arrow keys move and check (native radio behaviour)",
+      "regions": [
+        "cake-sizes"
+      ],
+      "variants_detail": {
+        "default": "three tiles in a 3-column grid, bottoms aligned so the discs compare by size"
+      },
+      "sizes_detail": {
+        "default": "padding sm/2xs, radius md, 2 px border"
+      },
+      "states_detail": {
+        "unchecked": "bg surface, border control (4.52:1 light, 4.68:1 dark on surface)",
+        "hover": "border rule",
+        "checked": "bg selected, border rule, text and caption selected-foreground (never muted on mustard, AP-06)",
+        "focus-visible": "3 px ring outline on the tile, offset 2 px (from :has(input:focus-visible))",
+        "no-js": "Native radios still check and show the checked style; only the email link does not follow"
+      }
+    },
+    "FlavourChip": {
+      "source": "custom",
+      "use": "One pill per flavour in a <fieldset><legend>Flavour</legend>: a <label> wrapping a visually hidden native <input type=radio name=flavour>, a check icon shown when checked (aria-hidden), the flavour name",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "unchecked",
+        "hover",
+        "checked",
+        "focus-visible",
+        "long name"
+      ],
+      "regions": [
+        "cake-flavours"
+      ],
+      "variants_detail": {
+        "default": "flex-wrap row, gap xs"
+      },
+      "sizes_detail": {
+        "default": "min-height control (44 px), padding 2xs/md, radius full, 2 px border, bold"
+      },
+      "states_detail": {
+        "unchecked": "bg surface, border control",
+        "hover": "border rule",
+        "checked": "bg selected, border rule, tick icon shown (shape cue, not colour alone)",
+        "focus-visible": "3 px ring outline, offset 2 px",
+        "long name": "a 40-character flavour wraps inside the pill to two lines at 320 px (line-height 1.25); the pill grows"
+      }
+    },
+    "CakeEnquiry": {
+      "source": "custom",
+      "use": "The cake island: a <form aria-label='Cake enquiry'> that never submits, with NoticePill, SizeChoice, FlavourChip, the actions (primary Button 'Email us about a cake' as a mailto: link, outline Button 'Call 01632 960 418') and a preview line",
+      "variants": [
+        "hydrated",
+        "no-js"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "default",
+        "changed",
+        "focus"
+      ],
+      "regions": [
+        "cakes",
+        "cake-enquiry",
+        "cake-notice",
+        "cake-sizes",
+        "cake-flavours",
+        "cake-actions",
+        "cake-preview"
+      ],
+      "variants_detail": {
+        "hydrated": "The email link's subject and body follow the checked size and flavour; the preview reads 'Your email will start: 8-inch lemon and elderflower cake.' in a polite live region (landing, landing-cake-choice)",
+        "no-js": "Server render: plain mailto:hello@crumbandco.example; the preview reads 'Put the size, flavour, date and message in your email.' with no live region (landing-nojs)"
+      },
+      "sizes_detail": {
+        "default": "below 900 px stacked under the steps; from 900 px the right 7fr column beside the steps (4fr)"
+      },
+      "states_detail": {
+        "default": "8-inch and Lemon and elderflower checked in the HTML (checked attributes, so server and client agree)",
+        "changed": "10-inch + Chocolate and salted caramel (landing-cake-choice): subject 'Cake enquiry: 10-inch chocolate and salted caramel', body 'Hello Crumb & Co.,\\n\\nI'd like to ask about a 10-inch chocolate and salted caramel cake.\\nDate wanted: \\nMessage on the cake: \\nMy phone number: \\n\\nThank you', both encodeURIComponent'd",
+        "focus": "changing a radio leaves focus on the radio; the live region announces the new preview once"
+      }
+    },
+    "SiteFooter": {
+      "source": "custom",
+      "use": "2 px rule top border; wordmark + tagline; address, tel: link, mailto: link; hours summary as four lines",
+      "variants": [
+        "stacked",
+        "three-columns"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "footer"
+      ],
+      "variants_detail": {
+        "stacked": "below 900 px",
+        "three-columns": "from 900 px, 2fr/1fr/1fr"
+      },
+      "sizes_detail": {
+        "default": "type body"
+      },
+      "states_detail": {
+        "static": "static, the same on every screen"
+      }
+    },
+    "NotFoundVisit": {
+      "source": "custom",
+      "use": "404 page panel 'Opening hours': a <dl> of the seven days (no Today mark, no island), bank-holiday note, address and the walk in one line. bg surface, 2 px rule border, radius lg: the page's only card, with nothing card-like inside it (AP-05)",
+      "variants": [
+        "stacked",
+        "side"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "not-found-visit"
+      ],
+      "variants_detail": {
+        "stacked": "below 900 px under the message",
+        "side": "from 900 px the 5fr column beside the 7fr message"
+      },
+      "sizes_detail": {
+        "default": "padding lg"
+      }
+    },
+    "NotFoundMessage": {
+      "source": "custom",
+      "use": "h1 'We can't find that page.', lead line, primary Button 'Go to the main page' (/), outline Button 'Call 01632 960 418'",
+      "variants": [
+        "default"
+      ],
+      "sizes": [
+        "default"
+      ],
+      "states": [
+        "static"
+      ],
+      "regions": [
+        "not-found",
+        "not-found-actions"
+      ],
+      "variants_detail": {
+        "default": "as screens/404.html"
+      },
+      "sizes_detail": {
+        "default": "h1 display-sm / display-md / display-lg like the landing h1, max 14ch"
+      }
+    }
+  },
+  "planner_mapping": "States written as sentences were given short names (prose kept in states_detail) by the planner so DESIGN_STORIES can match them to story names (P4-G finding 86; QA's decision 1)."
+}

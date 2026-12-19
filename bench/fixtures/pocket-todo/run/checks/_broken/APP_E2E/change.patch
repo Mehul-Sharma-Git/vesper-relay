@@ -1,0 +1,13 @@
+diff --git a/src/pages/home/HomePage.tsx b/src/pages/home/HomePage.tsx
+index 122a6cb..6812254 100644
+--- a/src/pages/home/HomePage.tsx
++++ b/src/pages/home/HomePage.tsx
+@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
+ export function HomePage() {
+   return (
+     <section className="space-y-md">
+-      <h1 className="text-heading">Welcome</h1>
++      <h1 className="text-heading">Hello</h1>
+       <p className="text-muted-foreground">A Vite and React app, started from Vesper's vite-app seed.</p>
+       <Button asChild>
+         <Link to="/signup">Create an account</Link>
