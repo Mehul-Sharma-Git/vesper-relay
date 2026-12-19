@@ -541,6 +541,13 @@ points as one string, one point per line): audience, primary_task, representativ
 renders showed, with labels). directions is a list of 2-4 objects, each with name, composition,
 benefit and tradeoff as non-empty strings; states maps each interaction state to a non-empty string.
 
+tokens.json uses the 2025.10 token format: each token's $value is JSON of its $type, not CSS functions
+such as oklch(), rgb() or var(). color: {"colorSpace": "oklch", "components": [0.97, 0.012, 95]} (any
+CSS color space; "alpha" 0-1 optional) or a hex string "#1d1a17"; dimension: {"value": 16, "unit": "px"}
+(px or rem); duration: {"value": 200, "unit": "ms"} (ms or s); cubicBezier: [x1, y1, x2, y2] with x in
+0-1; fontWeight: 1-1000 or a name such as "bold"; fontFamily: a string or a list of strings; number: a
+number. An alias "{group.token}" names a token of the same type.
+
 Tools, when you can run commands:
 - python3 kit/sketch.py SPEC.json plan/design/directions  writes hand-drawn first-round wireframes
   (kit/README.md shows the spec).
