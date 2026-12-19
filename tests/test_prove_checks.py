@@ -342,6 +342,7 @@ class ProveChecksTests(unittest.TestCase):
         helped = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "draft-checks", "--help"],
                                 capture_output=True, text=True, check=False)
         self.assertIn("--brain", helped.stdout)
+        self.assertIn("--known-good", helped.stdout)
 
     def test_the_plan_sheet_shows_the_proof(self):
         self.project({"G": {"change.patch": BREAKS}}, gates=[{"id": "G2", "script": "gate.py"}])
@@ -478,6 +479,10 @@ variant.mkdir(parents=True, exist_ok=True)
 (variant / 'change.patch').write_text(%r)
 if (HERE / 'touch-seed').exists():
     Path('seed/server.py').write_text('changed')
+if Path('known-good/server.py').exists():
+    (HERE / 'seen-known-good.txt').write_text(Path('known-good/server.py').read_text())
+    if (HERE / 'touch-known-good').exists():
+        Path('known-good/server.py').write_text('changed')
 print(json.dumps({'type': 'result', 'result': 'Drafted G [verified: read checks/gate.py].'}))
 """ % BREAKS
 
@@ -485,7 +490,7 @@ print(json.dumps({'type': 'result', 'result': 'Drafted G [verified: read checks/
 class DraftChecksTests(unittest.TestCase):
     setUp = test_planning.PlanningTests.setUp
 
-    def stand_in(self, touch_seed=False):
+    def stand_in(self, touch_seed=False, touch_known_good=False):
         bin_dir = Path(self.temp.name) / "bin"
         bin_dir.mkdir(exist_ok=True)
         exe = bin_dir / "claude"
@@ -493,6 +498,8 @@ class DraftChecksTests(unittest.TestCase):
         exe.chmod(0o700)
         if touch_seed:
             (bin_dir / "touch-seed").write_text("")
+        if touch_known_good:
+            (bin_dir / "touch-known-good").write_text("")
         patcher = mock.patch.dict(os.environ, {"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -512,6 +519,7 @@ class DraftChecksTests(unittest.TestCase):
         brief = (bin_dir / "brief.md").read_text()
         for words in ("checks/test-strategy.md", "checks/_broken/", "seed/ is read-only", "# QA engineer"):
             self.assertIn(words, brief)
+        self.assertNotIn("known-good/", brief)
 
     def test_a_draft_that_edits_the_seed_is_refused_and_changes_nothing(self):
         (self.root / "seed" / "server.py").write_text(SEED)
@@ -521,6 +529,42 @@ class DraftChecksTests(unittest.TestCase):
             qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
         self.assertEqual(inventory(self.root / "checks"), before)
         self.assertEqual((self.root / "seed" / "server.py").read_text(), SEED)
+
+    def known_good(self):
+        tree = Path(self.temp.name) / "solution"
+        tree.mkdir()
+        (tree / "server.py").write_text(SEED + "# the built product\n")
+        return tree
+
+    def test_qa_sees_the_known_good_tree_read_only_and_it_is_never_copied_in(self):
+        # P5-T22a's live qa-draft smoke: QA saw only seed/, so its patches did not apply to the
+        # known-good tree prove-checks used. With one, QA gets it as known-good/ and is told so.
+        (self.root / "seed" / "server.py").write_text(SEED)
+        tree = self.known_good()
+        bin_dir = self.stand_in()
+        result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        self.assertEqual(result["changed"], ["checks/_broken/G/change.patch", "checks/test-strategy.md"])
+        brief = (bin_dir / "brief.md").read_text()
+        for words in ("known-good/", "prove-checks --against", "against known-good/"):
+            self.assertIn(words, brief)
+        self.assertEqual((bin_dir / "seen-known-good.txt").read_text(), SEED + "# the built product\n")
+        self.assertFalse((self.root / "known-good").exists())
+
+    def test_a_draft_that_edits_the_known_good_tree_is_refused_and_changes_nothing(self):
+        (self.root / "seed" / "server.py").write_text(SEED)
+        tree = self.known_good()
+        self.stand_in(touch_known_good=True)
+        before = inventory(self.root / "checks")
+        with self.assertRaisesRegex(BuilderError, "known-good"):
+            qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        self.assertEqual(inventory(self.root / "checks"), before)
+        self.assertEqual((tree / "server.py").read_text(), SEED + "# the built product\n")
+
+    def test_a_known_good_tree_must_be_a_folder_outside_the_run(self):
+        self.stand_in()
+        for tree, words in ((self.root / "seed", "outside the run"), (Path(self.temp.name) / "none", "not a folder")):
+            with self.subTest(tree=tree), self.assertRaisesRegex(BuilderError, words):
+                qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
 
     def test_draft_checks_is_refused_after_approval(self):
         test_planning.narrow(self.root)

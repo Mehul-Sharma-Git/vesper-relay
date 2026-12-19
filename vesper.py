@@ -304,6 +304,9 @@ def main():
     boundary_options(drafting)
     drafting.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                           help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    drafting.add_argument("--known-good", type=Path, metavar="PATH",
+                          help="A known-good solution outside the run: QA sees it read-only and writes its "
+                          "broken variants against it, for prove-checks --against PATH")
     designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
                                     "over a copy of plan/, before approval")
     brain_options(designing)
@@ -470,7 +473,8 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout)
+                result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                      known_good=args.known_good)
         elif args.command == "draft-design":
             from builder.design import draft_design
             require(args.project, "Pass --project PATH before the command")

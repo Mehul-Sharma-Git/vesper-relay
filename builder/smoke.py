@@ -268,7 +268,7 @@ def qa_draft(manifest, folder, call):
     runner = Runner(run.resolve())
     try:
         draft_checks(runner, call.brain, call.launcher, call.trust_host,
-                     timeout=manifest["inputs"].get("timeout", 1800))
+                     timeout=manifest["inputs"].get("timeout", 1800), known_good=manifest["resolved"]["known_good"])
     except BuilderError as exc:
         return [judged("draft", False, f"QA's draft failed: {exc}")]
     try:

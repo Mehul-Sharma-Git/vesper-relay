@@ -23,7 +23,7 @@ FIXTURES = ROOT / "bench" / "fixtures"
 # One stand-in `claude` CLI for every stage. It reads its behaviour from mode.json beside it and
 # answers like Claude Code's --output-format json, with a usage block, its model and its turns.
 STAND_IN = r'''
-import json, re, shutil, sys
+import difflib, json, re, shutil, sys
 from pathlib import Path
 HERE = Path(sys.argv[0]).parent
 mode = json.loads((HERE / "mode.json").read_text())
@@ -60,13 +60,21 @@ elif "You are QA, drafting" in prompt:
         script = f"standin_{name.lower()}.py"
         Path("checks", script).write_text(
             "import sys\nfrom pathlib import Path\n"
-            "assert '\"name\"' in (Path(sys.argv[1]) / 'package.json').read_text(), 'package.json has no name'\n")
+            "assert '\"theme:check\"' in (Path(sys.argv[1]) / 'package.json').read_text(), 'no theme:check'\n")
         contract["checks"].append({"id": name, "description": check["description"] if "description" in check
                                    else name, "script": script, "timeout": 30})
         broken = Path("checks", "_broken", name)
-        (broken / "files").mkdir(parents=True, exist_ok=True)
-        weak = mode["qa"] == "weak" and name == "G_SITE"
-        (broken / "files" / ("README.md" if weak else "package.json")).write_text("{}\n")
+        broken.mkdir(parents=True, exist_ok=True)
+        if mode["qa"] == "weak" and name == "G_SITE":
+            (broken / "files").mkdir(exist_ok=True)
+            (broken / "files" / "README.md").write_text("{}\n")
+        else:
+            # Like the live QA: a patch against the tree it can see, the known-good one when it is there.
+            base = Path("known-good") if Path("known-good").is_dir() else Path("seed")
+            lines = (base / "package.json").read_text().splitlines(keepends=True)
+            kept = [line for line in lines if '"theme:check"' not in line]
+            (broken / "change.patch").write_text("".join(difflib.unified_diff(
+                lines, kept, "a/package.json", "b/package.json")))
         (broken / "note.md").write_text(f"Breaks what {name} guards.\n")
     for key in ("requirements", "jobs"):
         frozen_items = {item["id"]: item for item in frozen[key]}
