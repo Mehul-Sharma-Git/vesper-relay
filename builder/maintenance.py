@@ -1,28 +1,167 @@
-"""A stable verifier for proposed changes to Vesper itself."""
+"""A stable verifier for proposed changes to Vesper itself.
+
+MAINTENANCE_GATE is the reviewed text of a maintenance or repair run's VESPER_REGRESSION gate
+(contracts.validate_maintenance pins it). It runs Vesper's frozen baseline suite against the
+candidate in SHARDS processes at once, each on its own copy (P5-T24: the suite in one process
+reached the 1800 s a check may take; findings 40, 82, 112). The shards take the suite's test
+classes from one shared list, each class claimed by exactly one shard, so the work balances
+without knowing how long each class takes. The gate passes only when every shard passes and the
+shards together ran each test of the suite exactly once.
+"""
+
+SHARDS = 4
 
 MAINTENANCE_GATE = """\
+from collections import Counter
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import unittest
 
-candidate = Path(sys.argv[1])
-baseline = Path(__file__).parent / "baseline_tests"
-with tempfile.TemporaryDirectory() as temporary:
-    workspace = Path(temporary) / "vesper"
-    shutil.copytree(candidate, workspace)
+SHARDS = 4
+
+
+def tests_of(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from tests_of(item)
+        else:
+            yield item
+
+
+def unit(test):
+    return type(test).__module__ + "." + type(test).__qualname__
+
+
+def discover(workspace):
     tests = workspace / "tests"
-    if tests.exists():
-        shutil.rmtree(tests)
-    shutil.copytree(baseline, tests)
-    discovery = (
-        "import sys, unittest; "
-        "sys.path.insert(0, '.'); "
-        "unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
-    )
-    subprocess.run(
-        [sys.executable, "-I", "-B", "-c", discovery],
-        cwd=workspace, check=True
-    )
+    for folder in (str(tests), str(workspace)):
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+    return list(tests_of(unittest.defaultTestLoader.discover(str(tests), top_level_dir=str(tests))))
+
+
+def missing(expected, ran):
+    expected, ran = Counter(expected), Counter(ran)
+    problems = [f"never ran: {name}" for name in sorted(expected - ran)]
+    problems += [f"ran {ran[name]} times: {name}" for name in sorted(ran) if name in expected and ran[name] > 1]
+    problems += [f"not in the suite: {name}" for name in sorted(ran) if name not in expected]
+    return problems
+
+
+class Stream:
+    def write(self, text):
+        sys.stderr.write(text)
+
+    def writeln(self, text=""):
+        sys.stderr.write(text + "\\n")
+
+    def flush(self):
+        sys.stderr.flush()
+
+
+class Recorder(unittest.TextTestResult):
+    def __init__(self):
+        super().__init__(Stream(), True, 1)
+        self.ran = []
+
+    def startTest(self, test):
+        self.ran.append(test.id())
+        super().startTest(test)
+
+
+def listing(workspace, output):
+    found = discover(workspace)
+    order = {}
+    for test in found:
+        order[unit(test)] = order.get(unit(test), 0) + 1
+    # Larger classes first, so a large class is not the last thing left to run.
+    units = sorted(order, key=lambda name: (-order[name], name))
+    Path(output).write_text(json.dumps({"tests": [test.id() for test in found], "units": units}))
+
+
+def shard(workspace, plan, claims, output):
+    units = json.loads(Path(plan).read_text())["units"]
+    groups = {}
+    for test in discover(workspace):
+        groups.setdefault(unit(test), []).append(test)
+    result = Recorder()
+    result.startTestRun()
+    for index, name in enumerate(units):
+        try:
+            os.close(os.open(Path(claims) / str(index), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            continue  # another shard took this class
+        # Each class runs as its own suite, so its class fixtures run once around it.
+        unittest.TestSuite(groups.get(name, [])).run(result)
+    result.stopTestRun()
+    result.printErrors()
+    ok = result.wasSuccessful()
+    print(f"\\nRan {result.testsRun} tests: {'OK' if ok else 'FAILED'} ({len(result.failures)} failures, "
+          f"{len(result.errors)} errors, {len(result.skipped)} skipped)", file=sys.stderr, flush=True)
+    Path(output).write_text(json.dumps({"ran": result.ran, "ok": ok}))
+    return 0 if ok else 1
+
+
+def main(candidate):
+    started = time.monotonic()
+    baseline = Path(__file__).resolve().parent / "baseline_tests"
+    script = str(Path(__file__).resolve())
+    count = max(1, min(SHARDS, os.cpu_count() or 1))
+    with tempfile.TemporaryDirectory() as temporary:
+        temporary = Path(temporary)
+        template = temporary / "vesper"
+        shutil.copytree(candidate, template)
+        tests = template / "tests"
+        if tests.exists():
+            shutil.rmtree(tests)
+        shutil.copytree(baseline, tests)
+        plan = temporary / "plan.json"
+        subprocess.run([sys.executable, "-I", "-B", script, "--list", str(template), str(plan)],
+                       cwd=template, check=True)
+        expected = json.loads(plan.read_text())["tests"]
+        claims = temporary / "claims"
+        claims.mkdir()
+        shards = []
+        for index in range(count):
+            workspace = temporary / f"shard-{index}"
+            shutil.copytree(template, workspace)
+            log = open(temporary / f"shard-{index}.log", "w")
+            output = temporary / f"shard-{index}.json"
+            process = subprocess.Popen(
+                [sys.executable, "-I", "-B", script, "--shard", str(workspace), str(plan), str(claims), str(output)],
+                cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
+            shards.append((index, process, log, output))
+        ran, failed = [], []
+        for index, process, log, output in shards:
+            code = process.wait()
+            log.close()
+            print(f"-- shard {index}: exit {code}, {time.monotonic() - started:.0f} s")
+            print((temporary / f"shard-{index}.log").read_text(), flush=True)
+            result = json.loads(output.read_text()) if output.exists() else {"ran": [], "ok": False}
+            ran += result["ran"]
+            if code != 0 or not result["ok"]:
+                failed.append(index)
+        problems = missing(expected, ran)
+        print(f"VESPER_REGRESSION: {count} shards ran {len(ran)} of the suite's {len(expected)} tests"
+              f" in {time.monotonic() - started:.0f} s")
+        for problem in problems:
+            print(problem)
+        if failed:
+            print("failed shards: " + ", ".join(map(str, failed)))
+        return 1 if failed or problems else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--list":
+        listing(Path(sys.argv[2]), sys.argv[3])
+    elif sys.argv[1] == "--shard":
+        sys.exit(shard(Path(sys.argv[2]), *sys.argv[3:6]))
+    else:
+        sys.exit(main(Path(sys.argv[1])))
 """

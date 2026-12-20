@@ -190,8 +190,12 @@ class VesperTests(unittest.TestCase):
             item["checks"] = ["VESPER_REGRESSION"]
         contract["checks"][0]["id"] = "VESPER_REGRESSION"
         target.write_text(json.dumps(contract))
-        (project / "checks" / "vesper_regression.py").write_text("pass\n")
-        self.assertIn("regression script changed", command("review", code=2))
+        gate = project / "checks" / "vesper_regression.py"
+        reviewed = gate.read_text()
+        self.assertIn("\nSHARDS = 4\n", reviewed)  # P5-T24: the baseline suite in shards
+        for changed in ("pass\n", reviewed.replace("\nSHARDS = 4\n", "\nSHARDS = 1\n")):
+            gate.write_text(changed)
+            self.assertIn("regression script changed", command("review", code=2))
         intake = project / "plan" / "intake.json"
         intake.write_text(json.dumps({**json.loads(intake.read_text()), "mode": "bug"}))
         self.assertIn("Managed intake metadata changed", command("review", code=2))
