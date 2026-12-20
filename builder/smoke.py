@@ -20,17 +20,20 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .contracts import BuilderError, inventory, require, safe_path
+from .smoke_jobs import INPUTS as JOB_INPUTS
+from .smoke_jobs import JOB_STAGES
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "bench" / "fixtures"
 FORMAT = 1
-# The stages of this task (P5-T22a) and the role whose brain each one runs.
-STAGES = {"design-round": "designer", "qa-draft": "qa", "critique": "reviewer"}
-LATER = {"worker-components": "P5-T22b", "worker-frontend": "P5-T22b", "worker-backend": "P5-T22b",
-         "review": "P5-T22b", "explore": "P5-T22b", "export-ci": "P5-T22b", "planner": "P5-T13"}
+# Each stage and the role whose brain it runs (None: no brain). P5-T22a's three run before approval;
+# P5-T22b's six run on an approved run (builder/smoke_jobs.py).
+PLANNING_STAGES = {"design-round": "designer", "qa-draft": "qa", "critique": "reviewer"}
+STAGES = {**PLANNING_STAGES, **JOB_STAGES}
+LATER = {"planner": "P5-T13"}
 BUDGET = ("turns", "wall_seconds", "weighted_tokens")
 INPUTS = {"run", "remove", "task", "timeout", "strip_checks", "known_good", "gaps", "defects",
-          "review_timeout", "review_max_turns"}
+          "review_timeout", "review_max_turns", *JOB_INPUTS}
 SEVERITIES = ("blocking", "advisory")
 DEFECT_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 RUN_AREAS = ("plan", "checks", "seed")
@@ -142,6 +145,9 @@ def load(path):
         parse_patch(gaps.read_text(encoding="utf-8"))
         defects = inside(fixtures, folder, inputs.get("defects"), f"{where}: inputs.defects")
         resolved.update(gaps=gaps, defects=read_defects(defects))
+    if stage in JOB_STAGES:
+        from .smoke_jobs import check_inputs
+        resolved.update(check_inputs(stage, inputs, folder, fixtures, run, where))
     return {**data, "folder": folder, "resolved": resolved}
 
 
@@ -344,13 +350,20 @@ def critique(manifest, folder, call):
     return out
 
 
-RUNS = {"design-round": ("run",), "qa-draft": ("run",), "critique": ("gapped", "clean")}
-STAGE_RUN = {"design-round": design_round, "qa-draft": qa_draft, "critique": critique}
+def stage_runs():
+    """(the throwaway runs of each stage, the function that runs each stage)."""
+    from . import smoke_jobs
+    runs = {"design-round": ("run",), "qa-draft": ("run",), "critique": ("gapped", "clean"), **smoke_jobs.RUNS}
+    return runs, {"design-round": design_round, "qa-draft": qa_draft, "critique": critique, **smoke_jobs.STAGE_RUN}
 
 
 class Call:
-    def __init__(self, brain, launcher, trust_host, servers=()):
+    """What a stage runs with: its brain, the boundary and, for a stage on an approved run, the brains
+    by role (the selection) and the reserve the runner's own guard keeps."""
+
+    def __init__(self, brain, launcher, trust_host, servers=(), *, selection=None, reserve=25, ignore_limits=False):
         self.brain, self.launcher, self.trust_host, self.servers = brain, launcher, trust_host, servers
+        self.selection, self.reserve, self.ignore_limits = selection, reserve, ignore_limits
 
 
 # --- measures, budget, guard ----------------------------------------------------------------------
@@ -387,7 +400,10 @@ def over_budget(measured, budget):
 
 
 def account_of(brain):
+    """The plan account a brain's calls count against, or None for a stage with no brain."""
     from .usage import ACCOUNTS
+    if brain is None:
+        return None
     return ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
 
 
@@ -419,6 +435,8 @@ def guard(rows, brain, tokens, *, reserve, now, stage, ignore_limits=False):
         weighted_tokens,
     )
     threshold = 100 - reserve
+    if brain is None:
+        return None, []  # export-ci: no brain, no plan usage
     account = account_of(brain)
     reading = last_reading(rows, account)
     if reading is None:
@@ -486,28 +504,41 @@ def smoke_home():
 
 
 def run(stage, fixture=None, *, brain, launcher, trust_host, readings=None, reserve=25, ignore_limits=False,
-        servers=(), now=None, root=FIXTURES):
+        servers=(), selection=None, now=None, root=FIXTURES):
     """Run one stage's smoke; returns the result, also written to smoke/<stage>-<time>.json.
 
     ``readings(mark, account)`` returns (session %, week %) or None: the plan readings taken right
-    before and right after the smoke, with the host assistant idle in between (marked pairs)."""
+    before and right after the smoke, with the host assistant idle in between (marked pairs). A stage
+    on an approved run (P5-T22b) also takes ``selection`` (the brains by role); its throwaway run
+    starts from the owner's recorded approval, never a new one (builder/smoke_jobs.py)."""
     from .usage import entries, record_reading
     manifest = select(stage, fixture, root)
+    require(stage not in JOB_STAGES or stage == "export-ci" or selection is not None,
+            f"The {stage} smoke needs the brains by role (a selection)")
+    stage_folders, stage_run = stage_runs()
     home = smoke_home()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     name = f"{stage}-{stamp()}"
     folder = home / name
-    runs = [folder / label for label in RUNS[stage]]
-    for path in runs:
-        prepare(manifest, path, gaps=path.name == "gapped")
+    runs = [folder / label for label in stage_folders[stage]]
+    try:
+        for path in runs:
+            if stage in JOB_STAGES:
+                from .smoke_jobs import approved_run
+                approved_run(manifest, path)
+            else:
+                prepare(manifest, path, gaps=path.name == "gapped")
+    except BuilderError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     account = account_of(brain)
     result = {"stage": stage, "fixture": manifest["project"], "partial": manifest["partial"],
-              "source": manifest["source"], "expect": manifest["expect"], "brain": brain.name,
+              "source": manifest["source"], "expect": manifest["expect"], "brain": brain.name if brain else None,
               "account": account, "budget": manifest["budget"], "started": False, "passed": False,
               "at": datetime.now(UTC).isoformat(timespec="seconds"), "notes": [], "plan_usage": None,
               "calibration": None}
     marks = {}
-    if readings:
+    if readings and brain is not None:
         value = readings("before", account)
         if value:
             marks["before"] = record_reading(account, *value, before=runs[0])
@@ -520,11 +551,13 @@ def run(stage, fixture=None, *, brain, launcher, trust_host, readings=None, rese
     else:
         result["started"] = True
         try:
-            judgements = STAGE_RUN[stage](manifest, folder, Call(brain, launcher, trust_host, servers))
+            judgements = stage_run[stage](manifest, folder, Call(
+                brain, launcher, trust_host, servers, selection=selection, reserve=reserve,
+                ignore_limits=ignore_limits))
         except (OSError, ValueError) as exc:  # a crash still gets its result file and its after-reading
             judgements = [judged("stage", False, f"the {stage} smoke stopped: {type(exc).__name__}: {exc}")]
         result["judgements"] = judgements
-        if readings:
+        if readings and "before" in marks:
             value = readings("after", account)
             if value and "before" in marks:
                 marks["after"] = record_reading(account, *value, after=runs[0])
@@ -564,8 +597,9 @@ def estimate(manifests, brain_for, rows):
     smokes, tokens, seconds = [], 0, 0
     for stage, item in first.items():
         brain = brain_for(stage)
-        points, notes = projection(rows, brain, item["budget"]["weighted_tokens"])
-        smokes.append({"stage": stage, "fixture": item["project"], "brain": brain.name, "account": account_of(brain),
+        points, notes = projection(rows, brain, item["budget"]["weighted_tokens"]) if brain else ({}, ["no brain"])
+        smokes.append({"stage": stage, "fixture": item["project"], "brain": brain.name if brain else None,
+                       "account": account_of(brain),
                        "budget": item["budget"],
                        "projected": {limit: round(value["points"], 1) for limit, value in points.items()} or None,
                        "notes": notes})
@@ -578,8 +612,9 @@ def render_estimate(estimate_value):
     lines = ["Smoke estimate (each at its budget; the guard's rates):"]
     for item in estimate_value["smokes"]:
         projected = item["projected"]
-        share = ", ".join(f"{limit} {value}%" for limit, value in projected.items()) if projected else "uncalibrated"
-        lines.append(f"  {item['stage']} ({item['fixture']}, brain {item['brain']}): up to "
+        share = ", ".join(f"{limit} {value}%" for limit, value in projected.items()) if projected else \
+            "uncalibrated" if item["brain"] else "no plan usage"
+        lines.append(f"  {item['stage']} ({item['fixture']}, brain {item['brain'] or 'none'}): up to "
                      f"{item['budget']['weighted_tokens']:,} weighted tokens, {item['budget']['wall_seconds'] // 60} min; "
                      f"{item['account']} {share}")
     lines.append(f"  Total: up to {estimate_value['weighted_tokens']:,} weighted tokens and "

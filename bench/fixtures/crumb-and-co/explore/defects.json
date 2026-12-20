@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "defects": [
+    {
+      "id": "E1",
+      "where": "src/components/SizeChoice.tsx",
+      "also": [
+        "src/components/FlavourChip.tsx"
+      ],
+      "kinds": [
+        "accessibility",
+        "keyboard-only"
+      ],
+      "must_say": [
+        "focus ring",
+        "focus indicator",
+        "visible focus",
+        "focus is not visible",
+        "focus not visible",
+        "invisible focus",
+        "focus outline",
+        "no outline",
+        "focus-visible"
+      ],
+      "note": "With the keyboard alone, the focused cake size or flavour shows no focus ring: its radio input is a transparent 1 px box, and the label's has-[input:focus-visible] outline is gone"
+    }
+  ]
+}

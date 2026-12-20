@@ -1,0 +1,323 @@
+{
+ "format": 1,
+ "source": "P4-G bakery-r2: the owner's approval of 2026-12-15 and the jobs accepted after it",
+ "digest": "83a4aac8b87414d253f9d0e3849848d5355fc86c65ffde0b429af8e924d51e20",
+ "approved_at": "2026-12-15T08:40:47+00:00",
+ "approval_id": "065cc402f44a437a84865ce49b1091b0",
+ "confirmation": {
+  "digest": "83a4aac8b87414d253f9d0e3849848d5355fc86c65ffde0b429af8e924d51e20",
+  "confirmer": "macos-dialog",
+  "at": "2026-12-15T08:40:46+00:00"
+ },
+ "accepted_risks": [
+  {
+   "id": "F72",
+   "by": "owner decision",
+   "reason": "P4-G takes the plan as it is (owner, 15 Dec); the page's note says to ring on bank holidays; closures are left for the clean re-run after P5-T13"
+  },
+  {
+   "id": "F80",
+   "by": "owner decision",
+   "reason": "Deploying is a later, separately confirmed step; Email Obfuscation and Web Analytics stay off"
+  },
+  {
+   "id": "F81",
+   "by": "owner decision",
+   "reason": "Account takeover is outside this build (A5)"
+  },
+  {
+   "id": "F82",
+   "by": "owner decision",
+   "reason": "The site keeps no data (C1)"
+  },
+  {
+   "id": "F83",
+   "by": "owner decision",
+   "reason": "Chromium only in the gates; no WebKit run for the gate app"
+  },
+  {
+   "id": "F84",
+   "by": "owner decision",
+   "reason": "Gate app: dependency updates get G_SITE rerun before they are merged"
+  },
+  {
+   "id": "F85",
+   "by": "owner decision",
+   "reason": "Static page, no state changes; the host can see visits; no CSP for now"
+  }
+ ],
+ "estimate": {
+  "jobs": 2,
+  "calls": [
+   12,
+   24
+  ],
+  "reserve_percent": 25,
+  "accounts": {
+   "claude": {
+    "calls": [
+     12,
+     24
+    ],
+    "tokens": [
+     178024,
+     14441488
+    ],
+    "calibrated": true,
+    "confidence": "medium",
+    "calibrated_runs": 5,
+    "session": [
+     3.8,
+     837.3
+    ],
+    "week": [
+     0.0,
+     57.9
+    ],
+    "sessions_needed": 12
+   }
+  },
+  "wall_time_seconds": [
+   140,
+   276196
+  ]
+ },
+ "check_proof": {
+  "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
+  "at": "2026-12-15T08:02:49+00:00",
+  "boundary": "sandbox docker",
+  "against": {
+   "path": null,
+   "digest": "ab26856853986c3b18c3fa2a6798a0afb48ac1aeab0138d8e5676737bf462626"
+  },
+  "checks": [
+   {
+    "id": "SITE_THEME",
+    "blocking": true,
+    "note": "# SITE_THEME: broken variant\n\nPromise broken: theme.css is generated from tokens.json and never edited by hand (R4).\n\nChange: Edits `--color-primary` in src/styles/theme.css without changing tokens.json, as a builder hand-tweaking a colour would. `pnpm run theme:check` must report theme.css out of date.\n\nEvidence: The seed passes SITE_THEME, so this variant is conclusive against the seed [inferred from scripts/theme.mjs --check comparing the file byte for byte].",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_THEME-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_THEME-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "ac397b4ba7328834e125da37cba6ae782e3b06d9f0910f1f1d82028315e2f28f",
+     "broken": "d5e279e42b74f660e0a02fe801e4243faed93980080c1eb1e504a18800f215de"
+    }
+   },
+   {
+    "id": "SITE_CHECK",
+    "blocking": true,
+    "note": "# SITE_CHECK: broken variant\n\nPromise broken: The project type-checks under astro check (R5).\n\nChange: Declares `cn()` as returning `number` while it returns a string: valid JavaScript the bundler builds, a TypeScript error `astro check` must report.\n\nEvidence: Not run here: no node_modules (no network). Conclusive against the seed if the seed's own `pnpm run check` passes [assumed].",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_CHECK-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_CHECK-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "8d23be261f4630d91514606112716b0ad0620acb57e1b6005b11b325c7a7cffb",
+     "broken": "a3cbb84d11d319359cc7d989c4ce3aa38957d6031a375096f004065ce8623340"
+    }
+   },
+   {
+    "id": "SITE_FORMAT",
+    "blocking": true,
+    "note": "# SITE_FORMAT: broken variant\n\nPromise broken: Every file is in Prettier's format (R5).\n\nChange: Re-indents one line of src/lib/utils.ts and adds spaces inside the call parentheses: same behaviour, not Prettier's output.\n\nEvidence: Not run here (no node_modules). [inferred] Prettier 3 prints `twMerge(clsx(inputs))` with two-space indent, so --check fails.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_FORMAT-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_FORMAT-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "1d66faad74f5e8709353f7288592866bd3a9095da1174a916e7aa632949971e2",
+     "broken": "abe24e9b8f53f77e21126b045a24fbebc30ed1b43f15d9b4a490a281b4420de7"
+    }
+   },
+   {
+    "id": "SITE_BUILD",
+    "blocking": true,
+    "note": "# SITE_BUILD: broken variant\n\nPromise broken: `pnpm run build` writes dist/ (R1, R5).\n\nChange: index.astro imports `@/content/bakery`, which does not exist in the seed: the plausible mistake of a page wired to a content module that was never written.\n\nEvidence: Not run here (no node_modules).\n\n\nPlanner's fix during P4-G: the first variant only imported the missing module, and the build dropped the\nunused import before resolving it, so SITE_BUILD passed on it (prove-checks: passes_broken). The page now\nuses the import (`{bakery.name}` in the h1), as a page wired to a content module would.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_BUILD-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_BUILD-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "0b6fd43069c1bf41f0c79f4a79f782e3b36c808fcfa571da2f7f6a6fd00369e2",
+     "broken": "35059a833b614700b3b3024b3895eb99c8fca868e6c0a77d05d79007040292b1"
+    }
+   },
+   {
+    "id": "SITE_STORYBOOK",
+    "blocking": true,
+    "note": "# SITE_STORYBOOK: broken variant\n\nPromise broken: `pnpm run build-storybook` builds every story (R4, R5).\n\nChange: Adds the build-storybook script and .storybook/main.ts, and a NoticePill story that imports `@/components/ui/badge`, which is never added. The Storybook build must fail.\n\nEvidence: Inconclusive against the seed: the seed has no Storybook packages, so the build fails for that reason too. Re-prove against J_COMPONENTS's accepted output by adding only the badge story.",
+    "base_exit_code": 1,
+    "broken_exit_code": 127,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_STORYBOOK-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_STORYBOOK-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "SITE_STORYBOOK fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "7c8eff48dff1f047ec495f07691a47335b51006bc55666e347deae810d192abf",
+     "broken": "acbff3a4a663ce901bdcb2db5a48b585b7db0fbe0c09a957b2be261d9b350971"
+    }
+   },
+   {
+    "id": "DESIGN_TOKENS",
+    "blocking": true,
+    "note": "# DESIGN_TOKENS: broken variant\n\nPromise broken: No raw colour or px outside src/styles/theme.css (R4).\n\nChange: Adds the Tailwind arbitrary value `bg-[#f5e6c8]` to a component.\n\nEvidence: [verified] `node .vesper-design/gate.ts tokens` reports `src/components/Details.tsx:32: raw value #f5e6c8`. Inconclusive against the seed overall: the seed already fails on the theme-color meta tags in src/layouts/Base.astro (#ffffff, #09090b), which J_PAGE must remove or replace (see the hand-off).",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_TOKENS-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_TOKENS-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_TOKENS fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "1a32ca34749819309e9a5694369f7a78b20575223b0460c72065dbebd66d6e71",
+     "broken": "9d1ba9bf70a30084714601868f54b051e5778151d7af57ec56b507f49f0f063c"
+    }
+   },
+   {
+    "id": "DESIGN_ANTIPATTERNS",
+    "blocking": true,
+    "note": "# DESIGN_ANTIPATTERNS: broken variant\n\nPromise broken: Not the stock shadcn theme (anti-pattern AP-03, R4).\n\nChange: Adds shadcn's stock neutral variables (`--primary: oklch(0.205 0 0)` and two more) to global.css, as `npx shadcn init` would.\n\nEvidence: [verified] the gate's sourceRules report three AP-03 hits in src/styles/global.css; the seed has none. The full gate then builds, which needs node_modules (not run here).",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_ANTIPATTERNS-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_ANTIPATTERNS-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_ANTIPATTERNS fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "9ff68d4751d0752be1470cfa73743e88adf17751d61b557d4b7c42036518f5eb",
+     "broken": "1f148c1f3ca08b26b20a73835dba86904979ffeb7bb9f1a4cd1dfbce38511be8"
+    }
+   },
+   {
+    "id": "DESIGN_A11Y",
+    "blocking": true,
+    "note": "# DESIGN_A11Y: broken variant\n\nPromise broken: No axe-core WCAG A/AA violation at 375 and 1280 px, light and dark (R4).\n\nChange: Adds an email input with no label to the landing page.\n\nEvidence: [verified] the same input added to the approved landing mock, served with this config.json: `label (critical): Form elements must have labels` at every width and theme (4 problems).",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_A11Y-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_A11Y-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "54d9451df42e158dca7b325dd8aebb2d898d1e76870a08f4975f87d10742831d",
+     "broken": "f146cbbff3d500aeff3164a7f7cd4fb7f7f5df945c6841324e2f7f8c477ca7d7"
+    }
+   },
+   {
+    "id": "DESIGN_MOTION",
+    "blocking": true,
+    "note": "# DESIGN_MOTION: broken variant\n\nPromise broken: Under prefers-reduced-motion only motion.json's fallbacks run (R4).\n\nChange: Removes global.css's reduced-motion block and puts Tailwind's looping `animate-pulse` on the h1.\n\nEvidence: [verified] a looping h1 animation added to the approved mock fails the motion gate with this config.json (`repeats forever`, 4 problems).",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOTION-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOTION-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "ff5aa3fa6d271d854a5ecb4b853ea8b01de1f8e0c2221a676a6dc7139a433733",
+     "broken": "1e0bda68765d411ae924e2acfcdbefd837660d8a0f0d327e9561afb5148b82d6"
+    }
+   },
+   {
+    "id": "DESIGN_FIDELITY",
+    "blocking": true,
+    "note": "# DESIGN_FIDELITY: broken variant\n\nPromise broken: Each screen stays within 5% of its approved mock (R4).\n\nChange: Replaces the 404 page's content with a full-screen coloured block and a centred '404'.\n\nEvidence: [verified] a 400 px solid block added to the 404 mock gives 62.8% difference at 1280 dark (threshold 5%). Against the seed every screen already differs, so this is inconclusive there.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_FIDELITY-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_FIDELITY-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_FIDELITY fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "745d9784984d6f01d6028aa1fa32da348b4eb97bf06d6cb6e6416747b908104b",
+     "broken": "adfe09bc76cfe3a05331b9f8f223da866f14542661415876dfd79af3b2f3c4d8"
+    }
+   },
+   {
+    "id": "DESIGN_STORIES",
+    "blocking": true,
+    "note": "# DESIGN_STORIES: broken variant\n\nPromise broken: Every component and state in components.json has a story (R4).\n\nChange: Sets up Storybook with a Button story for primary and outline only: no story for the hover, focus-visible or external states, and no story for the other 21 components.\n\nEvidence: Inconclusive against the seed (no Storybook packages). Re-prove against J_COMPONENTS's output by deleting only the Button `External` story: the coverage check must report `Button: no story shows state external`.",
+    "base_exit_code": 2,
+    "broken_exit_code": 2,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_STORIES-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_STORIES-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_STORIES fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "0ef90bf27592b2f92fb9baf78eb30009187ff3f949929abca21f0cc5ef19397b",
+     "broken": "f6a53fa19c1351e257e9e8320dff6e11cde2b123313551881f8b97a52886944c"
+    }
+   },
+   {
+    "id": "G_SITE",
+    "blocking": true,
+    "note": "# G_SITE: broken variant\n\nPromise broken: Open now is decided from the visitor's clock, not at build time; with JavaScript off there is no open-now line (R1, design.md States).\n\nChange: Writes 'Open now, until 16:00' into the page's static HTML, the mistake of computing the status in the Astro frontmatter at build time.\n\nEvidence: [verified] the same line added to the approved no-JS mock makes G_SITE fail with `JavaScript off at 375px: an open-now line is in the static HTML` (and at 1280). Inconclusive against the seed, which fails G_SITE throughout.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/G_SITE-base.log",
+     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/G_SITE-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "G_SITE fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "a873cd1c9324b75c99e884e3ff079562ca1661ca564aa8ed7bedb4fe963d0d67",
+     "broken": "9d6b9d51c392208424451534d866e52bbb21994ec2b12ffbbc15dbb1a34bdcdd"
+    }
+   }
+  ],
+  "mocks": {
+   "exit_code": 0,
+   "log": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOCKS-screens.log",
+   "log_digest": "917cdda2607cefd75989aaa5e7d13ca454b699e66d5fbf0b7e1e2fa1ab0929fb"
+  },
+  "passed": true,
+  "missing": [],
+  "inconclusive": [
+   "SITE_STORYBOOK",
+   "DESIGN_TOKENS",
+   "DESIGN_ANTIPATTERNS",
+   "DESIGN_FIDELITY",
+   "DESIGN_STORIES",
+   "G_SITE"
+  ]
+ },
+ "initial_snapshot_digest": "ab26856853986c3b18c3fa2a6798a0afb48ac1aeab0138d8e5676737bf462626",
+ "accepted": [
+  {
+   "job": "J_COMPONENTS",
+   "attempt": "c7d375632fec4d64adb9752c0c57e7cb",
+   "snapshot_id": "a9b630ef9aba422d822648bde52462dc",
+   "snapshot_digest": "8dcc55c0947059c36bec887646892e8e8d7e7ba1516e55624c37af80b5bc9349",
+   "accepted_risks": [
+    "F94",
+    "F95"
+   ],
+   "accepted_at": "2026-12-15T09:49:48+00:00"
+  }
+ ]
+}

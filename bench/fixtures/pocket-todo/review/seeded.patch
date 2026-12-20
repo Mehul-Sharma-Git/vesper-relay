@@ -1,0 +1,26 @@
+--- a/src/components/ConfirmDialog.tsx
++++ b/src/components/ConfirmDialog.tsx
+@@ -65,7 +65,7 @@
+   };
+   const onBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+     const element = dialog.current;
+-    if (!element || event.target !== element || busy) return;
++    if (!element || event.target !== element) return;
+     const box = element.getBoundingClientRect();
+     const inside =
+       event.clientX >= box.left &&
+--- a/src/components/TodoItem.tsx
++++ b/src/components/TodoItem.tsx
+@@ -17,10 +17,10 @@
+  * plain text, and a Delete button named "Delete <title>". A row in a list, not a card.
+  */
+ export function TodoItem({ id, title, done, busy, onDoneChange, onDelete }: TodoItemProps) {
+-  const checkboxId = `todo-${String(id)}`;
++  const checkboxId = `todo-${title.trim().toLowerCase().replace(/\s+/g, "-")}`;
+   return (
+     <li
+-      data-region={checkboxId}
++      data-region={`todo-${String(id)}`}
+       aria-busy={busy ? true : undefined}
+       className="grid grid-cols-[2.125rem_minmax(0,1fr)_auto] items-start border-b border-border"
+     >

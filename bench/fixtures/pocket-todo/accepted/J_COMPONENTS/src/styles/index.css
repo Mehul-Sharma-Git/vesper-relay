@@ -1,0 +1,109 @@
+/* The Tailwind CSS v4 entry. Colours, sizes and motion come from theme.css, generated from
+   tokens.json (`pnpm run theme`); write classes such as bg-background or rounded-md, never
+   raw values. Everything here reads the theme's variables. */
+@import "tailwindcss";
+@import "./theme.css";
+@import "./fonts.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Motion (plan/design/motion.json): CSS only, transform and opacity, in the built stylesheet. */
+@theme {
+  --animate-sheet-in: sheet-in var(--duration-base) var(--ease-enter);
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-enter);
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.5rem);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  /* The dialog's scroll lock, without a <style> injection (components.json, ConfirmDialog). */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-optical-sizing: auto;
+  }
+  :focus-visible {
+    @apply outline-3 outline-offset-2 outline-ring;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* ConfirmDialog: the native <dialog>'s enter and exit (motion.json dialog-open, dialog-close). */
+  .confirm-dialog {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--duration-slow) var(--ease-enter),
+      transform var(--duration-slow) var(--ease-enter),
+      overlay var(--duration-slow) allow-discrete,
+      display var(--duration-slow) allow-discrete;
+  }
+  @starting-style {
+    .confirm-dialog[open] {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  .confirm-dialog:not([open]) {
+    opacity: 0;
+    transition-duration: var(--duration-exit);
+    transition-timing-function: var(--ease-exit);
+  }
+  .confirm-dialog::backdrop {
+    background-color: var(--color-backdrop);
+    opacity: 1;
+    transition:
+      opacity var(--duration-slow) var(--ease-enter),
+      overlay var(--duration-slow) allow-discrete,
+      display var(--duration-slow) allow-discrete;
+  }
+  @starting-style {
+    .confirm-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @starting-style {
+      .confirm-dialog[open] {
+        transform: none;
+      }
+    }
+    .confirm-dialog {
+      transition-property: opacity, overlay, display;
+    }
+  }
+}

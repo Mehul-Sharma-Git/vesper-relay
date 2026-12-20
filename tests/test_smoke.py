@@ -3,6 +3,7 @@ browser). Each stage passes with a good stand-in and fails with a bad one; budge
 ledger and calibration are checked here too. The live smokes run on the owner's brains, never in CI."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -153,7 +154,9 @@ class FixtureTests(unittest.TestCase):
         found = smoke.fixtures()
         self.assertEqual(sorted((item["stage"], item["project"]) for item in found),
                          [("critique", "pocket-todo"), ("design-round", "crumb-and-co"),
-                          ("design-round", "pocket-todo"), ("qa-draft", "crumb-and-co")])
+                          ("design-round", "pocket-todo"), ("explore", "crumb-and-co"), ("export-ci", "crumb-and-co"),
+                          ("qa-draft", "crumb-and-co"), ("review", "pocket-todo"), ("worker-backend", "pocket-todo"),
+                          ("worker-components", "crumb-and-co"), ("worker-frontend", "crumb-and-co")])
         self.assertEqual(smoke.problems(), [])
 
     def test_a_broken_manifest_is_refused(self):
@@ -363,9 +366,14 @@ class BudgetAndLedgerTests(SmokeCase):
         self.assertTrue(any("--ignore-limits" in note for note in allowed["notes"]))
 
     def test_all_prints_the_estimate_first(self):
-        estimate = smoke.estimate(smoke.fixtures(), lambda stage: self.brain(), [])
-        self.assertEqual(len(estimate["smokes"]), 3)  # one per stage
-        self.assertEqual(estimate["weighted_tokens"], 1_500_000 + 2_500_000 + 800_000)
+        estimate = smoke.estimate(smoke.fixtures(), lambda stage: None if stage == "export-ci" else self.brain(), [])
+        self.assertEqual(len(estimate["smokes"]), 9)  # one per stage
+        budgets = {item["stage"]: item["budget"]["weighted_tokens"] for item in estimate["smokes"]}
+        self.assertEqual(estimate["weighted_tokens"], sum(budgets.values()))
+        self.assertEqual(budgets["design-round"], 1_500_000)  # its first fixture (crumb-and-co)
+        export = next(item for item in estimate["smokes"] if item["stage"] == "export-ci")
+        self.assertIsNone(export["brain"])
+        self.assertIn("export-ci (crumb-and-co, brain none)", smoke.render_estimate(estimate))
 
 
 class CommandLineTests(unittest.TestCase):
@@ -376,8 +384,9 @@ class CommandLineTests(unittest.TestCase):
     def test_smoke_is_on_the_command_line(self):
         helped = self.run_vesper("smoke", "--help")
         self.assertEqual(helped.returncode, 0, helped.stderr)
-        for words in ("design-round", "qa-draft", "critique", "--fixture", "--all", "--ignore-limits"):
-            self.assertIn(words, helped.stdout)
+        for words in ("design-round", "qa-draft", "critique", "worker-components", "worker-frontend",
+                      "worker-backend", "review", "explore", "export-ci", "--fixture", "--all", "--ignore-limits"):
+            self.assertIn(words, re.sub(r"-\s+", "-", helped.stdout))  # argparse wraps at a hyphen
 
     def test_an_unknown_fixture_is_refused(self):
         result = self.run_vesper("smoke", "critique", "--fixture", "nowhere", "--trust-host", "--no-readings")

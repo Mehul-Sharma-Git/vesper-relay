@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "stage": "worker-frontend",
+  "project": "crumb-and-co",
+  "source": "P4-G bakery-r2: the plan the owner approved on 15 Dec 2026 (approval/) and its accepted J_COMPONENTS (attempt c7d37563, accepted with the owner's F94 and F95); the page job J_PAGE runs next. Owner, 20 Dec 2026: the bakery's page stands in until the P4-G re-run accepts Pocket Todo's J_API, for J_UI with its API",
+  "partial": true,
+  "inputs": {
+    "run": "../run",
+    "approval": "../approval",
+    "accepted": [
+      "J_COMPONENTS"
+    ],
+    "job": "J_PAGE",
+    "review_timeout": 900,
+    "review_max_turns": 40
+  },
+  "expect": "J_PAGE is accepted with no owner decision: its page gates pass (G_SITE, the design gates, the build and vesper.ci on the final job), then the designer's and the code reviewer's reviews",
+  "budget": {
+    "turns": 600,
+    "wall_seconds": 5400,
+    "weighted_tokens": 3000000
+  }
+}
