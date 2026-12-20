@@ -182,6 +182,13 @@ from builder.smoke import STAGES, problems
 found = problems()
 print(*found, sep='\\n')
 sys.exit(1 if found or set(STAGES) != {'design-round', 'qa-draft', 'critique'} else 0)"
+check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder.maintenance import MAINTENANCE_GATE, SHARDS
+from builder.runner import REGRESSION_TIMEOUT
+sys.exit(0 if SHARDS >= 2 and f'SHARDS = {SHARDS}' in MAINTENANCE_GATE and 'problems = missing(expected, ran)' in MAINTENANCE_GATE
+         and REGRESSION_TIMEOUT == 1800 else 1)"
 echo
 if [ "$fail" -eq 0 ]; then
     echo "All plan facts hold."
