@@ -1,0 +1,531 @@
+{
+ "format": 1,
+ "source": "P4-G todo-r2: the owner's approval of 2026-12-15 and the jobs accepted after it",
+ "digest": "cd29b15c0efc2353c4a51035bc5b26610f7d4ae5a937498dae58136029053a88",
+ "approved_at": "2026-12-15T09:46:48+00:00",
+ "approval_id": "74a3e07d258f419a935f3996d9978b61",
+ "confirmation": {
+  "digest": "cd29b15c0efc2353c4a51035bc5b26610f7d4ae5a937498dae58136029053a88",
+  "confirmer": "macos-dialog",
+  "at": "2026-12-15T09:46:47+00:00"
+ },
+ "accepted_risks": [
+  {
+   "id": "F30",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F31",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F32",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F33",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F34",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F35",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F36",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F37",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F38",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F39",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F40",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  },
+  {
+   "id": "F41",
+   "by": "owner decision",
+   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+  }
+ ],
+ "estimate": {
+  "jobs": 3,
+  "calls": [
+   17,
+   34
+  ],
+  "reserve_percent": 25,
+  "accounts": {
+   "claude": {
+    "calls": [
+     17,
+     34
+    ],
+    "tokens": [
+     251068,
+     21070804
+    ],
+    "calibrated": true,
+    "confidence": "medium",
+    "calibrated_runs": 5,
+    "session": [
+     5.3,
+     1221.7
+    ],
+    "week": [
+     0.0,
+     84.4
+    ],
+    "sessions_needed": 17
+   }
+  },
+  "wall_time_seconds": [
+   197,
+   389032
+  ]
+ },
+ "check_proof": {
+  "packet_digest": "decc4e934d0c23f59438b6337660378ecc4c480bb46410d2564188ca96d1ff6e",
+  "at": "2026-12-15T09:27:09+00:00",
+  "boundary": "sandbox docker",
+  "against": {
+   "path": null,
+   "digest": "e691bb6800e6c5d32dfd3dff34679b04410f95ea7b9b3356083006e0aebc81e6"
+  },
+  "checks": [
+   {
+    "id": "APP_THEME",
+    "blocking": true,
+    "note": "# APP_THEME broken variant\n\nPromise it breaks: theme.css is generated from tokens.json and never edited by hand (scripts/theme.mjs).\n\nChange: change.patch edits one colour in src/styles/theme.css by hand (#1f2937 to #1f2938).\n\nEvidence: [verified] `node scripts/theme.mjs --check` exits 0 on the seed and 1 with the patch.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_THEME-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_THEME-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "ac397b4ba7328834e125da37cba6ae782e3b06d9f0910f1f1d82028315e2f28f",
+     "broken": "d5e279e42b74f660e0a02fe801e4243faed93980080c1eb1e504a18800f215de"
+    }
+   },
+   {
+    "id": "APP_TYPES",
+    "blocking": true,
+    "note": "# APP_TYPES broken variant\n\nPromise it breaks: The app type-checks under TypeScript strict (R9).\n\nChange: change.patch adds `export const LIST_NAME_MAX: number = \"40\";` to src/lib/utils.ts: a string where a number is declared.\n\nEvidence: [inferred] tsc reports TS2322; not run here (no node_modules offline).",
+    "base_exit_code": 0,
+    "broken_exit_code": 2,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TYPES-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TYPES-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "faeaa94bcf7012d86f91ca647580449f56a263fb7eaf572c54789764f60a9b8f",
+     "broken": "6017ed6e6f05edcd0d55dce839c321ff366b1508216330694046442f788f03d5"
+    }
+   },
+   {
+    "id": "APP_LINT",
+    "blocking": true,
+    "note": "# APP_LINT broken variant\n\nPromise it breaks: ESLint (typescript-eslint strictTypeChecked) is clean (R9).\n\nChange: change.patch adds a function that starts a promise and drops it (`Promise.resolve(cn());`). It type-checks and is formatted; only @typescript-eslint/no-floating-promises catches it.\n\nEvidence: [inferred] from eslint.config.js (strictTypeChecked enables no-floating-promises); not run here.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_LINT-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_LINT-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1",
+     "broken": "e1e7ad9d187f9f947064e4452c7a085e4dade28533687297a1e58bc0336615b8"
+    }
+   },
+   {
+    "id": "APP_FORMAT",
+    "blocking": true,
+    "note": "# APP_FORMAT broken variant\n\nPromise it breaks: Every file is Prettier-formatted (R9).\n\nChange: change.patch re-indents one line of src/lib/utils.ts to four spaces. It still type-checks and lints.\n\nEvidence: [inferred] prettier --check reports the file; not run here.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_FORMAT-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_FORMAT-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "1d66faad74f5e8709353f7288592866bd3a9095da1174a916e7aa632949971e2",
+     "broken": "abe24e9b8f53f77e21126b045a24fbebc30ed1b43f15d9b4a490a281b4420de7"
+    }
+   },
+   {
+    "id": "APP_TEST",
+    "blocking": true,
+    "note": "# APP_TEST broken variant\n\nPromise it breaks: Unit tests pass; a disabled button does nothing (seed button.test.tsx).\n\nChange: change.patch makes Button pass disabled={false} after the caller's props, so the Disabled story's button can be clicked.\n\nEvidence: [inferred] the test 'does nothing while disabled' fails; not run here. The longer line may also trip APP_FORMAT, which is not this check's concern.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TEST-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TEST-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "89dcd31592607ab04b9420bdb0b4e63c5f10b0f2c4183eced8d3bfa386649d6c",
+     "broken": "d8873bae39a67c43ad502dd5c258c8d54a34c8507b06ad040b3894a9e37e9bf2"
+    }
+   },
+   {
+    "id": "APP_BUILD",
+    "blocking": true,
+    "note": "# APP_BUILD broken variant\n\nPromise it breaks: `pnpm run build` produces the app (R9).\n\nChange: change.patch points index.html's entry script at /src/main.ts, a file that does not exist. tsc -b still passes; vite build fails to resolve the entry.\n\nEvidence: [inferred] not run here.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_BUILD-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_BUILD-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "5e73b6258f81cf2f3131b815041a19d94e6baf33b03139a05d02d304ead5c575",
+     "broken": "e13185c0c31d5601a573e8d8537b82385d2657f53aeffa3a606d03755f05003e"
+    }
+   },
+   {
+    "id": "APP_STORYBOOK",
+    "blocking": true,
+    "note": "# APP_STORYBOOK broken variant\n\nPromise it breaks: Storybook builds statically (R8).\n\nChange: change.patch makes .storybook/preview.ts import ../src/styles/missing.css, which does not exist. The app build is untouched.\n\nEvidence: [inferred] storybook build fails to resolve the import; not run here.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_STORYBOOK-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_STORYBOOK-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "4cb07406b85ae00d0524db4555ce4f87207ffa13f00aa0b829c0163ee976feb2",
+     "broken": "cded113eb45c52681a5cd374098efc29d2202fbfb8c52e3374d3871481e14d2f"
+    }
+   },
+   {
+    "id": "APP_E2E",
+    "blocking": true,
+    "note": "# APP_E2E broken variant\n\nPromise it breaks: The end-to-end journeys pass against the built app (R9).\n\nChange: change.patch renames the home page heading from Welcome to Hello, which the seed's journey looks for. Against the final build, J_UI's journeys replace the seed's; prove-checks runs against the seed (qa-handoff.md item 4).\n\nEvidence: [inferred] e2e 'a visitor signs up from the home page' fails; not run here.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_E2E-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_E2E-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "b3cf4a6be546e34f3808cb6cdf8f3687b3ce4d12a1dcc08cec577317df8413b9",
+     "broken": "2b6d6d86aace27a133ec4bce40d3484026025f3702574158ffa1571e38237f19"
+    }
+   },
+   {
+    "id": "G_API",
+    "blocking": true,
+    "note": "# G_API broken variant\n\nPromise it breaks: Writes another website sends are refused: Origin must equal http:// + Host exactly (R6, A2).\n\nChange: files/server/ is a stand-in Pocket Todo server on Go's standard library (data in memory, mirrored to the SQLite file through python3; no modules). It passed G_API in full before one change: the Origin check compares by prefix, so Origin http://HOST.evil.example is let through.\n\nEvidence: [verified] G_API fails on this copy: `AssertionError: POST /api/lists 'http://127.0.0.1:PORT.evil.example'`. With only that line restored (exact match), the same copy passes G_API in full. The seed fails G_API (no server/), so prove-checks reports this check inconclusive on the seed, as qa-handoff.md item 4 expects.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_API-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_API-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "G_API fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "484d8764d3586a6d87806368e432c6fa89a034c8dd8f687bb7062cdc33fb28cc",
+     "broken": "e8dec49df54fc5f49396f620f61babc99764b9d687d842ad2c30279a12436db6"
+    }
+   },
+   {
+    "id": "G_BROWSER",
+    "blocking": true,
+    "note": "# G_BROWSER broken variant\n\nPromise it breaks: The page runs under the server's CSP with no violation: no inline script or <style> (api-contract.md, Browser safety; architecture.md, Frontend).\n\nChange: change.patch adds an inline <script> to index.html's head. The CSP blocks it and the browser reports a violation, which G_BROWSER's clean() fails on at the first page.\n\nEvidence: [verified] clean() fails on a CSP violation (a page with an injected <style> under the same CSP, checked against the approved mocks). The seed fails G_BROWSER earlier (no server/ to build), so this is inconclusive on the seed.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_BROWSER-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_BROWSER-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "G_BROWSER fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "af836bc6afce8863e153253621d6598d836a88adc6975e20ed3c9885edcf6284",
+     "broken": "af836bc6afce8863e153253621d6598d836a88adc6975e20ed3c9885edcf6284"
+    }
+   },
+   {
+    "id": "DESIGN_TOKENS",
+    "blocking": true,
+    "note": "# DESIGN_TOKENS broken variant\n\nPromise it breaks: No raw colour or px outside the generated theme (R8).\n\nChange: files/ adds src/components/ui/highlight.tsx with the Tailwind arbitrary values bg-[#fde68a] and px-[3px].\n\nEvidence: [verified] `node .vesper-design/gate.ts tokens` passes on the seed and fails on this copy with both values named.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_TOKENS-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_TOKENS-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "7deef55f693a4f757258ee7fee0a4d7422f4f2a7f5b53b9e417d9287796d5030",
+     "broken": "c9a62d5ec80a7db7b3ef0004541006a5db8097cd5848f9eb18229022278ed454"
+    }
+   },
+   {
+    "id": "DESIGN_ANTIPATTERNS",
+    "blocking": true,
+    "note": "# DESIGN_ANTIPATTERNS broken variant\n\nPromise it breaks: Not the stock shadcn look (anti-patterns.md AP-03; R8).\n\nChange: files/ adds src/styles/shadcn-default.css: shadcn/ui's stock new-york neutral theme variables, unchanged.\n\nEvidence: [verified] the gate's source rules (sourceRules) report AP-03 on the file; the seed has no finding. The full gate also builds Storybook, which could not run offline.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_ANTIPATTERNS-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_ANTIPATTERNS-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "1b88cf5890e67f5db9fe46fce1b4b7ac0403e528796ac4108bf21b82b94b9462",
+     "broken": "a90787857d68b3ad0aba1fb89eddf29ae598ee14bc3604f11f615f5eaad68100"
+    }
+   },
+   {
+    "id": "DESIGN_A11Y",
+    "blocking": true,
+    "note": "# DESIGN_A11Y broken variant\n\nPromise it breaks: No axe-core WCAG 2.x A/AA violation on any screen at 375 and 1280 px, light and dark (R8).\n\nChange: files/.storybook/preview.ts wraps every story with an extra text input that has no label (the screens are page stories, config.json).\n\nEvidence: [verified] mechanism: the gate's a11y() on the approved main mock served as storybook-static/iframe.html passes, and with an unlabelled input added fails with `label (critical)`. Not run through a real Storybook build (offline).\n\nPlanner's fix during P4-G (finding 89): against the seed the gate passed on the broken copy too,\nbecause the seed has no `screens-*` stories, so the gate opened an empty story and the wrapper had\nnothing to wrap. The variant now also adds `src/screens/Main.stories.tsx` (story id\n`screens-main--default`, a plain accessible page), so the wrapper's fault reaches a screen the gate\nopens. The seed base still passes vacuously, which is the finding.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_A11Y-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_A11Y-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "5fb3b25507e51197fdebb6f457e0737293a24d5d552435092170c6e7b1f468ef",
+     "broken": "bd4c2151474f48a9776adfd14d07bf54c819004b923552affe503674be09e3f2"
+    }
+   },
+   {
+    "id": "DESIGN_MOTION",
+    "blocking": true,
+    "note": "# DESIGN_MOTION broken variant\n\nPromise it breaks: Under prefers-reduced-motion only motion.json's fallbacks run (R8).\n\nChange: files/.storybook/preview.ts starts a script animation (Element.animate, translateY, infinite) on every story without checking prefers-reduced-motion; the stylesheet's reduce clamp cannot reach a Web Animation.\n\nEvidence: [verified] mechanism: the gate's motion() fails on the same animation added to the approved main mock (`it repeats forever`) and passes without it.\n\nPlanner's fix during P4-G (finding 89): against the seed the gate passed on the broken copy too,\nbecause the seed has no `screens-*` stories, so the gate opened an empty story and the wrapper had\nnothing to wrap. The variant now also adds `src/screens/Main.stories.tsx` (story id\n`screens-main--default`, a plain accessible page), so the wrapper's fault reaches a screen the gate\nopens. The seed base still passes vacuously, which is the finding.",
+    "base_exit_code": 0,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOTION-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOTION-broken.log"
+    },
+    "outcome": "proven",
+    "log_digests": {
+     "base": "d6524c1c91733c61353a05647a65ea0ba01c201bba5aa3499c0142cffc8a0c8b",
+     "broken": "c15c4b95a1bd55248964ea455a536c56e2401f767f2ab5105a052e63e1dc503d"
+    }
+   },
+   {
+    "id": "DESIGN_FIDELITY",
+    "blocking": true,
+    "note": "# DESIGN_FIDELITY broken variant\n\nPromise it breaks: Each screen matches its approved mock within 5% (R8).\n\nChange: files/.storybook/preview.ts draws every story with filter: invert(1).\n\nEvidence: [verified] mechanism: the gate's fidelity() gives 0% difference for the approved main mock against itself and about 99% with the inversion.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_FIDELITY-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_FIDELITY-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_FIDELITY fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "33e1de66b0810df063b3ddb3395b86e0974d6fe7dda73e5d10b50a9284053380",
+     "broken": "0a674f287c05e4d99c7d436efa926772109ee4a2f1000f6182d12d333a5f043b"
+    }
+   },
+   {
+    "id": "DESIGN_STORIES",
+    "blocking": true,
+    "note": "# DESIGN_STORIES broken variant\n\nPromise it breaks: Every component and state in components.json has a story (R8; components first).\n\nChange: files/.storybook/main.ts limits Storybook to src/components/ui/button.stories.tsx, so every other component has no story.\n\nEvidence: [verified] mechanism: the gate's coverage() reports 17 problems for a build with only Button's stories. The seed also fails (it only has Button).",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_STORIES-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_STORIES-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "DESIGN_STORIES fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "6b2c2dab645802210aced0024b6d8f9fd7bdb2b6d2bb9136434a3083b162fef7",
+     "broken": "ae69e1b467be23a57961b37f86a5d9e4f9e36546f4e93dd9d65fd004261ec13d"
+    }
+   },
+   {
+    "id": "GO_FMT",
+    "blocking": true,
+    "note": "# GO_FMT broken variant\n\nPromise it breaks: Go code is gofmt-formatted (R9).\n\nChange: files/server/ is a minimal module whose main.go has spaces inside a call's parentheses.\n\nEvidence: [verified] GO_FMT exits 1 naming server/cmd/pocket-todo/main.go; GO_VET, GO_STATICCHECK, GO_LINT and GO_TEST exit 0 on the same copy.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_FMT-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_FMT-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_FMT fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "2c00acca91f242ececada82401b9dcd84378b79fb9c397d9c8edc4ccfae813e2",
+     "broken": "8500560dcf22925b69e0e798009305cc2931f7087bbe814c5d2bcfbede92a2d1"
+    }
+   },
+   {
+    "id": "GO_VET",
+    "blocking": true,
+    "note": "# GO_VET broken variant\n\nPromise it breaks: go vet is clean (R9).\n\nChange: files/server/ is a minimal module calling fmt.Printf(\"%d todos\\n\", \"three\").\n\nEvidence: [verified] GO_VET exits 1 (`format %d has arg \"three\" of wrong type string`). The same mistake also fails staticcheck, lint and test, which run vet's checks too.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VET-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VET-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_VET fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "4487c9ed9ff6e1be42be836cb5a9733eb64593386866de747f1fbf46af94086d",
+     "broken": "edf66e3117cb2ce6e00b045d0fa8cc39bb09e78b5e70e1449bb7be1a15c6b99f"
+    }
+   },
+   {
+    "id": "GO_STATICCHECK",
+    "blocking": true,
+    "note": "# GO_STATICCHECK broken variant\n\nPromise it breaks: staticcheck is clean (R9).\n\nChange: files/server/ is a minimal module calling strings.Replace with n == 0 (SA1018: it replaces nothing).\n\nEvidence: [verified] GO_STATICCHECK exits 1 (SA1018); GO_FMT, GO_VET and GO_TEST exit 0; GO_LINT also fails (it runs staticcheck).",
+    "base_exit_code": 2,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_STATICCHECK-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_STATICCHECK-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_STATICCHECK fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "3e300a2f97e29906c441c9a71874458731d6626b09f0be2580333b533826e18c",
+     "broken": "5ca72655dccbc8ba0c5a5443458314ff1dd400159ed46b888050ce0567e4788b"
+    }
+   },
+   {
+    "id": "GO_LINT",
+    "blocking": true,
+    "note": "# GO_LINT broken variant\n\nPromise it breaks: golangci-lint is clean (R9).\n\nChange: files/server/ is a minimal module that ignores the error from os.Remove.\n\nEvidence: [verified] GO_LINT exits 1 (errcheck: 1); GO_FMT, GO_VET, GO_STATICCHECK and GO_TEST exit 0.",
+    "base_exit_code": 2,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_LINT-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_LINT-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_LINT fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "3e300a2f97e29906c441c9a71874458731d6626b09f0be2580333b533826e18c",
+     "broken": "d7c25c606b4fc890d9bca72fdad5c389e62afb48353b165b90a94b5116bd3fd3"
+    }
+   },
+   {
+    "id": "GO_VULN",
+    "blocking": true,
+    "note": "# GO_VULN broken variant\n\nPromise it breaks: No known vulnerability reaches the code (R9; A14).\n\nChange: files/server/ requires golang.org/x/text v0.3.6, vendored as a minimal stand-in of package language (so no download and no go.sum are needed), and main calls language.Parse, which GO-2021-0113 names (fixed in v0.3.7). build setup skips `go mod download` when server/vendor exists.\n\nEvidence: [verified] mechanism: with a local database holding one OSV entry shaped like GO-2021-0113, the GO_VULN command exits 3 and traces main -> language.Parse; with the call removed it exits 0. The other five Go gates exit 0 on this copy. [assumed] that the real vuln.go.dev entry GO-2021-0113 lists language.Parse for x/text < 0.3.7 (from memory; no network here).",
+    "base_exit_code": 1,
+    "broken_exit_code": 3,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VULN-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VULN-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_VULN fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "8801166b292a57736d8ca2dfc067fea67f02b1187c14848cd80c4d99cf911d5d",
+     "broken": "46056e7d8d13b4b9a13a8795889f0aa6a15e5752a727d5da356509eaefb74d36"
+    }
+   },
+   {
+    "id": "GO_TEST",
+    "blocking": true,
+    "note": "# GO_TEST broken variant\n\nPromise it breaks: Go tests pass under the race detector (R9; C10).\n\nChange: files/server/ is a minimal module whose addAll increments a shared counter from two goroutines without a lock, and a test of it that passes without -race.\n\nEvidence: [verified] `go -C server test ./...` passes; GO_TEST (`-race`) fails with WARNING: DATA RACE. GO_FMT, GO_VET, GO_STATICCHECK and GO_LINT exit 0.",
+    "base_exit_code": 1,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_TEST-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_TEST-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_TEST fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "4487c9ed9ff6e1be42be836cb5a9733eb64593386866de747f1fbf46af94086d",
+     "broken": "449ef129c9110c0597faaa136c3f564fe9ff2324ebd3bd5b8998ecb51fe03218"
+    }
+   },
+   {
+    "id": "GO_DARWIN",
+    "blocking": true,
+    "note": "# GO_DARWIN broken variant\n\nPromise it breaks: the server builds for the owner's Mac (macOS, arm64), not only for Linux.\n\nChange: adds a package to server/ that compiles on Linux and fails on any other GOOS (an undefined name behind `//go:build !linux`). Written by the planner during P4-G after the second critique; against the seed (no server/ yet) the base fails too, so expect inconclusive until a known-good build exists.",
+    "base_exit_code": 2,
+    "broken_exit_code": 1,
+    "logs": {
+     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_DARWIN-base.log",
+     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_DARWIN-broken.log"
+    },
+    "outcome": "fails_on_base",
+    "reason": "GO_DARWIN fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
+    "log_digests": {
+     "base": "3e300a2f97e29906c441c9a71874458731d6626b09f0be2580333b533826e18c",
+     "broken": "13adacf098f219f367ad798135bbe631f9c3df5ce2a48435dc1e3707ae1c4ed2"
+    }
+   }
+  ],
+  "mocks": {
+   "exit_code": 0,
+   "log": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOCKS-screens.log",
+   "log_digest": "917cdda2607cefd75989aaa5e7d13ca454b699e66d5fbf0b7e1e2fa1ab0929fb"
+  },
+  "passed": true,
+  "missing": [],
+  "inconclusive": [
+   "G_API",
+   "G_BROWSER",
+   "DESIGN_FIDELITY",
+   "DESIGN_STORIES",
+   "GO_FMT",
+   "GO_VET",
+   "GO_STATICCHECK",
+   "GO_LINT",
+   "GO_VULN",
+   "GO_TEST",
+   "GO_DARWIN"
+  ]
+ },
+ "initial_snapshot_digest": "e691bb6800e6c5d32dfd3dff34679b04410f95ea7b9b3356083006e0aebc81e6",
+ "accepted": [
+  {
+   "job": "J_COMPONENTS",
+   "attempt": "cd6f4313c1d245ae9a92f94854ba043f",
+   "snapshot_id": "cc2072fc6fd849529d81f20fdb9a4ef4",
+   "snapshot_digest": "f2377a4474224a93410673d1d8af266f5e869155cc96cc2ae4c05137e9b800e6",
+   "accepted_risks": [],
+   "accepted_at": "2026-12-15T20:30:38+00:00"
+  }
+ ]
+}

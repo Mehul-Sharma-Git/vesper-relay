@@ -243,10 +243,12 @@ def smoke_command(args):
     require(not (args.all and args.fixture), "--fixture names one stage's fixture; not with --all")
     settings = load_settings()
     flag = chosen(args)
+    selection = Selection(worker=flag, reviewer=flag, settings=settings)
 
     def brain_for(stage):
         role = smoke.STAGES[stage]
-        selection = Selection(worker=flag, reviewer=flag, settings=settings)
+        if role is None:
+            return None  # export-ci runs no brain
         return selection.reviewer() if role == "reviewer" else selection.worker(role)
 
     launcher, trust_host = resolve_boundary(args)
@@ -264,9 +266,12 @@ def smoke_command(args):
         require(stage in smoke.STAGES, f"The {stage} smoke comes in {smoke.LATER.get(stage)}")
         smoke.select(stage, args.fixture)
         servers = servers_for("designer", settings) if stage == "design-round" else ()
+        # A stage on an approved run (P5-T22b) gets the brains by role, as `run` does.
+        on_run = stage in smoke.JOB_STAGES
         results.append(smoke.run(stage, args.fixture, brain=brain_for(stage), launcher=launcher,
                                  trust_host=trust_host, readings=readings, reserve=reserve,
-                                 ignore_limits=args.ignore_limits, servers=servers))
+                                 ignore_limits=args.ignore_limits, servers=servers,
+                                 selection=selection if on_run else None))
     if not args.all:
         return results[0]
     return {"passed": all(item["passed"] for item in results), "smokes": results}

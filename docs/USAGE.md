@@ -400,7 +400,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   CLI accepts the model and says which model each brain runs. Nothing moves to a
   cheaper model on its own.
 - **Stage smokes.** `vesper smoke STAGE [--fixture NAME]` runs one stage (`design-round`,
-  `qa-draft` or `critique`) with the configured brain on a throwaway copy of a fixture frozen
+  `qa-draft`, `critique`, or one of the six below) with the configured brain on a throwaway copy of a fixture frozen
   from P4-G (`bench/fixtures/`), and the program says pass or fail with the reason, the calls,
   turns, brain wall time, weighted tokens and plan usage, written to
   `~/.local/state/vesper-relay/smoke/<stage>-<time>.json`. Going over the fixture's budget fails
@@ -409,6 +409,12 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   so its calls calibrate their model. `vesper smoke --all` prints the estimate, then runs each
   stage once. A smoke never approves, decides or accepts a risk, and it never runs in CI. The
   critique smoke judges quality, so run it on the top model (`--brain` naming an Opus brain).
+  The stages after approval, `worker-components`, `worker-frontend`, `worker-backend`, `review`,
+  `explore` and `export-ci`, run one job (or one review, exploratory session or export) through
+  the runner with the brains your `[roles]` map, as `run` does. Their throwaway run starts from
+  your own recorded approval of the fixture (P4-G, 15 Dec 2026), and only while the fixture's plan,
+  checks, seed and frozen roles still give that digest; otherwise the smoke refuses, and the
+  fixture needs your fresh approval (`bench/fixtures/README.md`). `export-ci` runs no brain.
 
 Supervised mode uses the current assistant and the local runner. Unattended
 mode uses a separately authenticated agent CLI (a brain) and the operator's approved

@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+dist
+.astro
+src/styles/theme.css
+storybook-static

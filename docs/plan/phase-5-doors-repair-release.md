@@ -61,6 +61,14 @@ release bench's (P5-T4, P5-T6).
   gates passed, one design-review blocker); the same candidate is `qa-draft`'s known-good tree, so
   `qa-draft` has the bakery's fixture only until Pocket Todo has a finished build. The fixtures are
   committed as they are, renders included (about 30 to 40 MB).
+- **Approved runs and the frontend input (owner, 20 Dec 2026, asked during P5-T22b):** the stages after
+  approval start from a copy of the owner's own P4-G approval of the fixture's run (its digest, the
+  macOS-dialog confirmation, the risks accepted with it, the plan critique it covers, and the jobs
+  accepted after it), and only while the copy gives exactly that digest; otherwise the smoke refuses and
+  the fixture needs a fresh owner approval. A smoke never creates an approval. `worker-frontend` runs the
+  bakery's J_PAGE on its accepted J_COMPONENTS (page gates, no API); Pocket Todo's J_UI with its API
+  gets a fixture once the P4-G re-run accepts a J_API, since P4-G never did and G_BROWSER runs the
+  candidate's own Go server.
 - **Read first:** `examples/replay_*.py` and `examples/specialist_evals/` (fixed inputs with stand-in
   and real brains), `builder/design.py` (`draft_design`), `builder/qa.py` (`draft_checks`,
   `prove_tree`), `builder/planning.py` (`review_plan`), `builder/runner.py` (`run`, `review_candidate`,

@@ -1,0 +1,146 @@
+{
+  "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
+  "reviewer_revision": "3810273639194809cc322c8f46ef23c99df94de3d9417dd2e5d34fd67fdfea3a",
+  "provider": "reviewer",
+  "report": {
+    "phase": "plan",
+    "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
+    "reviewer": "reviewer-5696e688d2fe4ab1a0aeac6fa2ee9103",
+    "verdict": "request_changes",
+    "summary": "Verdict: one blocker. The plan is mature overall. The owner's decisions are recorded with options and answers in ADR-0001 and ADR-0002, and seed/docs/adr does not exist, so no earlier record is contradicted. The threat model is written in decisions.md and planning.json. G_SITE is thorough: it fixes clocks with the browser set to New York, tests the minute boundaries, the 60 s re-check, mailto encoding, the page with JavaScript off, requests to other origins, the first screen, the island and JavaScript budget, and a scan for copies of the bakery's data. The blocker is bank holidays. product.md and the locked mock require a bank-holiday note, and no gate asserts it. The status island will also say 'Open now, until 16:00' on Friday 25 Dec 2026 and on every other bank holiday. No user decision covers what the status should say on those days. Advisories: (1) G_SITE fails a correct client:visible cake island, and its code comment wrongly says client:visible islands hydrate. (2) The Rail props seam conflicts with the plan's three islands. (3) A visitor can pick a cake before the island hydrates, and C1 does not list that race. (4) Storybook may need packages or a tsconfig change that are not approved or not in J_COMPONENTS' paths. (5) J_COMPONENTS is far larger than the ~400-line job size. (6) One success measure cannot be checked. (7) SITE_CHECK is mapped to A3 but cannot detect it. (8) Cloudflare's email obfuscation and analytics settings could break the mailto link or add a third-party request at deploy time. (9) Accepted risks the owner must confirm: A5, C1, the missing full-depth QA extras, the dependency supply chain with behaviour gates outside CI, and framing and response headers. Limits: I read every plan document, the contract, planning.json, the ADRs, g_site.py, the design-gate config and selected components.json entries. I did not run G_SITE or the design gates, and no candidate exists. I sampled the broken-variant notes but did not apply them.",
+    "evidence": {
+      "requirements": "plan/product.md: hours bullet 'Bank holidays vary (a single note line)'. plan/contract.json R1–R5. plan/design.md Reading order, Controls and States. plan/design/screens/landing.html:355 'Bank holiday hours vary: ring us to check.' plan/decisions.md D1–D6 and the threat model. plan/planning.json problem.success.",
+      "architecture": "plan/architecture.md Behaviour, Who builds what, Reachability A1–A5, Concurrent changes C1, CI. plan/contract.json J_COMPONENTS goal (Rail 'take[s] the days and contact', Storybook packages, paths without tsconfig.json or .gitignore) and J_PAGE goal (three islands). plan/design/components.json Rail, CakeEnquiry and StatusStrip copy_rules. ADR-0001 hosting line (Cloudflare Pages Free). seed/tsconfig.json ('include': ['**/*'], exclude only dist). seed/.github/workflows/ci.yml.",
+      "checks": "checks/site/g_site.py read in full. CLOCKS (lines 34–53) has no bank-holiday instant. The file never mentions 'holiday' (grep). The run.context comment says client:visible islands hydrate, but check_order_and_content reads the mailto at 1280x900 without scrolling. check_islands_and_schedule's own_data regex and its address/mailto exception. check_source only greps src/. checks/test-strategy.md coverage limits. checks/design-gates/config.json: fidelity on / and /404 only, 5% threshold. checks/_broken/G_SITE/note.md."
+    },
+    "findings": [
+      {
+        "severity": "blocking",
+        "category": "correctness",
+        "path": "checks/site/g_site.py:34-53",
+        "scenario": "A visitor opens the page on Friday 25 Dec 2026 at 10:00 London time (also 26 Dec, 1 Jan 2027 and any bank holiday that falls on an open weekday). The open-now island follows the weekly schedule only (architecture.md Behaviour; StatusStrip copy_rules), so it says 'Open now, until 16:00'. Separately, J_PAGE drops the bank-holiday note line. No gate notices either: g_site.py never mentions holidays, and a one-line removal falls well under DESIGN_FIDELITY's 5% pixel threshold.",
+        "consequence": "R1 promises 'whether it is open now', and the page states it with confidence while the bakery is closed. Visitors walk over for nothing, three weeks after today's date. The product.md requirement 'Bank holidays vary (a single note line)' and the mock's 'Bank holiday hours vary: ring us to check.' (landing.html:355; Rail and NotFoundVisit in components.json) are not asserted by any gate. The owner was never asked how the status should behave on bank holidays.",
+        "evidence": "plan/product.md hours bullet. plan/design/screens/landing.html:355. plan/design/components.json Rail.use and NotFoundVisit. The g_site.py CLOCKS dict has six weekday instants and no holiday, and grep for 'holiday' in checks/site/g_site.py returns nothing. plan/planning.json failure_paths has no holiday row. 25 Dec 2026 is a Friday (python datetime), a scheduled 7:30–16:00 day.",
+        "recommendation": "Ask the owner one question: on bank holidays, should the status (a) honour a list of closures or special hours kept in src/content/bakery.ts, or (b) show a hedge such as 'Bank holiday: ring to check' instead of Open now? Record the answer in decisions.md. Add G_SITE assertions: the bank-holiday note is visible on / with JavaScript on and off and on /404, and at a 25 Dec 2026 10:00 London clock the status does not read 'Open now' (or shows the hours the owner chose). Add the matching failure_paths row."
+      },
+      {
+        "severity": "advisory",
+        "category": "correctness",
+        "path": "checks/site/g_site.py:155-170",
+        "scenario": "J_PAGE, following the web-performance skill, gives the cake island client:visible. check_order_and_content opens / at 1280x900 and reads mailto_link() without scrolling. The cake section sits far below the fold, so the IntersectionObserver never fires, no link with 'subject=' exists, and G_SITE fails an implementation that works for every real visitor, who scrolls. The comment in run.context says 'timers keep running, so client:idle and client:visible islands hydrate'. That holds for client:idle, but client:visible does not depend on timers.",
+        "consequence": "One of J_PAGE's two attempts can be spent on a false failure. The gate's real constraint (the island must hydrate without scrolling) is written nowhere in the contract, so engineers will choose different directives.",
+        "evidence": "checks/site/g_site.py: the run.context comment, and check_order_and_content → check_cake_choices → mailto_link with no scroll_into_view. plan/contract.json J_PAGE goal names the islands but no client: directive (grep for 'client:' in plan/*.md and contract.json finds nothing).",
+        "recommendation": "Either name the directive in J_PAGE's goal (client:load or client:idle for all three islands), or scroll the cake section into view in G_SITE before reading the link. Fix the misleading comment either way."
+      },
+      {
+        "severity": "advisory",
+        "category": "design",
+        "path": "plan/contract.json:210",
+        "scenario": "J_COMPONENTS builds Rail as the contract says: it takes days and contact as props and renders StatusLine and HoursTable inside itself. J_PAGE then cannot make StatusLine and HoursTable separate islands. It must either hydrate the whole Rail (wordmark, bank-holiday note, address, email, Call) or rewrite Rail to take children or slots. G_SITE's island check allows the first route, because the rail contains a mailto link, which exempts the address flag.",
+        "consequence": "Two engineers can wire the seam differently. The 'three islands, nothing else hydrates' rule in architecture.md would be quietly broken while still passing the gates, and the component's stories may change shape between jobs.",
+        "evidence": "plan/contract.json J_COMPONENTS goal: 'SiteFooter and Rail take the days and contact they show the same way'. plan/design/components.json Rail.use 'Holds wordmark, StatusLine, HoursTable, …'. plan/architecture.md Who builds what lists only three islands. checks/site/g_site.py check_islands_and_schedule: address flag requires !querySelector('a[href^=\"mailto:\"]').",
+        "recommendation": "State in the J_COMPONENTS goal that Rail (and any layout holding an island) receives its status and hours parts as children or slots, so the .astro page places the status and today islands inside it."
+      },
+      {
+        "severity": "advisory",
+        "category": "correctness",
+        "path": "plan/architecture.md",
+        "scenario": "On a slow phone, a visitor taps '6-inch' and 'Chocolate and salted caramel' in the server-rendered radios before the cake island hydrates. If the island initialises React state to the default (8-inch, lemon and elderflower) and the pre-hydration change is not reconciled, the mailto it builds names a cake the visitor did not choose, or the radios snap back to the default.",
+        "consequence": "The enquiry can carry the wrong size or flavour, which breaks R3 ('prefilled from the visitor's choices'). G_SITE only chooses after networkidle, so it would pass. C1 says no concurrent change exists, but this visitor-versus-hydration race is one.",
+        "evidence": "plan/architecture.md 'Concurrent changes' C1: 'None'. plan/design/components.json CakeEnquiry states_detail.default: checked attributes in the HTML. checks/site/g_site.py check_cake_choices runs only after run.open() has waited for networkidle.",
+        "recommendation": "Add a C2 row: the island reads the checked radios from the DOM on mount, or relies on React 19's replay of pre-hydration changes and verifies it. Add a G_SITE scenario that holds back the island's script with page.route, chooses 6-inch and chocolate, releases the script, and expects the mailto to name 6-inch chocolate. Confidence: medium (reasoned; React 19's replay behaviour was not run here)."
+      },
+      {
+        "severity": "advisory",
+        "category": "maintainability",
+        "path": "plan/contract.json:210",
+        "scenario": "J_COMPONENTS adds Storybook by hand, limited to storybook, @storybook/react-vite and vite. A typical .storybook/main.ts or preview may need a package outside that set: @vitejs/plugin-react if the framework does not supply it, or @types/node for node:path or import.meta.dirname, because seed/tsconfig.json includes '**/*' and astro check will type-check .storybook/. tsconfig.json and .gitignore are not in J_COMPONENTS' paths, so the job cannot exclude .storybook or storybook-static from type-checking or from git.",
+        "consequence": "The runner's dependency check sends the candidate back, with no owner decision to approve the missing package, or SITE_CHECK fails on files the job may not edit. Either way the job can burn both attempts. In the exported project, storybook-static/ stays untracked and could be committed.",
+        "evidence": "seed/tsconfig.json ('include': ['**/*'], 'exclude': ['dist']). seed/.gitignore (no storybook-static). plan/contract.json J_COMPONENTS paths (no tsconfig.json, no .gitignore). plan/planning.json decisions.tooling.packages.",
+        "recommendation": "Before approval, confirm by a dry install of the pinned Storybook version that it needs no further direct dependency. Otherwise put the companion on the tooling line for the owner. Add tsconfig.json and .gitignore to J_COMPONENTS' paths (exclude storybook-static, ignore it in git). Confidence: low to medium (not installed here)."
+      },
+      {
+        "severity": "advisory",
+        "category": "design",
+        "path": "plan/contract.json:200-260",
+        "scenario": "J_COMPONENTS must, in one 1800 s job, add Storybook, change theme.mjs, write bakery-types.ts, edit Base.astro, replace index.astro, and build 22 components with every variant and state as stories.",
+        "consequence": "That is several times the discovery checklist's job size of about 400 changed lines. A timeout or a partial build on both attempts stalls J_PAGE, which depends on it.",
+        "evidence": "plan/design/components.json has 22 components (counted). plan/contract.json J_COMPONENTS timeout 1800, max_attempts 2. plan/planning.json estimate.jobs: 2.",
+        "recommendation": "Split J_COMPONENTS: (a) seed adaptation (Storybook, Motion removal, theme.mjs, Base.astro, types) plus the primitives; (b) the hours and status components; (c) the cake and footer components. Each split job keeps SITE_STORYBOOK and DESIGN_STORIES, scoped to its own components."
+      },
+      {
+        "severity": "advisory",
+        "category": "other",
+        "path": "plan/planning.json",
+        "scenario": "problem.success includes 'the owner rates the design above the same brief built without Vesper'.",
+        "consequence": "No comparison build, method or date exists, so this part of the success measure cannot be confirmed. Nor does it match any requirement R1–R5.",
+        "evidence": "plan/planning.json problem.success. No assumption or phase covers a comparison build.",
+        "recommendation": "Remove that clause, or add an assumption saying how and when the comparison happens (who builds the baseline, and when the owner rates it)."
+      },
+      {
+        "severity": "advisory",
+        "category": "maintainability",
+        "path": "plan/planning.json",
+        "scenario": "Reachability A3 lists SITE_CHECK as a gate. astro check does not detect set:html or dangerouslySetInnerHTML, which are valid typed code.",
+        "consequence": "The mapping overstates coverage. If G_SITE's source scan were ever dropped, A3 would look covered when it is not.",
+        "evidence": "plan/planning.json reachability A3 gates ['G_SITE', 'SITE_CHECK']. checks/site/g_site.py check_source is the only scan.",
+        "recommendation": "List only G_SITE for A3, or say that SITE_CHECK contributes nothing to it."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "plan/architecture.md",
+        "scenario": "At the later deploy step, the custom domain sits on a Cloudflare zone. There, Email Address Obfuscation (a Scrape Shield setting, usually on by default) rewrites mailto: hrefs to /cdn-cgi/l/email-protection and injects a decode script. Web Analytics, if enabled, injects a beacon from static.cloudflareinsights.com.",
+        "consequence": "With JavaScript off, the plain email link stops working, which design.md States requires, and the cake island can hit a hydration mismatch. A beacon would add the third-party request the threat model defends against. G_SITE only tests the local dist/, so the deployed site is never checked.",
+        "evidence": "plan/adr/0001-recommended-set.md hosting line (Cloudflare Pages Free). plan/architecture.md CI ('G_SITE … do not ship with the project'). checks/site/g_site.py serves dist/ on 127.0.0.1 only.",
+        "recommendation": "Accepted risk: owner must confirm that host-side injection is not checked by this build. Mitigate by recording in the README's deploy notes that Email Obfuscation and Web Analytics stay off, and by rerunning G_SITE against the deployed URL when the deploy step is confirmed. Confidence: medium (from Cloudflare's documented defaults, not tested)."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "plan/planning.json",
+        "scenario": "Someone takes over the owner's repository or Cloudflare account and changes the page (A5).",
+        "consequence": "The page could be defaced, or scripts and tracking added for every visitor. Nothing in this build prevents it.",
+        "evidence": "plan/planning.json reachability A5 'accept'. plan/decisions.md threat model 'Outside'.",
+        "recommendation": "Accepted risk: owner must confirm that account takeover is outside this build and is covered only by the owner's own two-factor sign-in on GitHub and Cloudflare."
+      },
+      {
+        "severity": "advisory",
+        "category": "data",
+        "path": "plan/planning.json",
+        "scenario": "C1: the site keeps no data and takes no writes.",
+        "consequence": "No stored data can be lost. The pre-hydration race in the advisory above is the one exception.",
+        "evidence": "plan/planning.json concurrency C1 'accept'. ADR-0002 Database: none.",
+        "recommendation": "Accepted risk: owner must confirm that no concurrency handling exists because nothing is stored (and decide on the C2 hydration row raised above)."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "checks/test-strategy.md",
+        "scenario": "G_SITE runs in Chromium only. There is no Firefox or WebKit run, no load test, no baseline security scan, no Core Web Vitals and no mutation testing.",
+        "consequence": "Safari or iPhone-only bugs in Intl time-zone handling, the sticky strip or radio styling would reach the bakery's mostly-phone visitors unseen. Gate strength is not measured.",
+        "evidence": "checks/test-strategy.md Coverage limits. plan/planning.json risks ('full-depth QA extras are missing'). plan/qa-handoff.md item 5.",
+        "recommendation": "Accepted risk: owner must confirm shipping without WebKit, Firefox, load, security-scan, Core Web Vitals and mutation runs. WebKit matters most for an audience mostly on iPhones, so consider adding it first."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "plan/decisions.md",
+        "scenario": "A compromised or careless dependency update, such as a weekly Dependabot npm PR merged by the owner, adds a request to another origin or an inline script. CI runs only theme, types, format, build, Storybook and Trivy. G_SITE and the design gates do not run in CI (architecture.md CI).",
+        "consequence": "The privacy promise in the defended threat model (no third-party requests) can be broken after delivery with CI still green. The threat model does not name the dependency supply chain.",
+        "evidence": "seed/.github/dependabot.yml (npm, weekly). seed/.github/workflows/ci.yml jobs. plan/architecture.md CI paragraph. The plan/decisions.md threat model has no supply-chain entry.",
+        "recommendation": "Accepted risk: owner must confirm that dependency updates are not re-checked for third-party requests in CI, and that they rerun G_SITE through Vesper, or by hand, before merging updates."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "plan/architecture.md",
+        "scenario": "Another site frames the page, or the network path downgrades it. No _headers file sets CSP, frame-ancestors, Referrer-Policy or HSTS, and clicking the OpenStreetMap directions link sends the page URL as a Referer.",
+        "consequence": "Impact is low: the page has no actions to clickjack and no secrets. But nothing restricts injected scripts, and the reachability table leaves out other sites in the same browser and the network.",
+        "evidence": "plan/architecture.md Reachability A1–A5 has no framing or network row. The plan specifies no public/_headers. checks/site/g_site.py checks rel=noopener only.",
+        "recommendation": "Accepted risk: owner must confirm going without security headers. Or add, inside J_PAGE's public/ path, a Cloudflare _headers file with frame-ancestors 'none', a self-only CSP that allows the inline theme script by hash, and Referrer-Policy strict-origin-when-cross-origin."
+      }
+    ]
+  },
+  "adapter": "claude-code"
+}

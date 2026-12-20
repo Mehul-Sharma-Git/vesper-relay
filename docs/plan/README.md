@@ -233,7 +233,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P4-G | Phase 4 gate (re-run after P5-T13; `00-context.md`, "Phase 5 starts with P4-G blocked") | P4-T0..T14, P5-T13 | M | blocked (criterion 1 partial: bakery flow unfinished, Pocket Todo not measured; criteria 3 and 4 not measured: no Pocket Todo pages, no rating, no export; re-run both briefs after P5-T13, owner 15 Dec 2026) |
 | P5-T22a | Stage smokes, part 1: `vesper smoke`, budgets, calibration; design-round, qa-draft, critique (owner, 13 and 16 Dec 2026) | P4-G | L | done |
 | P5-T24 | The regression gate in shards: the repair replay's `VESPER_REGRESSION` reached 1800 s (finding 112; added 20 Dec 2026) | P5-T22a | M | done |
-| P5-T22b | Stage smokes, part 2: the three worker stages, review, explore, export-ci (owner, 16 Dec 2026) | P5-T22a, P5-T24 | L | todo |
+| P5-T22b | Stage smokes, part 2: the three worker stages, review, explore, export-ci (owner, 16 Dec 2026) | P5-T22a, P5-T24 | L | done |
 | P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22b | M | todo |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |

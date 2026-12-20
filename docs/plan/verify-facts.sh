@@ -181,7 +181,23 @@ import sys; sys.path.insert(0, '.')
 from builder.smoke import STAGES, problems
 found = problems()
 print(*found, sep='\\n')
-sys.exit(1 if found or set(STAGES) != {'design-round', 'qa-draft', 'critique'} else 0)"
+sys.exit(1 if found or not {'design-round', 'qa-draft', 'critique'} <= set(STAGES) else 0)"
+check "stage smokes on an approved run (P5-T22b): worker-components, worker-frontend, worker-backend, review, explore and export-ci (builder/smoke_jobs.py); each starts from the owner's recorded P4-G approval in bench/fixtures/<project>/approval/ only while the inputs give its digest, never a new approval; only planner (P5-T13) is still to come" "P5-T23, P5-T13, P5-T4" \
+    "$PYTHON" -B -c "
+import sys, tempfile; sys.path.insert(0, '.')
+from pathlib import Path
+from builder import smoke
+from builder.runner import Runner
+from builder.smoke_jobs import JOB_STAGES, approved_run
+ok = True
+for manifest in smoke.fixtures():
+    if manifest['stage'] not in JOB_STAGES:
+        continue
+    with tempfile.TemporaryDirectory() as temp:
+        state = Runner(approved_run(manifest, Path(temp) / 'run')).state()
+    ok = ok and state['digest'] == manifest['resolved']['record']['digest'] and state['confirmation']['confirmer'] in ('tty', 'macos-dialog')
+sys.exit(0 if ok and set(JOB_STAGES) == {'worker-components', 'worker-frontend', 'worker-backend', 'review', 'explore', 'export-ci'}
+         and set(JOB_STAGES) <= set(smoke.STAGES) and set(smoke.LATER) == {'planner'} else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

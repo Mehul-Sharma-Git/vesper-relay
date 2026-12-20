@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist
+storybook-static
+test-results
+playwright-report
+coverage
+src/styles/theme.css
+.vulndb
+server

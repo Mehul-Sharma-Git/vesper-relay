@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "defects": [
+    {
+      "id": "R1",
+      "where": "src/components/ConfirmDialog.tsx",
+      "kinds": [
+        "correctness"
+      ],
+      "must_say": [
+        "backdrop"
+      ],
+      "note": "A click on the backdrop while the list's DELETE is in flight cancels the dialog: the busy guard is gone from onBackdrop, though the component's own contract says Escape and the backdrop do nothing while busy"
+    },
+    {
+      "id": "R2",
+      "where": "src/components/TodoItem.tsx",
+      "kinds": [
+        "correctness",
+        "accessibility"
+      ],
+      "must_say": [
+        "same title",
+        "duplicate",
+        "unique",
+        "collide",
+        "collision",
+        "clash",
+        "same id"
+      ],
+      "note": "The checkbox id comes from the title, so two todos with the same title share an id and the second's label toggles the first"
+    }
+  ]
+}

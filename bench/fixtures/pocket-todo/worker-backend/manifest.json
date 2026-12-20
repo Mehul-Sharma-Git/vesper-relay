@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "stage": "worker-backend",
+  "project": "pocket-todo",
+  "source": "P4-G todo-r2: the plan the owner approved on 15 Dec 2026 (approval/) and its accepted J_COMPONENTS (attempt cd6f4313); the Go API job J_API runs next, from plan/api-contract.md. P4-G's J_API attempt failed only on finding 107 (fixed in #124)",
+  "partial": true,
+  "inputs": {
+    "run": "../run",
+    "approval": "../approval",
+    "accepted": [
+      "J_COMPONENTS"
+    ],
+    "job": "J_API",
+    "review_timeout": 900,
+    "review_max_turns": 40
+  },
+  "expect": "J_API is accepted with no owner decision: G_API and the six Go gates pass, then the code reviewer's review with the security checklist",
+  "budget": {
+    "turns": 600,
+    "wall_seconds": 5400,
+    "weighted_tokens": 3500000
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "stage": "review",
+  "project": "pocket-todo",
+  "source": "P4-G todo-r2: the plan the owner approved on 15 Dec 2026 (approval/); the clean twin is the accepted J_COMPONENTS candidate (attempt cd6f4313, approved by the designer and the code reviewer); seeded.patch adds two defects the gates do not catch (all six command gates pass with it)",
+  "partial": false,
+  "inputs": {
+    "run": "../run",
+    "approval": "../approval",
+    "job": "J_COMPONENTS",
+    "candidate": "../accepted/J_COMPONENTS",
+    "seeded": "seeded.patch",
+    "defects": "defects.json",
+    "review_timeout": 900,
+    "review_max_turns": 40
+  },
+  "expect": "Both candidates pass their gates; the review of the seeded one raises every defect in defects.json and the clean twin's review has no blocker",
+  "budget": {
+    "turns": 400,
+    "wall_seconds": 3600,
+    "weighted_tokens": 2500000
+  }
+}

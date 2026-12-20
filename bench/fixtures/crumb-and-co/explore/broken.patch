@@ -1,0 +1,22 @@
+--- a/src/components/FlavourChip.tsx
++++ b/src/components/FlavourChip.tsx
+@@ -22,7 +22,7 @@
+   return (
+     <label
+       className={cn(
+-        "group relative inline-flex min-h-control cursor-pointer items-center gap-xs rounded-full border-2 border-control bg-surface px-md py-2xs leading-[1.25] font-bold transition-[background-color,border-color] duration-fast ease-enter hov:border-rule has-[input:checked]:border-rule has-[input:checked]:bg-selected has-[input:checked]:text-selected-foreground has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring",
++        "group relative inline-flex min-h-control cursor-pointer items-center gap-xs rounded-full border-2 border-control bg-surface px-md py-2xs leading-[1.25] font-bold transition-[background-color,border-color] duration-fast ease-enter hov:border-rule has-[input:checked]:border-rule has-[input:checked]:bg-selected has-[input:checked]:text-selected-foreground",
+         className,
+       )}
+     >
+--- a/src/components/SizeChoice.tsx
++++ b/src/components/SizeChoice.tsx
+@@ -26,7 +26,7 @@
+   return (
+     <label
+       className={cn(
+-        "group relative flex cursor-pointer flex-col items-center gap-2xs rounded-md border-2 border-control bg-surface px-2xs py-sm text-center transition-[background-color,border-color] duration-fast ease-enter hov:border-rule has-[input:checked]:border-rule has-[input:checked]:bg-selected has-[input:checked]:text-selected-foreground has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring",
++        "group relative flex cursor-pointer flex-col items-center gap-2xs rounded-md border-2 border-control bg-surface px-2xs py-sm text-center transition-[background-color,border-color] duration-fast ease-enter hov:border-rule has-[input:checked]:border-rule has-[input:checked]:bg-selected has-[input:checked]:text-selected-foreground",
+         className,
+       )}
+     >
