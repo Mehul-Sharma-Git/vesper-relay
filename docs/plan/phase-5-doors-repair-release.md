@@ -130,7 +130,7 @@ release bench's (P5-T4, P5-T6).
   (`MAINTENANCE_GATE` in `builder/maintenance.py`) copies the candidate and runs Vesper's whole
   baseline suite in one process. On the owner's Mac the suite now takes about 1775 s in all (P5-T22a's
   step 6: 527 + 1247 s in two shards) against the 1800 s a check may set at most, and the repair
-  replay timed out twice on P5-T22a's final commits, once with the machine idle. The owner's rule
+  replay timed out twice on one of P5-T22a's last commits (14c260d), once with the machine idle. The owner's rule
   (7 Dec 2026, finding 82): when the suite nears the limit, the gate needs a different shape, not a
   higher number. Every later task adds tests, so this comes before P5-T22b.
 - **Read first:** `builder/maintenance.py` (the gate script), `builder/repair.py` (the repair plan's
