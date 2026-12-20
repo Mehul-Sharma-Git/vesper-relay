@@ -124,6 +124,33 @@ release bench's (P5-T4, P5-T6).
   stand-in run is in the unit suite, with stand-in gates. Live, on the owner's brains: one smoke per
   stage, the results in the PR.
 
+## P5-T24 — The regression gate in shards
+
+- **Why (findings 40, 82, 112):** a maintenance or repair attempt's `VESPER_REGRESSION` gate
+  (`MAINTENANCE_GATE` in `builder/maintenance.py`) copies the candidate and runs Vesper's whole
+  baseline suite in one process. On the owner's Mac the suite now takes about 1775 s in all (P5-T22a's
+  step 6: 527 + 1247 s in two shards) against the 1800 s a check may set at most, and the repair
+  replay timed out twice on one of P5-T22a's last commits (14c260d), once with the machine idle. The owner's rule
+  (7 Dec 2026, finding 82): when the suite nears the limit, the gate needs a different shape, not a
+  higher number. Every later task adds tests, so this comes before P5-T22b.
+- **Read first:** `builder/maintenance.py` (the gate script), `builder/repair.py` (the repair plan's
+  checks), `builder/contracts.py` (a maintenance contract must have `VESPER_REGRESSION` with the
+  reviewed gate text), `builder/qa.py` (`check_timeout`), `builder/runner.py` (`REGRESSION_TIMEOUT`),
+  `scripts/step6.sh` and `scripts/ci_shard.py` (the split step 6 and CI use, which checks that every
+  test file is in exactly one shard), `examples/replay_repair.py`, findings 40, 82 and 112.
+- **Change:**
+  1. The gate runs the baseline suite in shards at once, each in its own process on its own copy, and
+     passes only when every shard passes and the shards together ran every test the suite has
+     (none dropped, none run twice), as step 6 checks. Standard library only.
+  2. The reviewed gate text and the check that pins it change with the shape; a maintenance contract
+     still requires `VESPER_REGRESSION`.
+- **Do not:** raise `REGRESSION_TIMEOUT` or the 1800 s most a check may set; drop, skip or sample
+  tests in the gate; weaken the reviewed-gate-text check; add a third-party import.
+- **Acceptance:** tests with a stand-in suite: the gate fails when one test in any shard fails, fails
+  when the shards ran fewer tests than the suite has, and passes when all pass. Live:
+  `examples/replay_repair.py` passes on the owner's Mac with the full suite, its gate's wall time in
+  the PR, with room to spare under 1800 s.
+
 ## P5-T23 — Lighter gates and each task's own smoke
 
 - **Owner, 13 Dec 2026:** a phase gate tests what the phase changed, cheaply, and the full multi-app run
