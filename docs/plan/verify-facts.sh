@@ -189,13 +189,15 @@ from pathlib import Path
 from builder import smoke
 from builder.runner import Runner
 from builder.smoke_jobs import JOB_STAGES, approved_run
-manifest = smoke.select('export-ci')
-with tempfile.TemporaryDirectory() as temp:
-    state = Runner(approved_run(manifest, Path(temp) / 'run')).state()
-sys.exit(0 if set(JOB_STAGES) == {'worker-components', 'worker-frontend', 'worker-backend', 'review', 'explore', 'export-ci'}
-         and set(JOB_STAGES) <= set(smoke.STAGES) and set(smoke.LATER) == {'planner'}
-         and state['digest'] == manifest['resolved']['record']['digest']
-         and state['confirmation']['confirmer'] in ('tty', 'macos-dialog') else 1)"
+ok = True
+for manifest in smoke.fixtures():
+    if manifest['stage'] not in JOB_STAGES:
+        continue
+    with tempfile.TemporaryDirectory() as temp:
+        state = Runner(approved_run(manifest, Path(temp) / 'run')).state()
+    ok = ok and state['digest'] == manifest['resolved']['record']['digest'] and state['confirmation']['confirmer'] in ('tty', 'macos-dialog')
+sys.exit(0 if ok and set(JOB_STAGES) == {'worker-components', 'worker-frontend', 'worker-backend', 'review', 'explore', 'export-ci'}
+         and set(JOB_STAGES) <= set(smoke.STAGES) and set(smoke.LATER) == {'planner'} else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')
