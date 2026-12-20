@@ -205,6 +205,7 @@ class CompletenessTests(unittest.TestCase):
         # A module that imports another's TestCase by name makes unittest run it twice.
         self.assertEqual(self.missing(["a", "a", "b"], ["a", "b", "a"]), [])
         self.assertEqual(self.missing(["a", "a"], ["a", "a", "a"]), ["ran 3 times: a"])
+        self.assertEqual(self.missing(["a", "a"], ["a"]), ["ran 1 of 2 times: a"])
 
     def test_a_test_the_suite_does_not_have_is_reported(self):
         self.assertEqual(self.missing(["a"], ["a", "z"]), ["not in the suite: z"])

@@ -50,7 +50,8 @@ def discover(workspace):
 
 def missing(expected, ran):
     expected, ran = Counter(expected), Counter(ran)
-    problems = [f"never ran: {name}" for name in sorted(expected - ran)]
+    problems = [f"never ran: {name}" if not ran[name] else f"ran {ran[name]} of {expected[name]} times: {name}"
+                for name in sorted(expected - ran)]
     problems += [f"ran {ran[name]} times: {name}" for name in sorted(ran)
                  if name in expected and ran[name] > expected[name]]
     problems += [f"not in the suite: {name}" for name in sorted(ran) if name not in expected]
@@ -98,6 +99,7 @@ class Claimed(unittest.TestSuite):
     def __init__(self, units, groups, claims):
         super().__init__()
         self.units, self.groups, self.claims = units, groups, Path(claims)
+        self.took = {}  # seconds per class this shard ran, to find a slow one
 
     def __iter__(self):
         for index, name in enumerate(self.units):
@@ -105,7 +107,9 @@ class Claimed(unittest.TestSuite):
                 os.close(os.open(self.claims / str(index), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
             except FileExistsError:
                 continue  # another shard took this class
+            began = time.monotonic()
             yield from self.groups.get(name, [])
+            self.took[name] = time.monotonic() - began
 
 
 def shard(workspace, plan, claims, output):
@@ -113,14 +117,21 @@ def shard(workspace, plan, claims, output):
     groups = {}
     for test in discover(workspace):
         groups.setdefault(unit(test), []).append(test)
+    began = time.monotonic()
     result = Recorder()
     result.startTestRun()
-    Claimed(units, groups, claims).run(result)
+    claimed = Claimed(units, groups, claims)
+    claimed.run(result)
     result.stopTestRun()
     result.printErrors()
     ok = result.wasSuccessful()
-    print(f"\\nRan {result.testsRun} tests: {'OK' if ok else 'FAILED'} ({len(result.failures)} failures, "
-          f"{len(result.errors)} errors, {len(result.skipped)} skipped)", file=sys.stderr, flush=True)
+    print(f"\\nRan {result.testsRun} tests in {time.monotonic() - began:.0f} s: {'OK' if ok else 'FAILED'}"
+          f" ({len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped)",
+          file=sys.stderr)
+    slowest = sorted(claimed.took.items(), key=lambda item: -item[1])[:3]
+    if slowest:
+        print("Slowest classes: " + ", ".join(f"{name} {took:.0f} s" for name, took in slowest), file=sys.stderr)
+    sys.stderr.flush()
     Path(output).write_text(json.dumps({"ran": result.ran, "ok": ok}))
     return 0 if ok else 1
 
@@ -155,15 +166,18 @@ def main(candidate):
                 cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
             shards.append((index, process, log, output))
         ran, failed = [], []
-        for index, process, log, output in shards:
-            code = process.wait()
-            log.close()
-            print(f"-- shard {index}: exit {code}, {time.monotonic() - started:.0f} s")
-            print((temporary / f"shard-{index}.log").read_text(), flush=True)
-            result = json.loads(output.read_text()) if output.exists() else {"ran": [], "ok": False}
-            ran += result["ran"]
-            if code != 0 or not result["ok"]:
-                failed.append(index)
+        while shards:  # each shard's log as soon as it finishes, so a timeout keeps the finished ones
+            for item in [item for item in shards if item[1].poll() is not None]:
+                shards.remove(item)
+                index, process, log, output = item
+                log.close()
+                print(f"-- shard {index}: exit {process.returncode} after {time.monotonic() - started:.0f} s")
+                print((temporary / f"shard-{index}.log").read_text(), flush=True)
+                result = json.loads(output.read_text()) if output.exists() else {"ran": [], "ok": False}
+                ran += result["ran"]
+                if process.returncode != 0 or not result["ok"]:
+                    failed.append(index)
+            time.sleep(0.2)
         problems = missing(expected, ran)
         print(f"VESPER_REGRESSION: {count} shards ran {len(ran)} of the suite's {len(expected)} tests"
               f" in {time.monotonic() - started:.0f} s")
