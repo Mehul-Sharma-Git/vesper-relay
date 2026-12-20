@@ -44,12 +44,15 @@ fixes). While building, run only the tests you need and
 
 - Branch every task from an up-to-date `dev` (`git switch dev && git pull`), and open
   every PR into `dev`.
-- Merge into `dev` yourself only when all three are true:
+- Merge into `dev` yourself only when all four are true:
   1. every README step-6 check passes locally;
   2. the PR's CI is green (`gh pr checks <n>`). macOS is not a PR check (it runs on pushes
      to `dev` and `main`), and a PR that changes only ignored paths has no checks, which
      counts as green and is stated in the PR (README, "CI and macOS");
-  3. an independent review passes (below).
+  3. an independent review passes (below);
+  4. a task that changes a stage (how its brain is launched, its prompt, its gates or what
+     it writes) has run that stage's smoke (`vesper smoke STAGE`) on the final commit, its
+     result pasted in the PR (README, "Each task's own smoke").
 
   Then run `gh pr merge <n> --squash --delete-branch` (`--merge` only for a `/plan-sync`
   PR that merged `main` in; see that skill).

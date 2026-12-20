@@ -26,13 +26,15 @@ in one door can be followed in another.
 **v1.0 definition:** the first release candidate the owner promotes after P5-T5, against
 criteria agreed before it runs.
 
-**Phase gate (P5-G), before the release (owner, 13 Dec 2026; the rules of P5-T23):** (a) the stage
-smokes for every stage phase 5 changed: `planner`, `design-round`, `qa-draft`, `critique`, the three
-worker stages, `review`, `explore` and
-`export-ci`; (b) one end-to-end run of a one-screen brief through `vesper continue`, with the planning
-loop asking the owner, a limit pause and resume, the owner's page and a notification; (c) the owner's
-judgements on the design round's directions and the end-to-end result. The full multi-app run is the
-release bench's (P5-T4, P5-T6).
+**Phase gate (P5-G), before the release (owner, 13 Dec 2026; the rules in README "What a phase gate
+runs", P5-T23):** (a) **stages:** the stage smokes for every stage phase 5 changed, each on its frozen
+fixtures in `bench/fixtures/`: `planner`, `design-round`, `qa-draft`, `critique` (on the top model),
+the three worker stages (`worker-components`, `worker-frontend`, `worker-backend`), `review`,
+`explore` and `export-ci`; (b) **brief:** one end-to-end run of a one-screen brief (Pocket Todo's:
+one owner, one screen with a list) through `vesper continue`, from the brief to the export, with the
+planning loop asking the owner, a limit pause and resume, the owner's page and a notification;
+(c) **judgements:** the owner picks among the design round's directions and judges the end-to-end
+result. The full multi-app run is the release bench's (P5-T4, P5-T6).
 
 ---
 
