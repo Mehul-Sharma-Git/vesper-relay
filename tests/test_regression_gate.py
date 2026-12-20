@@ -123,6 +123,49 @@ class RegressionGateTests(unittest.TestCase):
         result = self.gate()
         self.assertNotEqual(result.returncode, 0)
 
+    def test_class_and_module_fixtures_run_once_around_each_class_in_a_shard(self):
+        # Twelve classes in one module across four shards: some shard runs several of them.
+        # Each class tears down once and finds its module set up, as in one unittest process
+        # (review round 1: separate top-level runs tore the previous class down twice).
+        text = textwrap.dedent('''\
+            import unittest
+
+            READY = False
+
+
+            def setUpModule():
+                global READY
+                READY = True
+
+
+            def tearDownModule():
+                global READY
+                READY = False
+
+
+            class Fixture(unittest.TestCase):
+                torn = False
+
+                @classmethod
+                def tearDownClass(cls):
+                    if cls.torn:
+                        raise RuntimeError(f"{cls.__name__} torn down twice")
+                    cls.torn = True
+
+                def test_module_is_set_up(self):
+                    self.assertTrue(READY, "setUpModule has not run for this class")
+
+                def test_class_not_yet_torn_down(self):
+                    self.assertFalse(type(self).torn)
+            ''')
+        for index in range(12):
+            text += f"\n\nclass Fixture{index}(Fixture):\n    pass\n"
+        text += "\n\ndel Fixture\n"
+        (self.baseline / "test_fixtures.py").write_text(text)
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ran 40 of the suite's 40 tests", result.stdout)
+
     def test_runs_the_frozen_baseline_not_the_candidates_own_tests(self):
         tests = self.candidate / "tests"
         tests.mkdir()
@@ -157,6 +200,11 @@ class CompletenessTests(unittest.TestCase):
 
     def test_a_test_run_twice_is_reported(self):
         self.assertEqual(self.missing(["a", "b"], ["a", "b", "b"]), ["ran 2 times: b"])
+
+    def test_a_test_the_suite_lists_twice_may_run_twice(self):
+        # A module that imports another's TestCase by name makes unittest run it twice.
+        self.assertEqual(self.missing(["a", "a", "b"], ["a", "b", "a"]), [])
+        self.assertEqual(self.missing(["a", "a"], ["a", "a", "a"]), ["ran 3 times: a"])
 
     def test_a_test_the_suite_does_not_have_is_reported(self):
         self.assertEqual(self.missing(["a"], ["a", "z"]), ["not in the suite: z"])

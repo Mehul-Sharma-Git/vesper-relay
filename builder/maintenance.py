@@ -4,8 +4,10 @@ MAINTENANCE_GATE is the reviewed text of a maintenance or repair run's VESPER_RE
 (contracts.validate_maintenance pins it). It runs Vesper's frozen baseline suite against the
 candidate in SHARDS processes at once, each on its own copy (P5-T24: the suite in one process
 reached the 1800 s a check may take; findings 40, 82, 112). The shards take the suite's test
-classes from one shared list, each class claimed by exactly one shard, so the work balances
-without knowing how long each class takes. The gate passes only when every shard passes and the
+classes from one shared list, each class claimed by exactly one shard when that shard is ready
+for it, so the work balances without knowing how long each class takes; each shard is one
+ordinary unittest run, so class and module fixtures run as they do in one process. On a machine
+with fewer CPUs than SHARDS, the gate starts one shard per CPU. The gate passes only when every shard passes and the
 shards together ran each test of the suite exactly once.
 """
 
@@ -49,7 +51,8 @@ def discover(workspace):
 def missing(expected, ran):
     expected, ran = Counter(expected), Counter(ran)
     problems = [f"never ran: {name}" for name in sorted(expected - ran)]
-    problems += [f"ran {ran[name]} times: {name}" for name in sorted(ran) if name in expected and ran[name] > 1]
+    problems += [f"ran {ran[name]} times: {name}" for name in sorted(ran)
+                 if name in expected and ran[name] > expected[name]]
     problems += [f"not in the suite: {name}" for name in sorted(ran) if name not in expected]
     return problems
 
@@ -85,6 +88,26 @@ def listing(workspace, output):
     Path(output).write_text(json.dumps({"tests": [test.id() for test in found], "units": units}))
 
 
+# One top-level run whose tests are the classes this shard claims, each claimed only when the
+# shard is ready for it. unittest sets up and tears down each class and module around them as
+# in one ordinary run.
+class Claimed(unittest.TestSuite):
+
+    _cleanup = False  # the tests are produced as the run goes, not held in a list
+
+    def __init__(self, units, groups, claims):
+        super().__init__()
+        self.units, self.groups, self.claims = units, groups, Path(claims)
+
+    def __iter__(self):
+        for index, name in enumerate(self.units):
+            try:
+                os.close(os.open(self.claims / str(index), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            except FileExistsError:
+                continue  # another shard took this class
+            yield from self.groups.get(name, [])
+
+
 def shard(workspace, plan, claims, output):
     units = json.loads(Path(plan).read_text())["units"]
     groups = {}
@@ -92,13 +115,7 @@ def shard(workspace, plan, claims, output):
         groups.setdefault(unit(test), []).append(test)
     result = Recorder()
     result.startTestRun()
-    for index, name in enumerate(units):
-        try:
-            os.close(os.open(Path(claims) / str(index), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-        except FileExistsError:
-            continue  # another shard took this class
-        # Each class runs as its own suite, so its class fixtures run once around it.
-        unittest.TestSuite(groups.get(name, [])).run(result)
+    Claimed(units, groups, claims).run(result)
     result.stopTestRun()
     result.printErrors()
     ok = result.wasSuccessful()
