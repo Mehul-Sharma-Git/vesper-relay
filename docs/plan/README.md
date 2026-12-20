@@ -61,7 +61,9 @@ then `/next-task`.
    .venv/bin/python3 -B examples/replay_repair.py "$(mktemp -d)/repair-pilot"
    ```
    Any code change after it, even a review fix, means running it again. The checks are the
-   same as before; only their order and speed changed (owner, 5 Dec 2026).
+   same as before; only their order and speed changed (owner, 5 Dec 2026). A task that
+   changes a stage also runs that stage's smoke on the same commit, beside step 6 (the
+   fourth merge condition, "Each task's own smoke" below).
 7. **Update this board.** Set the task to `done` (or `blocked` with a reason) in the
    same PR. Add any new finding to `appendix-b-test-run-evidence.md`.
 8. **PR and merge into `dev`.** Open the PR into `dev` once the targeted tests and lint
@@ -79,12 +81,15 @@ then `/next-task`.
 and only the owner merges into it.
 
 - Branch every task from an up-to-date `dev`, and open every PR into `dev`.
-- Merge into `dev` yourself only when all three are true:
+- Merge into `dev` yourself only when all four are true:
   1. every step-6 check passes locally;
   2. the PR's CI is green: every check in `gh pr checks <n>` passes. macOS is not a PR
      check, and a PR that changes only ignored paths has no checks, which counts as green
      and is stated in the PR (see "CI and macOS" below);
-  3. an independent review passes.
+  3. an independent review passes;
+  4. a task that changes a stage (how its brain is launched, its prompt, its gates or what
+     it writes) has run that stage's smoke on the final commit, its result pasted in the PR
+     ("Each task's own smoke" below). A task that changes no stage says so in the PR.
 
   Then run `gh pr merge <n> --squash --delete-branch` (`--merge` only for a `/plan-sync`
   PR that merged `main` in; see that skill).
@@ -118,6 +123,57 @@ and only the owner merges into it.
     test and no runner code reads) gets no checks. That counts as green; say so in the PR.
 - Never push to or merge into `main`. At each phase gate, `/phase-gate` opens a
   `dev` → `main` PR with the gate results; only the owner merges it.
+- **Each task's own smoke** (P5-T23, owner 13 Dec 2026): a stage smoke (P5-T22) runs one
+  stage with a real brain on a frozen fixture in `bench/fixtures/`, in minutes. A task
+  that changes a stage runs `vesper smoke STAGE` (one fixture is enough; `--fixture NAME`
+  picks it) on the final commit, beside step 6, and pastes its result line and the summary
+  of `smoke/<stage>-<time>.json` (pass or fail, reason, calls, turns, wall time, plan
+  usage) into the PR. The table says what each stage covers; code several stages share
+  (an adapter in `builder/brains/`, the sandbox in `builder/sandbox/`, the worker prompt in
+  `builder/providers.py`, the guard in `builder/usage.py`) changes every stage that uses it.
+  A later code change means running the smoke again, as with step 6.
+
+  | Stage | A change here changes the stage | Fixtures |
+  | --- | --- | --- |
+  | `design-round` | `builder/design.py` (`draft_design`), `validate_design` in `builder/team.py`, the designer's role, skills and knowledge | both |
+  | `qa-draft` | `builder/qa.py` (`draft_checks`, `prove`), QA's role, skills and knowledge | `crumb-and-co` |
+  | `critique` | `builder/planning.py` (`review_plan` and its critique prompt), the reviewer's role, skills and knowledge | `pocket-todo` |
+  | `worker-components`, `worker-frontend`, `worker-backend` | a worker attempt in `builder/runner.py` (`run`, `verify`, gates), `builder/worker_dependencies.py`, `builder/dependencies.py`, `builder/handoff_mcp.py`, the frontend's or backend's role, skills and knowledge | `crumb-and-co` (components, frontend), `pocket-todo` (backend) |
+  | `review` | `builder/review_gate.py`, `review_candidate` in `builder/runner.py`, the reviewer's role, skills and knowledge | `pocket-todo` |
+  | `explore` | `builder/exploratory.py`, QA's role and skills | `crumb-and-co` |
+  | `export-ci` | `export` in `builder/runner.py`, `builder/ci.py` (no brain) | `crumb-and-co` |
+  | `planner` (from P5-T13) | the planning loop P5-T13 builds | P5-T13's |
+
+  Model and readings: a smoke runs on the brains the owner's config maps (Sonnet 5.5 for
+  routine runs); `critique` judges quality, so it runs on the top model (`--brain` naming
+  an Opus brain; 00-context, "Models while developing"). It takes the plan readings at its
+  start and end: answer them with fresh `/usage` figures and stay idle in between. A smoke
+  tests Vesper, not the fixture's plan: a blocker the critique raises on the clean plan is
+  reported, not failed, and a fixture's plan is never fixed through review loops. A smoke
+  that fails because of the task's change is a bug the task fixes before it merges; one
+  that fails for a reason an open finding in appendix B already records is named in the PR
+  with that finding, and does not hold the merge. A smoke never approves, decides or
+  accepts a risk, and never runs in CI.
+
+## What a phase gate runs
+
+Owner, 13 Dec 2026 (P5-T23): a phase gate tests what its phase changed, cheaply; the full
+multi-app run belongs to the release bench (P5-T4, P5-T6). From P5-G on, every phase gate
+runs these three parts, in this order:
+
+1. **(a) The stage smokes** of every stage the phase's tasks changed, each on its frozen
+   fixtures in `bench/fixtures/` (`vesper smoke STAGE --fixture NAME`, the model and
+   readings as in "Each task's own smoke" above). Each smoke's pass or fail is a measured
+   result.
+2. **(b) One end-to-end run** of the smallest brief that exercises the phase's flow, from
+   the brief to the exported result, with marked plan readings around it.
+3. **(c) The owner's judgements** (picks, ratings, approvals), which may use the stage
+   smokes' outputs, such as the directions a design-round smoke drew.
+
+A phase file's "Phase gate (Pn-G)" paragraph names its stages, its brief and its
+judgements under these rules; `/phase-gate` reads this section and that paragraph and runs
+(a), (b) and (c) in order. P1-G to P4-G are done, or (P4-G) re-run as written, and keep
+their own criteria.
 
 ## When the code has changed
 
@@ -234,7 +290,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T22a | Stage smokes, part 1: `vesper smoke`, budgets, calibration; design-round, qa-draft, critique (owner, 13 and 16 Dec 2026) | P4-G | L | done |
 | P5-T24 | The regression gate in shards: the repair replay's `VESPER_REGRESSION` reached 1800 s (finding 112; added 20 Dec 2026) | P5-T22a | M | done |
 | P5-T22b | Stage smokes, part 2: the three worker stages, review, explore, export-ci (owner, 16 Dec 2026) | P5-T22a, P5-T24 | L | done |
-| P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22b | M | doing |
+| P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22b | M | done |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | todo |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | todo |
 | P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |

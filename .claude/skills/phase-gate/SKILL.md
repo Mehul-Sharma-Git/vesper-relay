@@ -30,7 +30,13 @@ hand `main` to the owner. Merging into `dev` follows README "Branches, PRs and m
 2. Ask the owner to run `/usage` and paste the session and weekly figures. Note the start
    time.
 3. Find the procedure: the gate's own section (e.g. "P1-G — Phase 1 gate") or the
-   "Phase gate (Pn-G)" paragraph at the top of the phase file. Run every step you can.
+   "Phase gate (Pn-G)" paragraph at the top of the phase file. From P5-G on, read it with
+   README "What a phase gate runs" and run its three parts in that order: (a) the stage
+   smoke of each stage the paragraph names, on its frozen fixtures (`vesper smoke STAGE
+   --fixture NAME`, model and readings as README "Each task's own smoke" says); (b) the one
+   end-to-end run of the brief it names, with marked readings around it; (c) the owner's
+   judgements it names, which may use (a)'s outputs. P1-G to P4-G keep their own criteria.
+   Run every step you can.
 4. For each step only the owner can do (an approval, a Mac dialog, a login, a design pick
    or rating), pause with exact instructions: the command or click, what they will see,
    and what to reply with. Continue when they reply. If the session ends first,
@@ -43,7 +49,8 @@ Done when every pass criterion has a measured result: pass or fail, with evidenc
 
 1. In `docs/plan/appendix-b-test-run-evidence.md`, add a section for this run headed
    `## Gate <gate-id> — <YYYY-MM-DD HH:MM>` (the start time, so every run's heading is
-   unique; section 1 and 4 checks match this exact line). Include: the commit tested, each criterion with its result and evidence, elapsed time, and plan
+   unique; section 1 and 4 checks match this exact line). Include: the commit tested, each criterion with its result and evidence (from P5-G: each
+   stage smoke, the end-to-end run and each owner judgement), elapsed time, and plan
    usage before and after.
 2. Set the gate's board status: `done` if every criterion passed, else
    `blocked (<failed criteria>)` with the follow-up you recommend.

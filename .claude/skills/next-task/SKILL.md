@@ -70,8 +70,12 @@ Done when every one of those passes. Keep the outputs for the PR.
 3. Fix the review's blockers (and its notes: fix them now or in a housekeeping PR), push,
    and re-review, at most 2 rounds.
 4. On the final commit, run README step 6 (`sh scripts/step6.sh`) and add its summary to
-   the PR body. A later code change means running it again, and the review again.
-5. Merge with `gh pr merge <n> --squash --delete-branch` only when README's three
+   the PR body. If the task changes a stage (how its brain is launched, its prompt, its
+   gates or what it writes; the table in README "Each task's own smoke"), run that stage
+   smoke beside step 6, `vesper smoke STAGE [--fixture NAME]` with the model and readings
+   README gives, and add its result to the PR body; otherwise the PR body says the task
+   changes no stage. A later code change means running both again, and the review again.
+5. Merge with `gh pr merge <n> --squash --delete-branch` only when README's four
    conditions hold, then `git switch dev && git pull --ff-only`.
 
 ## When the owner is needed

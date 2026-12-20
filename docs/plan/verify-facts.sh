@@ -205,6 +205,14 @@ from builder.maintenance import MAINTENANCE_GATE, SHARDS
 from builder.runner import REGRESSION_TIMEOUT
 sys.exit(0 if SHARDS >= 2 and f'SHARDS = {SHARDS}' in MAINTENANCE_GATE and 'problems = missing(expected, ran)' in MAINTENANCE_GATE
          and REGRESSION_TIMEOUT == 1800 else 1)"
+check "lighter gates (P5-T23, owner 13 Dec 2026): README has 'What a phase gate runs' (stage smokes, one smallest end-to-end run, the owner's judgements) and P5-G's paragraph names its stages, brief and judgements; README, both CLAUDE.md copies and /next-task hold the fourth merge condition (a task that changes a stage runs its smoke on the final commit); /phase-gate reads the gate section" "P5-G, P5-T13" \
+    sh -c 'R=docs/plan/README.md; P=docs/plan/phase-5-doors-repair-release.md
+        grep -q "^## What a phase gate runs$" $R && grep -q "^\*\*Phase gate (P5-G)" $P \
+        && grep -q "^- Merge into .dev. yourself only when all four are true:" $R \
+        && grep -q "4\. a task that changes a stage" $R \
+        && for C in CLAUDE.md docs/plan/CLAUDE.md; do grep -q "only when all four are true:" $C && grep -q "4\. a task that changes a stage" $C || exit 1; done \
+        && grep -q "vesper smoke STAGE" .claude/skills/next-task/SKILL.md && grep -q "README.s four" .claude/skills/next-task/SKILL.md && grep -q "What a phase gate runs" .claude/skills/phase-gate/SKILL.md \
+        && ! grep -q "all three are true" $R CLAUDE.md docs/plan/CLAUDE.md'
 echo
 if [ "$fail" -eq 0 ]; then
     echo "All plan facts hold."
