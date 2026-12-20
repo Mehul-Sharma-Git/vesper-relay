@@ -270,6 +270,7 @@ class WorkerTests(JobSmokeCase):
         self.assertTrue(result["passed"], result["reason"])
         packages = next(item for item in result["judgements"] if item["name"] == "packages")
         self.assertIn("@storybook/react-vite, storybook, vite added by Vesper's dependency step", packages["detail"])
+        self.assertIn("in the accepted package.json", packages["detail"])
         # The worker, the designer's review and the four lens reviews (full depth); the run stops after its job.
         self.assertEqual(self.roles(), ["worker"] + ["reviewer"] * 5)
 
@@ -315,6 +316,29 @@ class WorkerTests(JobSmokeCase):
         self.assertFalse(result["passed"])
         self.assertIn("J_API was not accepted", result["reason"])
         self.assertIn("Check G_API exited 1", result["reason"])
+
+    def test_a_package_reaching_a_rejected_candidate_still_counts_and_a_pause_reads_plainly(self):
+        # Live (20 Dec 2026): attempt 1 got the packages and passed its gates, the designer sent it back,
+        # and the runner's guard paused attempt 2. The packages still arrived; the pause names its numbers.
+        self.mode({"worker_from": str(BAKERY / "accepted" / "J_COMPONENTS"), "reviewer": "strict"})
+        pause = {"job": "J_COMPONENTS", "attempt": 2, "limit": "session", "last_reading": 41, "used_since": 60.4,
+                 "job_estimate": 108.1, "projected": 209.5, "threshold": 75, "resume": "run again after 21:36"}
+        whole = usage.limit_check
+        calls = []
+
+        def second_pauses(*args, **kwargs):
+            calls.append(1)
+            return (pause, []) if len(calls) > 1 else whole(*args, **kwargs)
+        with mock.patch("builder.usage.limit_check", second_pauses):
+            result = self.smoke("worker-components")
+        self.assertFalse(result["passed"])
+        job, packages = (next(item for item in result["judgements"] if item["name"] == name)
+                         for name in ("job", "packages"))
+        self.assertIn("paused for limits before attempt 2: projected 209.5% of the session limit", job["detail"])
+        self.assertIn("run again after 21:36", job["detail"])
+        self.assertIn("attempt 1 rejected", job["detail"])
+        self.assertTrue(packages["passed"], packages["detail"])
+        self.assertIn("in attempt 1's package.json", packages["detail"])
 
     def test_a_candidate_the_reviewer_keeps_rejecting_waits_for_the_owner_and_fails(self):
         self.mode({"worker_from": str(BAKERY / "known-good"), "reviewer": "strict"})

@@ -226,7 +226,15 @@ def outcome(state, result, job):
         return judged("job", True, f"{job} accepted on attempt {len(attempts)}: its gates passed ({gates}) and the "
                                    "review approved it")
     if result.get("status") == "paused_for_limits":
-        return judged("job", False, f"{job} paused for limits before an attempt: {trimmed(result.get('pause'))}")
+        pause = result.get("pause") or {}
+        said = (f"projected {pause.get('projected')}% of the {pause.get('limit')} limit ({pause.get('last_reading')}% at "
+                f"the last reading, {pause.get('used_since')} since, {pause.get('job_estimate')} for the attempt), over "
+                f"the {pause.get('threshold')}% the reserve leaves; {pause.get('resume')}") if isinstance(pause, dict) \
+            else trimmed(pause)
+        done = "; ".join(f"attempt {number} {item.get('outcome')}: {trimmed(item.get('reason'), 400)}"
+                         for number, item in enumerate(attempts, 1))
+        return judged("job", False, f"{job} paused for limits before attempt {len(attempts) + 1}: {said}"
+                      + (f" (before it, {done})" if done else ""))
     active = state.get("active")
     if active and active.get("job") == job and active.get("awaiting_decision"):
         return judged("job", False, f"{job}'s candidate waits for the owner's decision on "
@@ -239,21 +247,25 @@ def outcome(state, result, job):
 
 
 def arrived(runner, state, job, packages):
-    """Each approved package reached the accepted candidate through Vesper's dependency step."""
+    """Each approved package reached the newest checked candidate (the accepted one when there is one)
+    through Vesper's dependency step: the step added it, and the candidate's package.json lists it."""
     from .smoke import judged
-    attempts = [item for item in attempts_of(state, job) if item.get("outcome") == "accepted"]
+    attempts = [item for item in attempts_of(state, job) if item.get("candidate")]
     if not attempts:
-        return judged("packages", False, "no accepted candidate, so no package was checked")
-    steps = attempts[-1].get("dependencies", [])
+        return judged("packages", False, "no attempt left a checked candidate, so no package was checked")
+    attempt = attempts[-1]
+    steps = attempt.get("dependencies", [])
     added = {name for step in steps if step.get("exit_code") == 0 and step.get("command", [])[:2] == ["pnpm", "add"]
              for name in step["command"][2:] if not name.startswith("-")}
-    present = declared(runner.snapshot(state))
+    accepted = attempt.get("outcome") == "accepted"
+    present = declared(runner.snapshot(state) if accepted else runner.root / attempt["candidate"]["path"])
+    which = "the accepted" if accepted else f"attempt {attempts_of(state, job).index(attempt) + 1}'s"
     missing = [name for name in packages if name not in added or name not in present]
     if missing:
         return judged("packages", False, "not through Vesper: " + "; ".join(
-            f"{name} ({'no dependency step added it' if name not in added else 'not in the accepted package.json'})"
+            f"{name} ({'no dependency step added it' if name not in added else f'not in {which} package.json'})"
             for name in missing))
-    return judged("packages", True, f"{', '.join(packages)} added by Vesper's dependency step and in the accepted "
+    return judged("packages", True, f"{', '.join(packages)} added by Vesper's dependency step and in {which} "
                                     "package.json")
 
 
