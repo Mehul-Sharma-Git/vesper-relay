@@ -361,7 +361,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   light at 375 and 1280 px, and an `interaction` (its interaction model) in `plan/design.json`,
   a different one for each direction; a hi-fi mock, a dark render or a screen is refused until
   you pick. The round after the pick draws the chosen direction only (its `mock.html`, the
-  design system and the screens, light and dark); the other directions keep their sketches.
+  design system and the screens, light and dark); the other directions keep their sketches. A round
+  whose `plan/design.json` names no `chosen` direction is checked as sketches, so you can ask for
+  revised sketches before you pick.
   At the end of every round `draft-design` runs the checks `review` runs on these files (round
   1: the sketch round's) and, when they fail, sends the designer the problems to fix in the same
   round (resuming its session in the sandbox), up to two times, before anything is copied. A

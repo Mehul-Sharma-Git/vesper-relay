@@ -45,6 +45,8 @@ RESUME_PROMPT = ("The plan limit has reset; continue the task where you stopped.
 CHECKS_PROMPT = ("Vesper checked your files and refused them; nothing was copied into the run yet. Fix each "
                  "problem below in your files, keep everything else, then hand off as instructed.\n\n{problems}\n")
 REFUSED = "refused"  # under ROUNDS: what a round changed outside its scope, kept for the owner
+REFUSED_FILE_LIMIT = 5_000_000  # a larger refused file is named in not-kept.txt, not copied
+REFUSED_LIMIT = 50_000_000  # the most a round's refused files take; the rest is named, not copied
 
 
 class LimitReached(BuilderError):
@@ -453,16 +455,10 @@ def tree(path):
 
 
 def extra_entries(workspace, allowed):
-    """A round's top-level entries beside its ``allowed`` areas, named as refused paths."""
-    names = []
-    for entry in sorted(Path(workspace).iterdir(), key=lambda item: item.name):
-        if entry.name in allowed:
-            continue
-        if entry.is_dir() and not entry.is_symlink():
-            names += changed_paths({}, inventory(entry), entry.name + "/") or [entry.name + "/"]
-        else:
-            names.append(entry.name)
-    return names
+    """A round's top-level entries beside its ``allowed`` areas, named as refused paths (a folder once,
+    with a trailing /)."""
+    return [entry.name + "/" if entry.is_dir() and not entry.is_symlink() else entry.name
+            for entry in sorted(Path(workspace).iterdir(), key=lambda item: item.name) if entry.name not in allowed]
 
 
 def keep_refused(runner, role, workspace, names):
@@ -474,15 +470,28 @@ def keep_refused(runner, role, workspace, names):
         return None
     folder = runner.control / ROUNDS / REFUSED / f"{role}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{uuid4().hex[:6]}"
     folder.mkdir(mode=0o700, parents=True)
+    workspace, kept, skipped = Path(workspace), 0, []
     for name in names:
-        source, target = Path(workspace) / name.rstrip("/"), folder / name.rstrip("/")
-        if source.is_symlink():
+        source = workspace / name.rstrip("/")
+        if source.is_symlink() or not source.exists():
             continue
-        if source.is_file():
+        files = [source] if source.is_file() else sorted(
+            path for path in source.rglob("*") if path.is_file() and not path.is_symlink())
+        if source.is_dir():
+            (folder / name.rstrip("/")).mkdir(parents=True, exist_ok=True)
+        for path in files:
+            relative = path.relative_to(workspace).as_posix()
+            size = path.stat().st_size
+            if size > REFUSED_FILE_LIMIT or kept + size > REFUSED_LIMIT:
+                skipped.append(relative)
+                continue
+            target = folder / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            copy_file(source, target)
-        elif source.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
+            copy_file(path, target)
+            kept += size
+    if skipped:
+        (folder / "not-kept.txt").write_text("Too large to keep (refused, not copied):\n" + "\n".join(skipped) + "\n",
+                                             encoding="utf-8")
     return folder.relative_to(runner.root).as_posix()
 
 

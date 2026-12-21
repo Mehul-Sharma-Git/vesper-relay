@@ -297,8 +297,8 @@ def check_artifacts(plan_root, plans, spec, problems=None):
             return check(*args)
         try:
             return check(*args)
-        except BuilderError as exc:
-            problems.append(str(exc))
+        except (BuilderError, UnicodeError, ValueError) as exc:  # a page that is not UTF-8 text too
+            problems.append(str(exc) if isinstance(exc, BuilderError) else f"A design file is not UTF-8 text: {exc}")
             return None
 
     def text(name):
@@ -385,8 +385,8 @@ def check_sketches(plan_root, plans, spec, problems):
     def step(check, *args):
         try:
             check(*args)
-        except BuilderError as exc:
-            problems.append(str(exc))
+        except (BuilderError, UnicodeError, ValueError) as exc:
+            problems.append(str(exc) if isinstance(exc, BuilderError) else f"A design file is not UTF-8 text: {exc}")
 
     def brief():
         path = "design/brief.json"
@@ -427,14 +427,25 @@ def check_sketches(plan_root, plans, spec, problems):
                         "picks, for the chosen direction only; remove plan/" + ", plan/".join(later))
 
 
-def round_problems(plan, sketch):
+def chosen_in(plan):
+    """True when the draft's plan/design.json names a chosen direction (the owner has picked)."""
+    try:
+        spec = json.loads((Path(plan) / "design.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return False
+    return isinstance(spec, dict) and nonempty(spec.get("chosen"))
+
+
+def round_problems(plan, sketch, rules=None):
     """What `draft-design` refuses at the end of a round (P5-T10, finding 86), as a list of messages: the
     checks `review` runs on plan/design.json and plan/design/ (validate_design and the artifact checks),
-    or, in round 1 (``sketch``), the sketch round's. Empty when the run's design is not checked."""
+    or, for sketches (``sketch``: round 1, or a later round before the pick), the sketch round's. Whether
+    the design is checked at all comes from ``rules`` (the run's own plan/, which the designer cannot
+    change), else ``plan``. Empty when the run's design is not checked."""
     from .team import DESIGN_BRIEF, validate_design, validate_directions
     def data(name):
         try:
-            value = json.loads((plan / name).read_text(encoding="utf-8"))
+            value = json.loads((Path(rules or plan) / name).read_text(encoding="utf-8"))
         except (OSError, UnicodeError, ValueError):
             return {}
         return value if isinstance(value, dict) else {}
@@ -451,7 +462,10 @@ def round_problems(plan, sketch):
         spec = json.loads(path.read_text(encoding="utf-8"))
     except (UnicodeError, ValueError) as exc:
         return [f"plan/design.json is not valid JSON: {exc}"]
-    plans = inventory(plan)
+    try:
+        plans = inventory(plan)
+    except BuilderError as exc:  # a linked or special file in the draft
+        return [str(exc)]
     problems = []
     if sketch:
         brief = [key for key in DESIGN_BRIEF if key not in ("chosen", "reason")]
@@ -717,8 +731,9 @@ list of strings; number: a number. An alias "{group.token}" names a token of the
 Tools, when you can run commands:
 - python3 kit/sketch.py SPEC.json plan/design/directions  writes hand-drawn first-round wireframes
   (kit/README.md shows the spec; keep SPEC.json outside directions/).
-- python3 kit/render.py PAGE.html --widths 375,1280 --themes light,dark --out DIR  writes one PNG per
-  width and theme. Look at every render and critique it before you hand off.
+- python3 kit/render.py PAGE.html --widths 375,1280 --themes THEMES --out DIR  writes one PNG per
+  width and theme (the themes this round asks for, below). Look at every render and critique it before
+  you hand off.
 
 Hand off with a short summary whose claims carry [verified], [inferred] or [assumed] labels, and the
 questions the owner must answer before the next round.
@@ -741,10 +756,12 @@ labels and states. A layout it describes is not a rule for the directions: each 
 own composition.
 """
 CHOSEN_TASK = """
-The directions are drawn. Once the owner has picked, draw the chosen direction only: its hi-fi
-mock.html (the same screen with the same content as its sketch), the design system (tokens.json,
-components.json, motion.json) and screens/<screen>.html for every state, rendered at 375 and 1280 px
-in light and dark. The other directions keep their sketches.
+The directions are drawn. Once the owner has picked, write chosen and reason in plan/design.json and
+draw the chosen direction only: its hi-fi mock.html (the same screen with the same content as its
+sketch), the design system (tokens.json, components.json, motion.json) and screens/<screen>.html for
+every state, rendered at 375 and 1280 px with --themes light,dark. The other directions keep their
+sketches. If the owner has not picked and asks for revised sketches instead, leave chosen out: the
+round is then checked as sketches (light only, no mock, dark render or screen).
 """
 DRAFT_LIMIT = 200_000
 FIX_ROUNDS = 2  # calls that fix what the end-of-round checks found, within the same round (P5-T10)
@@ -823,7 +840,11 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             drop_python_caches(workspace)
             # P5-T10 (finding 86): the checks review runs, before anything is copied; the designer fixes
             # what fails within the round.
-            problems = round_problems(workspace / "plan", sketch)
+            drawn = sketch or not chosen_in(workspace / "plan")  # sketches until the draft names the pick
+            try:
+                problems = round_problems(workspace / "plan", drawn, rules=runner.root / "plan")
+            except (BuilderError, OSError, UnicodeError, ValueError) as exc:  # told, never the round lost
+                problems = [str(exc)]
             if not problems:
                 break
             listed = "\n".join(f"- {item}" for item in problems)

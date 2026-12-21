@@ -256,6 +256,18 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual((kept / "scratch.txt").read_text(), "mine\n")
         self.assertFalse((kept / "plan" / "contract.json").exists())  # a deletion is named, nothing to keep
 
+    def test_a_refused_folder_is_named_once_and_a_large_file_is_named_not_kept(self):
+        from builder import pause
+        stand_in_writer(self, {"files": {"plan/design/notes.md": "kept\n", "scratch/a.txt": "a\n",
+                                         "scratch/big.bin": "x" * 64}})
+        with mock.patch.object(pause, "REFUSED_FILE_LIMIT", 32):
+            result = design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        self.assertEqual(result["refused"], ["scratch/"])
+        kept = self.root / result["refused_kept"]
+        self.assertEqual((kept / "scratch" / "a.txt").read_text(), "a\n")
+        self.assertFalse((kept / "scratch" / "big.bin").exists())
+        self.assertIn("scratch/big.bin", (kept / "not-kept.txt").read_text())
+
     def test_a_round_with_only_refused_edits_changes_nothing_in_the_run(self):
         stand_in_writer(self, {"files": {"plan/product.md": "rewritten\n"}})
         before = inventory(self.root / "plan")
@@ -381,6 +393,40 @@ class ShapeTests(test_design.Base):
         self.assertEqual(inventory(self.root / "plan"), before)
         kept = self.runner.control / "rounds" / "designer" / "workspace" / "plan" / "design" / "brief.json"
         self.assertEqual(json.loads(kept.read_text()), brief)
+
+    def test_a_page_that_is_not_utf8_is_told_and_a_round_that_keeps_it_is_kept_not_lost(self):
+        # Round 1 of review: reviewed_text's decode error escaped the checks and the round was deleted.
+        self.drawn()
+        stand_in_writer(self, {"files": round_two_files(**{"plan/design/screens/ledger.html": "<PNG>"})})
+        with self.assertRaisesRegex(BuilderError, "UTF-8") as caught:
+            design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        self.assertIn("kept", str(caught.exception))
+        self.assertTrue((self.runner.control / "rounds" / "designer" / "workspace" / "plan" / "design" / "screens"
+                         / "ledger.html").is_file())
+
+    def test_the_checks_follow_the_runs_own_contract_not_the_designers_copy(self):
+        # Round 1 of review: dropping the frontend job from its own copy must not skip the checks.
+        self.drawn()
+        brief = {**test_design.BRIEF, "sites_loved": "linear.app"}
+        contract = json.loads((self.root / "plan" / "contract.json").read_text())
+        contract["jobs"][0]["role"] = "backend"
+        bin_dir = stand_in_writer(self, {
+            "files": round_two_files(**{"plan/design/brief.json": json.dumps(brief),
+                                        "plan/contract.json": json.dumps(contract)}),
+            "fixes": [["sites_loved", {"plan/design/brief.json": json.dumps(test_design.BRIEF)}]]})
+        result = design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        self.assertEqual(len(calls(bin_dir)), 2)
+        self.assertEqual(result["refused"], ["plan/contract.json"])
+
+    def test_revised_sketches_before_the_pick_are_checked_as_sketches(self):
+        # Round 1 of review: a second round of sketches (no pick yet) must be able to pass.
+        self.drawn()
+        files = sketch_files(names=("Ledger", "Timeline", "Board"))
+        stand_in_writer(self, {"files": files})
+        result = design.draft_design(self.runner, self.brain(), None, True, timeout=60,
+                                     task="Redraw: none fits yet")
+        self.assertIn("plan/design/directions/Board/wireframe.html", result["changed"])
+        self.assertEqual(result["fixes"], 0)
 
     def test_only_folders_under_directions_count_as_directions(self):
         test_design.write_design(self.root)
