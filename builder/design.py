@@ -859,7 +859,7 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
         # refused, named, and kept for the owner, and never costs the rest of the round.
         try:
             drafted = limits.tree(workspace / "plan")
-        except BuilderError as exc:  # a linked or unsafe path in plan/: kept for the next round to fix
+        except (BuilderError, OSError) as exc:  # a linked, unsafe or unreadable path in plan/: kept to fix
             keep = True
             limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs, f"- {exc}", what)
         touched = limits.changed_paths(originals["plan"], drafted)

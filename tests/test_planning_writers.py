@@ -314,6 +314,10 @@ class ScopeTests(unittest.TestCase):
                                "fixes": [["Vesper checked your files", {"plan/contract.json": contract}]]})
         with self.assertRaisesRegex(BuilderError, "kept"):
             draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        # A second stop before the fix (the contract still broken) must not drop the refused edit.
+        with self.assertRaisesRegex(BuilderError, "kept"), \
+                mock.patch("builder.pause.CHECKS_PROMPT", "Fix: {problems}\n"):
+            draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
         result = draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
         self.assertEqual(result["changed"], ["checks/notes.md"])
         self.assertEqual(result["refused"], ["known-good/server.py"])
