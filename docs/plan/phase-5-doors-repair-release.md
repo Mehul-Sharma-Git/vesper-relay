@@ -327,7 +327,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   `integrations/vesper-relay/SKILL.md` (the attested-report path), findings 47, 92 and 111.
 - **Change:**
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
-     well as the prompt: one entry per promise, a promise being each checkable clause of a requirement,
+     well as the prompt, with caps on its entries and quote length so a full-depth report stays under the
+     256,000-character limit: one entry per promise, a promise being each checkable clause of a requirement,
      each state or failure path the design spec or the contract promises, and each recorded decision a
      gate should check. An entry names what it belongs to (a requirement id; else a decision or job id; else the design or
      contract file and line that makes the promise), the gate (check id), the supplied
@@ -339,11 +340,12 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      knowledge-pack file, so the fixtures' approved digests do not move) says how to trace: read the gate
      code for each promise, not the plan's description of it; what counts is a line that fails when the
      promise is broken, not a gate's name, a comment or a test-strategy sentence. Finding 47's rule now
-     works per promise: a promise no line asserts is a requirement with no assertion.
+     works per promise: a promise no line asserts is a requirement with no assertion. More blockers per
+     round may follow (finding 92); P5-T13's two fix rounds bound the loop.
   3. **Vesper checks the trace of a new report.** `review_plan` refuses a new report whose trace leaves out
      a requirement id, cites a check id the contract lacks, cites a file and line the packet does not hold,
-     or quotes text that is not on that line (whitespace normalised, the cited line or the one beside it).
-     A "none" entry needs a blocking finding, category `correctness` or `data`, whose path or scenario
+     or quotes text that is not on that line (whitespace normalised, on the cited line or within one line of it).
+     A "none" entry needs a blocking finding, in whatever category `CATEGORY_PROMPT` gives it, whose path or scenario
      names what the entry belongs to and whose scenario says gate-adequacy; without one the report is refused. A
      refused trace from a launched reviewer spends that critique, as any refused launched report does
      today (at most three per packet), so the match is lenient where it can be and the prompt shows the
@@ -358,8 +360,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   critique receipt for lacking a trace; add a finding category; weaken finding 47's proportionality rules (a gate gap blocks only for
   a requirement with no assertion or a plausible mistake by a competent engineer); fix the fixture's plan
   through review loops (the smokes test Vesper; widening `defects.json`'s `must_say` words to the ways a
-  real catch is phrased, and raising the critique smoke's budget in `manifest.json` to what a traced
-  critique measures (stated in the PR), are allowed; the plan and gates are not touched); add a third-party import.
+  real catch is phrased, and raising the critique smoke's budget, `review_max_turns` and `review_timeout`
+  in `manifest.json` to what a traced critique measures (stated in the PR), are allowed; the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still
