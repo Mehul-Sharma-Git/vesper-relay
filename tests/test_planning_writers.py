@@ -302,6 +302,24 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual((self.root / "seed" / "server.py").read_text(), "VERSION = 1\n")
         self.assertEqual((self.root / result["refused_kept"] / "seed" / "server.py").read_text(), "VERSION = 9\n")
 
+    def test_a_kept_qa_round_that_edited_known_good_resumes_and_keeps_its_checks(self):
+        # Round 3 of review: the resumed round hit "QA changed known-good/" and was deleted.
+        from builder.qa import draft_checks
+        tree = Path(self.temp.name) / "solution"
+        tree.mkdir()
+        (tree / "server.py").write_text("VERSION = 2\n")
+        contract = (self.root / "plan" / "contract.json").read_text()
+        stand_in_writer(self, {"files": {"checks/notes.md": "QA's work\n", "known-good/server.py": "edited\n",
+                                         "plan/contract.json": "{not json"},
+                               "fixes": [["Vesper checked your files", {"plan/contract.json": contract}]]})
+        with self.assertRaisesRegex(BuilderError, "kept"):
+            draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        result = draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        self.assertEqual(result["changed"], ["checks/notes.md"])
+        self.assertEqual(result["refused"], ["known-good/server.py"])
+        self.assertEqual((tree / "server.py").read_text(), "VERSION = 2\n")
+        self.assertEqual((self.root / result["refused_kept"] / "known-good" / "server.py").read_text(), "edited\n")
+
     def test_the_task_text_names_the_read_only_plan_files(self):
         self.assertIn("plan/design.md", design.DRAFT_TASK)
         self.assertIn("read-only", design.DRAFT_TASK.split("plan/design.md", 1)[1][:200])

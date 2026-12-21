@@ -464,7 +464,7 @@ def area_changes(before, path, prefix):
         return [prefix] if before or path.is_symlink() or path.exists() else []
     try:
         return changed_paths(before, inventory(path), prefix)
-    except BuilderError:
+    except (BuilderError, OSError):  # a linked, unsafe or unreadable path
         return [prefix]
 
 
@@ -504,16 +504,24 @@ def keep_refused(runner, role, workspace, names):
             (folder / name.rstrip("/")).mkdir(parents=True, exist_ok=True)
         for path in files:
             relative = path.relative_to(workspace).as_posix()
-            size = path.stat().st_size
+            try:
+                size = path.stat().st_size
+            except OSError:
+                skipped.append(relative)
+                continue
             if size > REFUSED_FILE_LIMIT or kept + size > REFUSED_LIMIT:
                 skipped.append(relative)
                 continue
             target = folder / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            copy_file(path, target)
+            try:
+                copy_file(path, target)
+            except OSError:  # an unreadable file is named, never the end of the round
+                skipped.append(relative)
+                continue
             kept += size
     if skipped:
-        (folder / "not-kept.txt").write_text("Too large to keep (refused, not copied):\n" + "\n".join(skipped) + "\n",
+        (folder / "not-kept.txt").write_text("Too large or unreadable to keep (refused, not copied):\n" + "\n".join(skipped) + "\n",
                                              encoding="utf-8")
     return folder.relative_to(runner.root).as_posix()
 

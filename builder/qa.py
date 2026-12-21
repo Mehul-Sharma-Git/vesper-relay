@@ -597,6 +597,7 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
     keep = False
     try:
         workspace = directory / "workspace"
+        early, early_kept = [], None
         depth = draft_depth(runner.root / "plan")
         prompt = (render(profile("qa")) + "\n\n" + DRAFT_TASK
                   + (DEPTH_TASK.format(depth=depth) if depth else NO_DEPTH_TASK))
@@ -611,12 +612,17 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
             copy_tree(known_good, view)
             drop_python_caches(view)
             solution = inventory(view)
-            if kept is None:
-                os.replace(view, workspace / "known-good")
-            else:
-                shutil.rmtree(view, ignore_errors=True)
-                require(inventory(workspace / "known-good") == solution,
-                        "QA changed known-good/, which is read-only; nothing was copied into the run")
+            if kept is not None:
+                # A kept round that changed known-good/ (refused): keep that edit for the owner and resume
+                # on the tree as copied in, never losing the round (P5-T10).
+                early = limits.area_changes(solution, workspace / "known-good", "known-good/")
+                early_kept = limits.keep_refused(runner, "qa", workspace, early)
+                held = workspace / "known-good"
+                if held.is_symlink() or held.is_file():
+                    held.unlink()
+                elif held.exists():
+                    shutil.rmtree(held)
+            os.replace(view, workspace / "known-good")
             prompt += KNOWN_GOOD_TASK
         # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
         # finishes like its own checks.
@@ -648,7 +654,7 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         refused = sorted(limits.area_changes(originals["seed"], workspace / "seed", "seed/")
                          + (limits.area_changes(solution, workspace / "known-good", "known-good/")
                             if solution is not None else [])
-                         + limits.extra_entries(workspace, allowed))
+                         + limits.extra_entries(workspace, allowed) + early)
         try:
             drafted = {name: limits.tree(workspace / name) for name in ("plan", "checks")}
             require(drafted["plan"], "QA removed plan/")
@@ -664,7 +670,8 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         for area in drafted:
             require(inventory(runner.root / area) == originals[area],
                     f"{area}/ changed in the run while QA drafted; nothing was copied")
-        refused_kept = limits.keep_refused(runner, "qa", workspace, refused)
+        refused_kept = limits.keep_refused(runner, "qa", workspace, [name for name in refused if name not in early])
+        refused_kept = ", ".join(filter(None, (refused_kept, early_kept))) or None
         if changed:
             for area, draft in drafted.items():
                 if originals[area] == draft:

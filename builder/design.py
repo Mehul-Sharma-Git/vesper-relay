@@ -888,7 +888,7 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     result = {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in ran],
               "report": said[-DRAFT_LIMIT:], "fixes": fixes,
               "next": "Run review to see what changed on the plan sheet, then show the owner the renders"
-              if changed else "The designer changed nothing"}
+              if any(designed(path.rstrip("/")) for path in touched) else "The designer changed nothing"}
     if refused:
         result.update(refused=refused, refused_kept=refused_kept)
         result["next"] += (f". Refused and not copied (outside plan/design/ and plan/design.json): "

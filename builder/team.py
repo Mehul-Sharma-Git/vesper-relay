@@ -137,7 +137,8 @@ def validate_design(spec, artifacts=None):
     require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in DESIGN_BRIEF),
             "Design brief needs audience, task, real content, a chosen direction, rationale, and patterns to avoid")
     names = validate_directions(spec.get("directions"))
-    require(spec["chosen"] in names, "Each design direction needs a distinct name and composition, with one selected")
+    require(spec["chosen"] in names, f"The chosen direction {spec['chosen']!r} is not one of the directions in "
+                                     "plan/design.json (chosen names one of them)")
     for key in DESIGN_TEXT[len(DESIGN_BRIEF):]:
         require(nonempty(spec.get(key)), f"Design brief is missing {key}")
     states = spec.get("states")
