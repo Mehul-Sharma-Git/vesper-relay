@@ -328,8 +328,9 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 - **Change:**
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
      well as the prompt, with a cap on quote length and an entry cap set from the contract (never below its number of
-     requirement ids), so a full-depth report stays under the 256,000-character limit: one entry per promise, a promise being each checkable clause of a requirement,
-     each state or failure path the design spec or the contract promises, and each recorded decision a
+     requirement ids; past the cap, every requirement id first, then the promises most at risk), so a
+     full-depth report stays under the 256,000-character limit: one entry per promise, a promise being each checkable clause of a requirement,
+     each state or failure path `plan/design.md`, `plan/design/components.json` or the contract promises, and each recorded decision a
      gate should check. An entry names what it belongs to (a requirement id; else a decision or job id; else the design or
      contract file and line that makes the promise), the gate (check id), the supplied
      file and line that asserts it (in `checks/`, or in `seed/` when the gate runs that file) or, for a
@@ -361,7 +362,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   a requirement with no assertion or a plausible mistake by a competent engineer); fix the fixture's plan
   through review loops (the smokes test Vesper; widening `defects.json`'s `must_say` words to the ways a
   real catch is phrased, and raising the critique smoke's budget, `review_max_turns` and `review_timeout`
-  in `manifest.json` to what a traced critique measures (stated in the PR), are allowed; the plan and gates are not touched); add a third-party import.
+  in `manifest.json` to what a traced critique measures, within the loader's caps (1800 s, 100
+  turns), stated in the PR with each added `must_say` word and the finding text that needed it, are allowed; the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; an attested report with a bad trace is refused before the confirmation and spends nothing, and
