@@ -645,13 +645,18 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         # P5-T10 (finding 85): a change outside plan/ and checks/ is refused and kept for the owner; the
         # rest of the round is still copied.
         allowed = (*areas, "known-good") if solution is not None else areas
-        refused = sorted(limits.changed_paths(originals["seed"], limits.tree(workspace / "seed"), "seed/")
-                         + (limits.changed_paths(solution, limits.tree(workspace / "known-good"), "known-good/")
+        refused = sorted(limits.area_changes(originals["seed"], workspace / "seed", "seed/")
+                         + (limits.area_changes(solution, workspace / "known-good", "known-good/")
                             if solution is not None else [])
                          + limits.extra_entries(workspace, allowed))
-        drafted = {name: limits.tree(workspace / name) for name in ("plan", "checks")}
-        require(drafted["plan"], "QA removed plan/; nothing was copied into the run")
-        reviewed_contract(workspace / "plan", drafted["plan"], drafted["checks"])
+        try:
+            drafted = {name: limits.tree(workspace / name) for name in ("plan", "checks")}
+            require(drafted["plan"], "QA removed plan/")
+            reviewed_contract(workspace / "plan", drafted["plan"], drafted["checks"])
+        except BuilderError as exc:  # kept, never lost: the next round resumes it with the problem
+            keep = True
+            limits.keep_refused_round(runner, brain, "qa", directory, log, session, inputs, f"- {exc}",
+                                      f"QA's round (brain {brain.name})")
         changed = sorted(f"{area}/{path}" for area in drafted
                          for path in originals[area].keys() | drafted[area].keys()
                          if originals[area].get(path) != drafted[area].get(path)

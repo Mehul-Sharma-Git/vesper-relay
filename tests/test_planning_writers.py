@@ -13,6 +13,7 @@
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,8 @@ def write(files):
 
 if first:
     write(spec.get('files', {}))
+    for name, target in spec.get('links', {}).items():
+        Path(name).symlink_to(target)
 for words, files in spec.get('fixes', []):
     if not first and words in prompt:
         write(files)
@@ -268,6 +271,20 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse((kept / "scratch" / "big.bin").exists())
         self.assertIn("scratch/big.bin", (kept / "not-kept.txt").read_text())
 
+    def test_a_link_or_unsafe_name_in_seed_refuses_the_seed_whole_and_keeps_the_rest(self):
+        # Round 2 of review: inventory raised on seed/ after the round, which deleted it.
+        (self.root / "seed" / "app.js").write_text("export {};\n")
+        for extra in ({"files": {"seed/node_modules/x.js": "x\n"}}, {"links": {"seed/link.js": "app.js"}}):
+            with self.subTest(extra=extra):
+                shutil.rmtree(self.root / "plan" / "design", ignore_errors=True)
+                spec = {"files": {"plan/design/notes.md": "kept\n", **extra.get("files", {})},
+                        "links": extra.get("links", {})}
+                stand_in_writer(self, spec)
+                result = design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+                self.assertEqual(result["changed"], ["plan/design/notes.md"])
+                self.assertEqual(result["refused"], ["seed/"])
+                self.assertEqual(sorted(path.name for path in (self.root / "seed").iterdir()), ["app.js"])
+
     def test_a_round_with_only_refused_edits_changes_nothing_in_the_run(self):
         stand_in_writer(self, {"files": {"plan/product.md": "rewritten\n"}})
         before = inventory(self.root / "plan")
@@ -417,6 +434,15 @@ class ShapeTests(test_design.Base):
         result = design.draft_design(self.runner, self.brain(), None, True, timeout=60)
         self.assertEqual(len(calls(bin_dir)), 2)
         self.assertEqual(result["refused"], ["plan/contract.json"])
+
+    def test_malformed_directions_are_told_and_the_round_is_kept_not_lost(self):
+        # Round 2 of review: "directions": null raised TypeError in the sketch checks.
+        stand_in_writer(self, {"files": {**sketch_files(), "plan/design.json": json.dumps(
+            {**SKETCH_DESIGN, "directions": None})}})
+        with self.assertRaisesRegex(BuilderError, "directions") as caught:
+            design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        self.assertIn("kept", str(caught.exception))
+        self.assertTrue((self.runner.control / "rounds" / "designer" / "round.json").is_file())
 
     def test_revised_sketches_before_the_pick_are_checked_as_sketches(self):
         # Round 1 of review: a second round of sketches (no pick yet) must be able to pass.

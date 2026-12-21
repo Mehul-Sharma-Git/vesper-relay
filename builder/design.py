@@ -411,8 +411,8 @@ def check_sketches(plan_root, plans, spec, problems):
                     f"{path}/wireframe.html --widths 375,1280 --themes light)")
 
     step(brief)
-    names = [item["name"] for item in spec.get("directions", []) if isinstance(item, dict)
-             and isinstance(item.get("name"), str)]
+    options = spec.get("directions") if isinstance(spec.get("directions"), list) else []
+    names = [item["name"] for item in options if isinstance(item, dict) and isinstance(item.get("name"), str)]
     for name in names:
         step(sketched, name)
     stray = sorted(set(direction_folders(plans)) - set(names))
@@ -843,8 +843,8 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             drawn = sketch or not chosen_in(workspace / "plan")  # sketches until the draft names the pick
             try:
                 problems = round_problems(workspace / "plan", drawn, rules=runner.root / "plan")
-            except (BuilderError, OSError, UnicodeError, ValueError) as exc:  # told, never the round lost
-                problems = [str(exc)]
+            except (BuilderError, OSError, UnicodeError, ValueError, TypeError, AttributeError, KeyError) as exc:
+                problems = [str(exc) or type(exc).__name__]  # the designer is told; the round is never lost
             if not problems:
                 break
             listed = "\n".join(f"- {item}" for item in problems)
@@ -857,11 +857,15 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             log = directory / f"designer-fix-{fixes}.log"
         # P5-T10 (finding 85): only plan/design/ and plan/design.json are copied; every other change is
         # refused, named, and kept for the owner, and never costs the rest of the round.
-        drafted = limits.tree(workspace / "plan")
+        try:
+            drafted = limits.tree(workspace / "plan")
+        except BuilderError as exc:  # a linked or unsafe path in plan/: kept for the next round to fix
+            keep = True
+            limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs, f"- {exc}", what)
         touched = limits.changed_paths(originals["plan"], drafted)
         refused = sorted([f"plan/{path}" for path in touched if not designed(path.rstrip("/"))]
-                         + limits.changed_paths(originals["seed"], limits.tree(workspace / "seed"), "seed/")
-                         + limits.changed_paths(kit, limits.tree(workspace / "kit"), "kit/")
+                         + limits.area_changes(originals["seed"], workspace / "seed", "seed/")
+                         + limits.area_changes(kit, workspace / "kit", "kit/")
                          + limits.extra_entries(workspace, ("kit", "plan", "seed")))
         changed = [f"plan/{path}" for path in touched if designed(path) and not path.endswith("/")]
         require(inventory(runner.root / "plan") == originals["plan"],

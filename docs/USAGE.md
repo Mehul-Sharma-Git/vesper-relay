@@ -279,7 +279,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `draft-checks`, `review-plan` (a launched critique), `explore` and `spike` each project their
   one AI call and, past the reserve, start nothing (a critique spends none of its three, a
   spike asks you nothing): the command prints `paused_for_limits` with the guard's numbers and
-  exits 3. Run it again after the reset, add `--wait` to sleep until then, or pass
+  exits 3. Run it again after the reset, add `--wait` to sleep until then (all but `spike`, which
+  you confirm each time), or pass
   `--ignore-limits` to start it anyway, with the limits it would cross in `limit_notes`.
 - **A limit is a pause.** When an AI call reaches the plan's 5-hour or weekly limit itself
   (Claude Code says "You've hit your session limit · resets 3:45pm"), nothing is lost and

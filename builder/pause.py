@@ -131,7 +131,7 @@ def hit(brain, code, log, what, now=None, job=None, attempt=None):
     return pause
 
 
-def guard(brain, kind, name, what, *, ignore_limits=False, reserve=None, now=None):
+def guard(brain, kind, name, what, *, ignore_limits=False, reserve=None, now=None, can_wait=True):
     """P5-T10 (finding 84): the reserve guard before a planning-stage writer starts (``draft-design``,
     ``draft-checks``, ``review-plan``, ``explore``, ``spike``), as before an attempt: its one call (``kind``
     worker or reviewer, on ``brain``) is projected, and when that would cross the reserve nothing starts
@@ -150,9 +150,10 @@ def guard(brain, kind, name, what, *, ignore_limits=False, reserve=None, now=Non
     if pause is None:
         return notes
     local = pause["resets_at_local"]
-    resume = (f"run the same command again after {local} (local time), or add --wait to sleep until then"
+    wait = ", or add --wait to sleep until then" if can_wait else ""
+    resume = (f"run the same command again after {local} (local time){wait}"
               if local else "record a new plan reading (vesper usage record) once the window has reset, then run "
-                            "the same command again, or add --wait")
+                            f"the same command again{', or add --wait' if can_wait else ''}")
     message = (f"{what} did not start: the {pause['account']} {pause['limit']} usage would reach "
                f"{pause['projected']}% (limit {pause['threshold']}% with your reserve); {resume}. Pass "
                "--ignore-limits to start it anyway")
@@ -454,6 +455,19 @@ def tree(path):
     return inventory(path) if path.is_dir() and not path.is_symlink() else {}
 
 
+def area_changes(before, path, prefix):
+    """The refused paths of an out-of-scope area (seed/, kit/, known-good/): each changed path, or the
+    area once (``prefix``) when the round removed or replaced it, or left a linked or unsafe path in it
+    that cannot be read as a tree. Never raises for what the round wrote there."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_dir():
+        return [prefix] if before or path.is_symlink() or path.exists() else []
+    try:
+        return changed_paths(before, inventory(path), prefix)
+    except BuilderError:
+        return [prefix]
+
+
 def extra_entries(workspace, allowed):
     """A round's top-level entries beside its ``allowed`` areas, named as refused paths (a folder once,
     with a trailing /)."""
@@ -473,10 +487,19 @@ def keep_refused(runner, role, workspace, names):
     workspace, kept, skipped = Path(workspace), 0, []
     for name in names:
         source = workspace / name.rstrip("/")
-        if source.is_symlink() or not source.exists():
+        parts = source.relative_to(workspace).parts
+        if any((workspace.joinpath(*parts[:index])).is_symlink() for index in range(1, len(parts) + 1)):
+            continue  # never read through a link the round made
+        if not source.exists():
             continue
-        files = [source] if source.is_file() else sorted(
-            path for path in source.rglob("*") if path.is_file() and not path.is_symlink())
+        if source.is_file():
+            files = [source]
+        else:
+            files = []
+            for folder_path, folders, names_here in os.walk(source, followlinks=False):
+                folders[:] = sorted(item for item in folders if not Path(folder_path, item).is_symlink())
+                files += [Path(folder_path, item) for item in sorted(names_here)
+                          if Path(folder_path, item).is_file() and not Path(folder_path, item).is_symlink()]
         if source.is_dir():
             (folder / name.rstrip("/")).mkdir(parents=True, exist_ok=True)
         for path in files:

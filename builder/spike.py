@@ -97,7 +97,8 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT, ign
     for name in ("plan", "seed"):
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
     from .pause import guard
-    notes = guard(brain, "worker", "spike", f"The spike (brain {brain.name})", ignore_limits=ignore_limits)
+    notes = guard(brain, "worker", "spike", f"The spike (brain {brain.name})", ignore_limits=ignore_limits,
+                  can_wait=False)  # each spike is confirmed by the owner, so it never waits on its own
     estimate = spike_estimate(brain)
     digest = text_digest({"run": str(runner.root), "question": question, "brain": brain.name,
                           "model": brain.model, "timeout": timeout, "estimate": estimate})
