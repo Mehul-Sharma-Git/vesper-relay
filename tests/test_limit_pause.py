@@ -294,6 +294,21 @@ class RunPauseTests(LimitRunBase):
         # The hit is a reading of 100 % for that limit, at that time.
         [reading] = self.readings()
         self.assertEqual((reading["session"], reading["source"], reading["limit"]), (100, "limit", "session"))
+        self.assertEqual(datetime.fromisoformat(reading["resets_at"]), local(15, 45))
+
+    def test_a_predicted_reset_is_kept_with_the_hit_so_the_guard_counts_from_it(self):
+        # Review round 3 note on #135: with no time in the message, the guard's prediction is the reset.
+        from builder.brains.base import Limit
+        from builder.pause import hit
+        brain = Brain("claude-code", ADAPTERS["claude-code"])
+        log = self.root / "call.log"
+        log.write_text(json.dumps({"type": "result", "is_error": True, "result": "You've hit your session limit"}))
+        with mock.patch("builder.usage.next_reset", return_value=local(14)), \
+                mock.patch.object(ADAPTERS["claude-code"], "limit_hit", return_value=Limit("session", None, "t")):
+            pause = hit(brain, 1, log, "The call", now=local(12))
+        self.assertEqual(datetime.fromisoformat(pause["resets_at"]), local(14))
+        [reading] = self.readings()
+        self.assertEqual(datetime.fromisoformat(reading["resets_at"]), local(14))
 
     def test_before_the_reset_the_next_run_starts_nothing(self):
         runner = self.approved()

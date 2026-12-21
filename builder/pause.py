@@ -66,14 +66,15 @@ def account_of(brain):
     return ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
 
 
-def record_hit(brain, limit, now):
-    """The hit as a ledger reading: 100 % for that limit; the other limit keeps its last reading."""
+def record_hit(brain, limit, now, resets_at=None):
+    """The hit as a ledger reading: 100 % for that limit (the other limit's value is carried, never read
+    for it), with the reset the pause waits for: the CLI's time, else the one the guard predicted."""
     from . import usage
     account = account_of(brain)
     last = usage.last_reading(usage.entries(), account)
     entry = {"kind": "reading", "account": account, "at": now.astimezone(UTC).isoformat(timespec="seconds"),
              "source": "limit", "limit": limit.limit,
-             "resets_at": limit.resets_at.astimezone(UTC).isoformat(timespec="seconds") if limit.resets_at else None}
+             "resets_at": resets_at}
     for name in usage.LIMITS:
         entry[name] = 100 if name == limit.limit else (last[name] if last else 0)
     try:
@@ -119,8 +120,9 @@ def hit(brain, code, log, what, now=None, job=None, attempt=None):
     limit = stopped(brain, code, log, now)
     if limit is None:
         return None
-    record_hit(brain, limit, now)
-    return pause_for(brain, limit, what, now, job, attempt)
+    pause = pause_for(brain, limit, what, now, job, attempt)
+    record_hit(brain, limit, now, pause["resets_at"])
+    return pause
 
 
 def not_yet(pause, now):
