@@ -93,6 +93,10 @@ class Codex(Adapter):
     default_label = "the fast everyday model"
     login_help = "run `codex login` on this machine (it writes ~/.codex/auth.json)"
     install_help = "npm install -g @openai/codex"
+    # P5-T9: no recorded plan-limit text yet, so a limit fails the call as before (doctor says so). Record
+    # the CLI's words the first time a limit is seen, then define limit_hit; its sessions are not resumed
+    # (a kept planning round continues in a fresh session).
+    limit_hit = None
     help_command = ("exec", "--help")
     reply_in_log = False  # with --json the log is the event stream, never the reply
 

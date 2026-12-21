@@ -562,34 +562,55 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         run = runner.root.resolve()
         require(known_good != run and run not in known_good.parents and known_good not in run.parents,
                 "The known-good tree must be outside the run folder (a known-good solution)")
+    from . import pause as limits
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in areas}
-    with tempfile.TemporaryDirectory(prefix="draft-checks-", dir=runner.control) as temporary:
-        directory = Path(temporary)
+    # P5-T9: a round a plan limit or its time limit stopped is kept and resumed while plan/, checks/ and
+    # seed/ are as it started from (and the known-good tree is the same); otherwise it starts afresh.
+    inputs = limits.inputs_of(runner, areas) + (":" + fingerprint(inventory(known_good)) if known_good else "")
+    kept = limits.kept_round(runner, "qa", inputs)
+    directory = kept[0] if kept else Path(tempfile.mkdtemp(prefix="draft-checks-", dir=runner.control))
+    keep = False
+    try:
         workspace = directory / "workspace"
-        workspace.mkdir()
-        for name in areas:
-            copy_tree(runner.root / name, workspace / name)
         prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
         solution = None
+        if kept is None:
+            workspace.mkdir()
+            for name in areas:
+                copy_tree(runner.root / name, workspace / name)
         if known_good is not None:
-            copy_tree(known_good, workspace / "known-good")
-            drop_python_caches(workspace / "known-good")
-            solution = inventory(workspace / "known-good")
+            # What known-good/ must hold: the tree as copied in, without Python caches.
+            view = directory / ("known-good-" + uuid4().hex[:8])
+            copy_tree(known_good, view)
+            drop_python_caches(view)
+            solution = inventory(view)
+            if kept is None:
+                os.replace(view, workspace / "known-good")
+            else:
+                shutil.rmtree(view, ignore_errors=True)
+                require(inventory(workspace / "known-good") == solution,
+                        "QA changed known-good/, which is read-only; nothing was copied into the run")
             prompt += KNOWN_GOOD_TASK
         # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
         # finishes like its own checks.
         from .design import GATES_TASK, gates_apply, install_gates
         if gates_apply(workspace / "plan"):
-            install_gates(workspace)
+            if kept is None:
+                install_gates(workspace)
             prompt += GATES_TASK
         if has_backend_job(workspace / "plan"):
             prompt += GO_GATES_TASK
-        log = directory / "qa.log"
+        prompt, session = limits.round_call(runner, brain, launcher, "qa", directory, prompt, kept, ("plan", "checks"))
+        log = directory / ("qa.log" if kept is None else f"qa-{uuid4().hex[:8]}.log")
         # QA writes here, so it runs as a worker with the default writer tools (shell only in a
         # sandbox); its catalogue entry stays read-only for consultations.
         code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
-                      timeout=timeout, ledger={"run": runner.root, "job": None, "role": "qa"})
+                      timeout=timeout, ledger={"run": runner.root, "job": None, "role": "qa"}, session=session)
+        keep = True  # a stopped round raises below with its folder kept
+        limits.stop_round(runner, brain, "qa", directory, code, log, session, inputs, timeout,
+                          f"QA's round (brain {brain.name})")
+        keep = False
         said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
         require(code == 0, f"QA brain {brain.name} exited {code}\n{said[-3500:]}")
         drop_python_caches(workspace)
@@ -619,6 +640,9 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
                 old = directory / ("old-" + area)
                 os.replace(runner.root / area, old)
                 os.replace(staged, runner.root / area)
+    finally:
+        if not keep:
+            shutil.rmtree(directory, ignore_errors=True)
     return {"role": "qa", "brain": brain.name, "changed": changed, "report": said[-DRAFT_LIMIT:],
             "next": "Run review to see what changed on the plan sheet, then review-plan and prove-checks"
             if changed else "QA changed nothing"}

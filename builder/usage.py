@@ -21,6 +21,9 @@ calibrates from the owner's own runs:
   maximum;
 - before every attempt of a job the reserve guard (``limit_check``) projects one attempt at the
   80th percentile of call sizes and rates; the plan sheet's band stays min–max;
+- a call stopped on a plan limit (P5-T9) adds a reading of 100 % for that limit (``source: limit``,
+  with the ``resets_at`` the CLI gave): the guard reads it as full until that reset, then counts the
+  window from zero;
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
@@ -433,15 +436,29 @@ def last_reading(rows, account):
     return max(readings, key=lambda row: row["at"]) if readings else None
 
 
+def hit_reset(reading, limit):
+    """The reset time a recorded limit hit gave for `limit` (P5-T9), or None."""
+    if reading and reading.get("source") == "limit" and reading.get("limit") == limit and reading.get("resets_at"):
+        return parse_time(reading["resets_at"])
+    return None
+
+
 def next_reset(rows, account, limit, now):
     """When the `limit` window should next reset: the last recorded reset (a reading lower than
-    the one before it) plus whole windows, the first after `now`. None when no reset is recorded."""
+    the one before it) plus whole windows, the first after `now`. A limit hit that is the last reading
+    gives its own reset time (P5-T9). None when no reset is recorded."""
     readings = sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account),
                       key=lambda row: row["at"])
-    resets = [later for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
-    if not resets:
+    told = hit_reset(readings[-1], limit) if readings else None
+    if told and told > now:
+        return told
+    # A drop right after a recorded hit happened at the reset the CLI gave, not at the later reading.
+    recorded = [hit_reset(earlier, limit) or parse_time(later["at"])
+                for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
+    known = [when for when in (*recorded[-1:], told) if when]
+    if not known:
         return None
-    reset = parse_time(resets[-1]["at"])
+    reset = max(known)
     while reset <= now:
         reset += WINDOWS[limit]
     return reset
@@ -467,6 +484,18 @@ def certain_reset(rows, account, limit, reading, now):
     if parse_time(reading["at"]) < earliest and latest <= now:
         return earliest
     return None
+
+
+def reading_base(reading, limit, rows, account, now):
+    """(points, since) the guard counts `limit` from: the last reading and its time, or 0 from the reset
+    once the window certainly reset after it (a recorded drop, or a limit hit's own reset time, P5-T9)."""
+    reset_since = certain_reset(rows, account, limit, reading, now)
+    told = hit_reset(reading, limit)
+    if told and told <= now:
+        reset_since = max(filter(None, (reset_since, told)))
+    if reset_since:
+        return 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
+    return reading[limit], reading["at"]
 
 
 def wait_until(hhmm, *, clock=None, sleep=None):
@@ -583,11 +612,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
             if limit not in entry:
                 continue
             # A window that certainly reset after the reading starts again from 0 at the reset.
-            reset_since = certain_reset(rows, account, limit, reading, now)
-            if reset_since:
-                base, start = 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
-            else:
-                base, start = reading[limit], reading["at"]
+            base, start = reading_base(reading, limit, rows, account, now)
             since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
                         and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
             used = entry["rate"][limit] * since / 1000

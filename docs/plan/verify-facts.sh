@@ -152,6 +152,19 @@ check "every material choice put to the owner (P4-T14): the owner-decisions skil
     sh -c 'grep -q "^def check(root, files, packages, registries, \*, baseline, git_mode=False):" builder/dependencies.py && grep -q "    def check_dependencies(self, state, candidate, proposed, base):" builder/runner.py && grep -q "^def seed_rules(value, plan):" builder/planning.py && grep -q "\"GOTOOLCHAIN\"," builder/contracts.py && grep -q "^def draft_decisions(data):" builder/seeds.py && grep -q "\"decisions\"" seeds/vite-app.json && test -f team/knowledge/technical-lead/capabilities.md && grep -q "## The recommended set" team/skills/owner-decisions/SKILL.md'
 check "a run pauses for limits only between attempts (paused_for_limits, next_reset); the sandbox HOME is a tmpfs, so a CLI's session transcript ends with its container; draft-checks takes no --task (P5-T9 to P5-T11 build on these)" "P5-T9, P5-T10, P5-T11" \
     sh -c 'grep -q "paused_for_limits" builder/runner.py && grep -q "def next_reset" builder/usage.py && grep -q -- "--tmpfs\", f\"{HOME}" builder/sandbox/__init__.py && ! grep -q "draft-checks.*--task\|drafting.add_argument(\"--task\"" vesper.py'
+check "a limit is a pause (P5-T9): each adapter declares limit_hit (Claude Code reads its message; Codex and Gemini CLI None until a sample is recorded); a call stopped on a limit pauses (builder/pause.py: LimitReached, a 100 % ledger reading), is never an attempt or a verdict, keeps its work (a sandboxed worker's session folder at the adapter's session_mount) and resumes on the next run or round; run --wait and the planning commands' --wait sleep until the reset; draft-design and draft-checks keep a stopped round in .builder/rounds/ROLE" "P5-T10, P5-T11" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder.brains import ADAPTERS
+from builder.pause import LimitReached, RESUME_PROMPT, ROUNDS, wait_for
+import builder.runner as runner, builder.design as design, builder.qa as qa, vesper, build_local
+from pathlib import Path
+text = Path('build_local.py').read_text() + Path('vesper.py').read_text()
+sys.exit(0 if callable(ADAPTERS['claude-code'].limit_hit) and ADAPTERS['codex'].limit_hit is None
+         and ADAPTERS['gemini-cli'].limit_hit is None and ADAPTERS['claude-code'].session_mount == '/session'
+         and ROUNDS == 'rounds' and 'stop_round' in Path('builder/design.py').read_text()
+         and 'stop_round' in Path('builder/qa.py').read_text() and 'wait=args.wait' in text
+         and text.count('wait_option(') >= 5 and 'def hold_review' in Path('builder/runner.py').read_text() else 1)"
 check "README step 6 runs once per task on the final commit, through scripts/step6.sh (unit shards and the three replays in parallel, then ruff and the plan facts); dev-setup.sh installs CI's ruff pin and the design gates' browser modules (owner, 5 Dec 2026)" "every task" \
     sh -c 'test -f scripts/step6.sh && grep -q "ci_shard.py --shards" scripts/step6.sh && grep -q "replay_repair.py" scripts/step6.sh && grep -q "sh scripts/step6.sh" docs/plan/README.md && grep -q "RUFF_PIN=" scripts/dev-setup.sh && grep -q "AXE_PIN=" scripts/dev-setup.sh'
 check "approve requires an approving plan critique at full/focused depth, or the owner's decision on each blocker (P2-T7)" "P2-T2, P2-T5" \

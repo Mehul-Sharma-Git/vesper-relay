@@ -270,6 +270,34 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   override for that run only: the check still runs, but an attempt it would pause starts,
   and the result's `limit_notes` names each limit it would cross, with its projection. It
   may reach the limit partway through; the next `run` without the flag pauses as usual.
+- **A limit is a pause.** When an AI call reaches the plan's 5-hour or weekly limit itself
+  (Claude Code says "You've hit your session limit · resets 3:45pm"), nothing is lost and
+  nothing counts against the job. The attempt is not counted, not failed and not reviewed;
+  `run` returns `paused_for_limits` with exit code 3, and its `pause` says which limit and
+  when it resets. The reset is the time the AI gave, with no zone meaning your local time;
+  otherwise it is the time your readings predict, or unknown. The worker's files, its log
+  and, in the sandbox, its session folder are kept with the attempt. The hit goes in the
+  usage ledger as a reading of 100 % for that limit, so the reserve check counts the window
+  as full until that reset. The next `run` resumes the kept call; before the reset it starts
+  nothing. In the sandbox it resumes the same session (`--resume`, the same tool flags, a
+  short "the limit has reset; continue" prompt) while its transcript is small. Otherwise a
+  fresh session gets the kept files, their diff against the attempt's start and the stopped
+  session's last words. The gates, scope check, dependency check and independent review then
+  run on what it hands off, as for any attempt. A review that reaches the limit gives no
+  verdict: the candidate stays pending and the next `run` reviews it. A kept session is
+  never resumed if the plan's digest changed: that attempt ends as interrupted and the job
+  starts afresh. `run --wait` sleeps until the reset plus two minutes, keeping the Mac awake,
+  and continues. With no reset time, it waits until you record a fresh reading
+  (`vesper usage record`). It stops at the first step that needs you (a decision, a blocked
+  job, a finished run), names it in `waiting_for_owner` and, on macOS, posts a notification.
+  Before approval, `draft-design` and `draft-checks` work the same way: a round that reaches
+  a limit or its `--timeout` keeps its workspace in `.builder/rounds/ROLE/`, and the same
+  command run again resumes it, unless `plan/` (or `checks/`, `seed/`) changed since; then it
+  starts afresh. A `review-plan` stopped on a limit spends none of its three critiques. An
+  `explore` or `spike` stopped on one keeps the report written so far. Each of `draft-design`,
+  `draft-checks`, `review-plan` and `explore` takes `--wait`. Only Claude Code's limit message
+  is recorded so far: a brain on Codex or Gemini CLI fails at a limit as before, and
+  `vesper doctor` says so for each brain on it.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and

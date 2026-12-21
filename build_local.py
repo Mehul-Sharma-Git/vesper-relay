@@ -135,6 +135,9 @@ def main():
                      help="Wait for this local time first, for example after a plan window resets")
     run.add_argument("--ignore-limits", action="store_true",
                      help="For this run only, start attempts the plan-limit check would pause; the result notes each one")
+    run.add_argument("--wait", action="store_true",
+                     help="When the run pauses for a plan limit, sleep until the reset (keeping the Mac awake) and "
+                          "continue; stop at the first step that needs you")
     brain_options(run, reviewer=True)
     run.add_argument("--explore", action="store_true",
                      help="Give each frontend candidate that passes its gates (focused and full depth) an "
@@ -205,7 +208,7 @@ def main():
                     result = engine.run(selection, launcher, trust_host=trust_host,
                                         review_timeout=args.review_timeout,
                                         review_max_turns=args.review_max_turns, start_after=args.start_after,
-                                        explore=args.explore, ignore_limits=args.ignore_limits)
+                                        explore=args.explore, ignore_limits=args.ignore_limits, wait=args.wait)
                 else:
                     result = engine.prepare()
                 if args.command in {"submit", "run", "review-candidate", "decide"} and (
@@ -222,10 +225,15 @@ def main():
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if result.get("status") == "paused_for_limits":
             pause = result["pause"]
-            print(f"builder: paused before {pause['job']}: {pause['account']} {pause['limit']} usage would reach "
-                  f"{pause['projected']}% (limit {pause['threshold']}% with your reserve); {pause['resume']}.",
-                  file=sys.stderr)
+            if pause.get("reason") == "limit_hit":  # P5-T9: a call stopped on the limit itself
+                print(f"builder: {pause['message']}.", file=sys.stderr)
+            else:
+                print(f"builder: paused before {pause['job']}: {pause['account']} {pause['limit']} usage would reach "
+                      f"{pause['projected']}% (limit {pause['threshold']}% with your reserve); {pause['resume']}.",
+                      file=sys.stderr)
             return 3
+        if result.get("waiting_for_owner"):
+            print(f"builder: {result['waiting_for_owner']}", file=sys.stderr)
         if "awaiting_decision" in (result.get("outcome"), result.get("status")):
             print("builder: waiting for the owner's decision on " + ", ".join(result.get("awaiting_decision") or
                   engine.status().get("awaiting_decision", [])) + ": run decide FINDING_ID --fix, or "

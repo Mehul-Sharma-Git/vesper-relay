@@ -33,6 +33,7 @@ from .contracts import (
 )
 from .knowledge import MOUNT as KNOWLEDGE_MOUNT
 from .knowledge import write_tree
+from .pause import LimitReached
 from .process import kept_awake, run_process
 from .providers import (
     CLAIM_LENGTH,
@@ -84,6 +85,20 @@ FAILURE_LABELS = {"check": "failed a gate", "review": "rejected by the independe
                   "process": "skipped a required step",
                   "dependencies": "added a package no owner decision approves"}
 TIMED_OUT = 124  # builder.process.run_process: the call hit its time limit
+
+
+def owner_step(result):
+    """What a run waits on its owner for, in words, or None (P5-T9: `run --wait` stops there)."""
+    status = result.get("status")
+    if status == "awaiting_decision":
+        return ("Vesper is waiting for your decision on " + ", ".join(result.get("awaiting_decision") or ["a finding"])
+                + ': run decide FINDING_ID --fix, or --accept-risk --reason "..."')
+    if status == "blocked":
+        return (f"Job {result.get('next_job')} has used its attempts: grant another with retry --reason \"...\", "
+                "or decide what to change")
+    if status == "complete":
+        return "The run is complete: export it when you are ready (export DESTINATION)"
+    return None
 
 
 class ReviewTimedOut(BuilderError):
@@ -715,6 +730,7 @@ class Runner:
         previous = self.attempts_for(state, job) if job else []
         if state["active"]:
             phase = ("awaiting_decision" if open_decisions(state["active"])
+                     else "paused_for_limits" if state["active"].get("paused")  # P5-T9
                      else "awaiting_review" if "review" in state["active"] else "active")
         elif job is None:
             # A run never completes with a finding that still waits for the owner.
@@ -737,6 +753,8 @@ class Runner:
                  if item.get("review", {}).get("size_note")]
         if notes:
             result["size_notes"] = notes
+        if phase == "paused_for_limits":
+            result["pause"] = state["active"]["paused"]["pause"]
         if phase == "complete":
             # P2-T9: once the run's marked readings exist, show how its usage compared with the estimate.
             from .usage import check_run, entries, has_marked_readings
@@ -1319,6 +1337,11 @@ class Runner:
                           ledger={"run": self.root, "job": attempt["job"], "role": "reviewer"},
                           knowledge=packs)
             label = review_label(lens)
+            # P5-T9: a review stopped on a plan limit is no verdict; the candidate stays pending.
+            from .pause import hit
+            stop = hit(brain, code, log, label, job=attempt["job"])
+            if stop:
+                raise LimitReached(stop)
             # P4-T13: only a call that hit its limit and wrote nothing is a timeout to retry.
             if code == TIMED_OUT and not replied(brain, response, log, launcher):
                 raise ReviewTimedOut(f"{label} exited {code}. Tested candidate remains pending.")
@@ -1551,7 +1574,8 @@ class Runner:
                 raise
 
     def run(self, selection, launcher=None, *, trust_host=False, review_timeout=180, review_max_turns=20,
-            start_after=None, clock=None, sleep=None, reserve=None, explore=False, ignore_limits=False):
+            start_after=None, clock=None, sleep=None, reserve=None, explore=False, ignore_limits=False,
+            wait=False, notify=None):
         """Run every ready job unattended. ``selection`` (brains.Selection) picks each job's
         worker brain by role and the reviewer brain (by default the job's worker brain).
 
@@ -1567,12 +1591,64 @@ class Runner:
         would pause starts, and ``limit_notes`` names each limit it would cross.
 
         On macOS the Mac is kept awake until ``run`` returns (P4-T13), and a candidate review that
-        timed out with no reply is launched once more in the same run."""
+        timed out with no reply is launched once more in the same run.
+
+        A plan limit is a pause (P5-T9): a worker or review call that stops on one is not an attempt, a
+        failure or a verdict; the run returns ``paused_for_limits`` with ``resets_at`` and keeps the
+        work, and the next ``run`` resumes the kept call. With ``wait`` it sleeps until the reset (or a
+        fresh reading) and continues, keeping the Mac awake, and stops at the first owner step, which
+        ``waiting_for_owner`` names and ``notify`` (a macOS notification) announces."""
+        from . import pause as limits
         review_limits(review_timeout, review_max_turns)
         with kept_awake():
-            return self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
-                                 review_max_turns=review_max_turns, start_after=start_after, clock=clock,
-                                 sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
+            while True:
+                result = self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
+                                       review_max_turns=review_max_turns, start_after=start_after, clock=clock,
+                                       sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
+                start_after = None
+                if not (wait and result.get("status") == "paused_for_limits"):
+                    break
+                limits.wait_for(result["pause"], clock=clock, sleep=sleep)
+        step = owner_step(result) if wait else None
+        if step:
+            result["waiting_for_owner"] = step
+            (notify or limits.notify)(step)
+        return result
+
+    def paused(self, pause, notes):
+        """The result of a run that stopped for the plan limits (P2-T4, P5-T9)."""
+        return {**self.status(), "status": "paused_for_limits", "pause": pause,
+                **({"limit_notes": notes} if notes else {})}
+
+    def hold_review(self, pause, notes):
+        """A review call stopped on a plan limit (P5-T9): no verdict; the candidate stays pending."""
+        state = self.state()
+        state["active"]["paused"] = {"pause": pause, "stage": "review", "digest": state["digest"]}
+        self.save(state)
+        return self.paused(pause, notes)
+
+    def resumed_call(self, state, contract, attempt, brain, launcher, workspace):
+        """(prompt, session) for the next call of an attempt a plan limit stopped (P5-T9): its own
+        session with a short prompt when it can be resumed, else a fresh session given the kept
+        workspace, its diff against the attempt's start and the last summary."""
+        from . import pause as limits
+        held = attempt["paused"]
+        sandboxed = isinstance(launcher, Sandbox)
+        kept = dict(held["session"], folder=str(self.root / held["session"]["folder"]),
+                    adapter=held.get("adapter")) if held.get("session") else None
+        session = limits.resumable(brain, kept, sandboxed)
+        if session is not None:
+            return limits.RESUME_PROMPT, session
+        start = self.snapshot(state)
+        origin = next((item for item in state["attempts"] if item["id"] == attempt.get("started_from")), None)
+        if origin and origin.get("candidate"):
+            start = self.root / origin["candidate"]["path"]
+        ignore = (*contract.get("build", {}).get("ignore", ()), GATES_DIR)
+        changed, diff = limits.changes(start, workspace, ignore)
+        prompt = (self.attempt_dir(attempt) / "job.md").read_text(encoding="utf-8") + held.get("notes", "")
+        number = len(attempt.get("calls", [])) + 1
+        fresh = limits.new_session(brain, self.attempt_dir(attempt) / f"session-{number}") if sandboxed else None
+        return limits.continuation(prompt, changed, diff, held.get("summary")), fresh
 
     def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
                  sleep, reserve, explore, ignore_limits=False):
@@ -1603,15 +1679,35 @@ class Runner:
                 return None
             return selection.designer(lambda: reviewer_for(job))
 
+        from . import pause as plan_pause
         from .decisions import open_decisions
+
+        def now():
+            return clock() if clock else datetime.now(UTC)
+
         if state["active"] and open_decisions(state["active"]):
             return {**self.status(), **({"limit_notes": notes} if notes else {})}
+        held = state["active"].get("paused") if state["active"] else None
+        if held and held.get("digest") != state["digest"]:
+            # P5-T9: a session is never resumed across a changed plan digest.
+            self.finish(state, "interrupted", "The plan digest changed while a plan limit held this attempt; its "
+                        "kept session was not resumed", "interrupted")
+            state = self.state()
+        elif held and plan_pause.not_yet(held["pause"], now()):
+            return self.paused(held["pause"], notes)
         if state["active"]:
             if "review" in state["active"]:
                 active_job = jobs[state["active"]["job"]]
-                self.review_candidate(brain=reviewer_for(active_job), launcher=launcher, trust_host=trust_host,
-                                      designer=lambda: designer_for(active_job), **limits)
+                if state["active"].pop("paused", None):
+                    self.save(state)
+                try:
+                    self.review_candidate(brain=reviewer_for(active_job), launcher=launcher, trust_host=trust_host,
+                                          designer=lambda: designer_for(active_job), **limits)
+                except LimitReached as exc:
+                    return self.hold_review(exc.pause, notes)
                 state = self.state()
+            elif state["active"].get("paused"):
+                pass  # the kept call resumes below, after the limit check
             else:
                 active = state["active"]
                 require(active["provider"] != "manual" or "adapter" in active,
@@ -1632,8 +1728,7 @@ class Runner:
                 ignore_limits=ignore_limits)
             notes += [note for note in found if note not in notes]
             if pause:
-                return {**self.status(), "status": "paused_for_limits", "pause": pause,
-                        **({"limit_notes": notes} if notes else {})}
+                return self.paused(pause, notes)
             brain = selection.worker(ready["role"])
             brain_command(brain, "worker", launcher, trust_host, role=ready["role"])
             reviewer = reviewer_for(ready) if "team" in state["bundle"] else None
@@ -1651,42 +1746,59 @@ class Runner:
             # Shell only inside a real sandbox backend (P1-T10); the prompt says so only then.
             shell = "shell" in brain_tools(brain, "worker", ready["role"], isinstance(launcher, Sandbox))
             typed = typed_handoff(brain, launcher)  # P4-T9: the hand-off tool, inside a sandbox only
-            job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
-                                                         sandboxed=isinstance(launcher, Sandbox), model=brain.model,
-                                                         handoff=typed)
+            held = state["active"] if state["active"] and state["active"].get("paused") else None
+            if held:
+                # P5-T9: the kept call of the attempt a plan limit stopped; still the same attempt.
+                require(held["job"] == ready["id"], "The attempt a plan limit stopped is not the next job's")
+                job, attempt, workspace = ready, held, self.attempt_dir(held) / "workspace"
+                prompt, session = self.resumed_call(state, contract, attempt, brain, launcher, workspace)
+            else:
+                job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
+                                                             sandboxed=isinstance(launcher, Sandbox),
+                                                             model=brain.model, handoff=typed)
+                session = (plan_pause.new_session(brain, self.attempt_dir(attempt) / "session-1")
+                           if isinstance(launcher, Sandbox) else None)
             pack_copy = self.attempt_dir(attempt) / "knowledge"
-            log = self.attempt_dir(attempt) / "worker.log"
-            print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}", file=sys.stderr, flush=True)
+            calls = attempt.get("calls", [])
+            log = self.attempt_dir(attempt) / ("worker.log" if not calls else f"worker-{len(calls) + 1}.log")
+            print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}" + (" (resumed)" if held else ""),
+                  file=sys.stderr, flush=True)
 
             def record_child(pid, attempt=attempt, state=state):
                 attempt["child_pid"] = pid
                 self.save(state)
 
-            # P4-G finding 94: in a sandbox Vesper (no AI) installs the job's dependencies in its copy first,
-            # reaching the package registries only; the worker then works offline with them.
-            from .worker_dependencies import prepare as prepare_dependencies
-            prepared = prepare_dependencies(
-                state["bundle"], contract, job, workspace, launcher=launcher, directory=self.attempt_dir(attempt),
-                cache=self.control / "cache", baseline=(self.snapshot(state), self.check_snapshot(state)),
-                git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
-            attempt["dependencies"] = [{**step, "log": str(Path(step["log"]).relative_to(self.root))}
-                                       for step in prepared["steps"]]
-            if prepared["skipped"]:
-                attempt.setdefault("warnings", []).append(f"Dependencies not prepared: {prepared['skipped']}")
-            if not prepared["ok"]:
-                # Never terminal: the worker starts without them and is told why; the gates' setup decides.
-                attempt.setdefault("warnings", []).append(prepared["reason"][:2000])
-                prompt += ("\n\nVesper could not prepare this job's dependencies before you started, so some "
-                           "packages may be missing from your copy; you have no network to install them. What "
-                           "failed:\n" + prepared["reason"][-1500:] + "\n")
-            elif prepared["cache"] is not None:
-                from .worker_dependencies import OFFLINE_NOTE
-                prompt += OFFLINE_NOTE
+            notes_for_worker = ""
+            if held:
+                cache = held["paused"].get("dependencies")
+                prepared = {"cache": Path(cache) if cache else None}
+            else:
+                # P4-G finding 94: in a sandbox Vesper (no AI) installs the job's dependencies in its copy first,
+                # reaching the package registries only; the worker then works offline with them.
+                from .worker_dependencies import prepare as prepare_dependencies
+                prepared = prepare_dependencies(
+                    state["bundle"], contract, job, workspace, launcher=launcher, directory=self.attempt_dir(attempt),
+                    cache=self.control / "cache", baseline=(self.snapshot(state), self.check_snapshot(state)),
+                    git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
+                attempt["dependencies"] = [{**step, "log": str(Path(step["log"]).relative_to(self.root))}
+                                           for step in prepared["steps"]]
                 if prepared["skipped"]:
-                    prompt += f"Its packages were not installed: {prepared['skipped']}.\n"
-            elif prepared["skipped"]:
-                from .worker_dependencies import SKIPPED_NOTE
-                prompt += SKIPPED_NOTE.format(reason=prepared["skipped"])
+                    attempt.setdefault("warnings", []).append(f"Dependencies not prepared: {prepared['skipped']}")
+                if not prepared["ok"]:
+                    # Never terminal: the worker starts without them and is told why; the gates' setup decides.
+                    attempt.setdefault("warnings", []).append(prepared["reason"][:2000])
+                    notes_for_worker += ("\n\nVesper could not prepare this job's dependencies before you started, so some "
+                               "packages may be missing from your copy; you have no network to install them. What "
+                               "failed:\n" + prepared["reason"][-1500:] + "\n")
+                elif prepared["cache"] is not None:
+                    from .worker_dependencies import OFFLINE_NOTE
+                    notes_for_worker += OFFLINE_NOTE
+                    if prepared["skipped"]:
+                        notes_for_worker += f"Its packages were not installed: {prepared['skipped']}.\n"
+                elif prepared["skipped"]:
+                    from .worker_dependencies import SKIPPED_NOTE
+                    notes_for_worker += SKIPPED_NOTE.format(reason=prepared["skipped"])
+                prompt += notes_for_worker
             # P4-G finding 96: the worker reads the approved plan (screens, renders) and copies what it
             # names (fonts, images) from its own checked copy, read-only at /plan in a sandbox.
             plan_copy = self.attempt_dir(attempt) / "plan"
@@ -1694,7 +1806,7 @@ class Runner:
                 copy_tree(self.approval(state) / "plan", plan_copy)
                 require(inventory(plan_copy) == state["bundle"]["plan"],
                         "The approved plan changed before the worker started")
-                if isinstance(launcher, Sandbox):
+                if isinstance(launcher, Sandbox) and not (session and session.resume):
                     prompt += PLAN_NOTE
                 self.save(state)
                 # The role's MCP servers from the personal config start only inside a sandbox (P4-T2).
@@ -1705,10 +1817,28 @@ class Runner:
                               knowledge=pack_copy if pack_copy.is_dir() else None, mcp=servers,
                               handoff=self.attempt_dir(attempt) / HANDOFF_FOLDER if typed else None,
                               dependencies=prepared["cache"] if isinstance(launcher, Sandbox) else None,
-                              plan=plan_copy)
+                              plan=plan_copy, session=session)
             finally:
                 discard_tree(plan_copy)
             attempt["worker_log"] = str(log.relative_to(self.root))
+            stop = plan_pause.hit(brain, code, log, f"{job['id']}'s worker", now(), job=job["id"],
+                                  attempt=len(self.attempts_for(state, job)) + 1)
+            if stop:
+                # P5-T9: not counted, not failed, not reviewed; the workspace, log and session are kept.
+                said = brain.adapter.summary(read_tail(log, limit=200_000))
+                attempt.setdefault("calls", []).append({"outcome": "limit", "limit": stop["limit"], "at": stop["at"],
+                                                        "log": str(log.relative_to(self.root))})
+                attempt["paused"] = {
+                    "pause": stop, "stage": "worker", "digest": state["digest"], "adapter": brain.adapter.name,
+                    "session": {"id": plan_pause.reported_session(brain, session, log),
+                                "folder": str(session.folder.relative_to(self.root))} if session else None,
+                    "summary": said[-plan_pause.SUMMARY_LIMIT:],
+                    "notes": held["paused"].get("notes", "") if held else notes_for_worker,
+                    "dependencies": str(prepared["cache"]) if prepared["cache"] else None}
+                self.save(state)
+                return self.paused(stop, notes)
+            if attempt.pop("paused", None) is not None:
+                self.save(state)
             if code != 0:
                 said = brain.adapter.summary(read_tail(log, limit=200_000))
                 self.finish(state, "worker_failed",
@@ -1716,12 +1846,15 @@ class Runner:
             else:
                 self.keep_claims(state, job, brain, log)
                 result = self.verify(state, contract, job, workspace, launcher)
-                if result["outcome"] == "awaiting_review" and explorer:
-                    self.explore_candidate(state, explorer, launcher, trust_host)
-                if result["outcome"] == "awaiting_review":
-                    self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host,
-                                          designer=designer, **limits)
-                    state = self.state()
+                try:
+                    if result["outcome"] == "awaiting_review" and explorer:
+                        self.explore_candidate(state, explorer, launcher, trust_host)
+                    if result["outcome"] == "awaiting_review":
+                        self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host,
+                                              designer=designer, **limits)
+                except LimitReached as exc:
+                    return self.hold_review(exc.pause, notes)
+                state = self.state() if result["outcome"] == "awaiting_review" else state
         return {**self.status(), **({"limit_notes": notes} if notes else {})}
 
     def explore_candidate(self, state, brain, launcher, trust_host):
@@ -1732,6 +1865,11 @@ class Runner:
         print(f"{attempt['job']} | {brain.name} | exploratory session", file=sys.stderr, flush=True)
         try:
             explore(self, brain, launcher, trust_host, state=state)
+        except LimitReached as exc:
+            # P5-T9: the run pauses before the review; the session is not run again.
+            attempt.setdefault("warnings", []).append(f"The exploratory session stopped on a plan limit: {exc}"[:2000])
+            self.save(state)
+            raise
         except (BuilderError, OSError, UnicodeError) as exc:
             warning = f"The exploratory session did not finish: {str(exc)[:1500]}"
             attempt.setdefault("warnings", []).append(warning)

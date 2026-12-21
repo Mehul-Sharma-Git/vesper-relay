@@ -14,6 +14,13 @@ names none runs: its AI's most capable model, unless the owner chose otherwise f
 adapter. ``top_model`` is the id the CLI reports for the call where it reports one (Claude
 Code's ``modelUsage``), so a call is logged and projected under the same key.
 
+Plan limits (P5-T9): an adapter whose CLI reports a plan limit in a way Vesper has seen defines
+``limit_hit(text, now)``, which returns a ``Limit`` (``session`` or ``week``, and the reset time when the
+text gives one) or None. An adapter with no recorded sample keeps ``limit_hit = None``: a call stopped
+on a limit then fails as before, and ``vesper doctor`` says so for each brain on it. An adapter whose
+sessions Vesper can resume names ``session_mount``, where a per-call session folder Vesper keeps is
+mounted in the sandbox (``session_env`` points the CLI at it), and ``session_flags`` start or resume one.
+
 Tools (P1-T10) come from the role (``team.PROFILES``) as names: read, edit, write, search,
 shell. The core grants shell only inside a real sandbox backend and never gives a reviewer
 or consultant edit or write; each adapter translates the granted names into its own flags.
@@ -29,6 +36,13 @@ WORKER_TOOLS = frozenset({"read", "edit", "write", "search"})
 READ_TOOLS = frozenset({"read", "search"})
 # Workers and reviewers on the host see only these, plus their own brain's credentials.
 BASE_ENV = frozenset({"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"})
+
+
+class Limit(NamedTuple):
+    """A plan limit a call stopped on (P5-T9)."""
+    limit: str            # "session" or "week"
+    resets_at: object     # an aware datetime, or None when the text gives no time
+    text: str             # the CLI's own words
 
 
 class Capabilities(NamedTuple):
@@ -63,6 +77,21 @@ class Adapter:
     # When a call that may write a reply file (reviewer, consult) leaves none, its log is the
     # reply. False for an adapter whose log is something else (Codex's event stream, P2-T10).
     reply_in_log = True
+    # P5-T9: ``limit_hit(text, now)`` -> Limit or None, from a stopped call's log; None: no recorded
+    # sample, so a limit fails the call as before.
+    limit_hit = None
+    # P5-T9: the sandbox path of the CLI's per-call session folder, and the variables naming it; None:
+    # Vesper cannot resume this CLI's sessions, so a kept call continues in a fresh session.
+    session_mount = None
+    session_env = ()
+
+    def session_flags(self, session_id, resume):
+        """The flags that start session ``session_id`` (``resume`` False) or continue it."""
+        return []
+
+    def session_id(self, text):
+        """The session id a call reports in its log or reply, or None."""
+        return
 
     def executable(self):
         found = shutil.which(self.binary)

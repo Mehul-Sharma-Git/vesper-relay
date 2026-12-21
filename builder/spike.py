@@ -139,6 +139,11 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
             except OSError:
                 pass
         kept = f" (its report so far is kept in {folder.relative_to(runner.root) / REPORT})" if text is not None else ""
+        # P5-T9: a spike stopped on a plan limit is a pause, not a failed spike.
+        from .pause import LimitReached, hit
+        stop = hit(brain, code, log, "The spike")
+        if stop:
+            raise LimitReached({**stop, "message": stop["message"] + kept})
         require(code == 0, f"Technical lead brain {brain.name} exited {code}{kept}\n{said[-3500:]}")
         if problem is not None:
             raise BuilderError(str(problem) if isinstance(problem, BuilderError)

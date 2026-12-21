@@ -23,12 +23,26 @@ Typed hand-off (P4-T9): a sandboxed worker gets Vesper's hand-off server in ``--
 and its tools in ``--allowedTools`` (``mcp__vesper_handoff``), like any role server. Live on
 Claude Code 2.1.327 in the Docker sandbox (6 Dec 2026), a worker called ``submit_handoff`` once.
 
+Plan limits (P5-T9): a call that reaches a plan limit ends with exit 1 and the result text "You've
+hit your session limit · resets 3:45pm" (P4-G saw "You've hit your 5-hour limit · resets 6:10pm
+(UTC)"); no documented JSON code or timestamp. ``limit_hit`` reads it: a weekly limit says "week", any
+other is the session window; a time with no zone is local time; a date ("Dec 24, 5pm") is read when
+given. The result must be the message itself, so a worker's report that quotes it is not a limit.
+
+Sessions (P5-T9): inside a sandbox each worker call gets its own session folder, mounted at
+``/session`` with ``CLAUDE_CONFIG_DIR`` pointing there, so the transcript outlives the container
+(its home is a tmpfs). A call starts with ``--session-id <uuid>`` and a resumed one passes
+``--resume <uuid>`` with the same tool flags (``claude --help``, 2.1.352). The user's own config
+folder is never mounted, read or copied.
+
 Inside a sandbox it logs in with ``CLAUDE_CODE_OAUTH_TOKEN`` from ``claude setup-token``:
 the Mac keeps the normal login in the Keychain, which a sandbox cannot reach.
 """
 import json
+import re
+from datetime import UTC, datetime, timedelta
 
-from .base import READ_TOOLS, WORKER_TOOLS, Adapter, Capabilities
+from .base import READ_TOOLS, WORKER_TOOLS, Adapter, Capabilities, Limit
 
 # Each Vesper tool name as Claude Code tools, in a fixed order.
 NAMES = (("read", ("Read",)), ("edit", ("Edit",)), ("write", ("Write",)), ("search", ("Glob", "Grep")),
@@ -49,6 +63,66 @@ def result_object(text):
         if isinstance(data, dict) and isinstance(data.get("result"), str):
             return data
     return None
+
+
+HIT = re.compile(r"You(?:'|’)ve hit your ([A-Za-z0-9 -]{0,40}?) ?limit\b([^\n\"]*)", re.IGNORECASE)
+RESETS = re.compile(r"resets\s+(?:(?P<month>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?)?"
+                    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<half>[ap]\.?m\.?)?"
+                    r"(?:\s*\((?P<zone>[^)]{1,64})\))?", re.IGNORECASE)
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def zone_of(name, now):
+    """The time zone a limit message names: UTC, an IANA name, else this machine's local zone."""
+    if name and name.strip().upper() in ("UTC", "GMT"):
+        return UTC
+    if name:
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(name.strip())
+        except (ValueError, KeyError, OSError):
+            pass
+    return now.astimezone().tzinfo
+
+
+def reset_time(text, now):
+    """When a limit message says the window resets, as an aware datetime after ``now``, or None."""
+    match = RESETS.search(text)
+    if not match:
+        return None
+    hour, minute = int(match["hour"]), int(match["minute"] or 0)
+    half = (match["half"] or "").replace(".", "").lower()
+    if half:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if half == "pm" else 0)
+    if hour > 23 or minute > 59:
+        return None
+    zone = zone_of(match["zone"], now)
+    here = now.astimezone(zone)
+    try:
+        if match["month"]:
+            month = MONTHS.index(match["month"][:3].lower()) + 1
+            when = here.replace(month=month, day=int(match["day"]), hour=hour, minute=minute, second=0,
+                                microsecond=0)
+            if when < here - timedelta(days=1):
+                when = when.replace(year=when.year + 1)
+        else:
+            when = here.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if when <= here:
+                when += timedelta(days=1)
+    except ValueError:  # an unknown month, or a day the month does not have
+        return None
+    return when.astimezone(UTC)
+
+
+def limit_message(text, now):
+    """A ``Limit`` from Claude Code's words, or None."""
+    match = HIT.search(text)
+    if not match:
+        return None
+    kind = "week" if "week" in match.group(1).lower() else "session"
+    return Limit(kind, reset_time(match.group(2), now), match.group(0).strip())
 
 
 def mcp_config(servers):
@@ -80,6 +154,29 @@ class ClaudeCode(Adapter):
                   "-s vesper-relay -a CLAUDE_CODE_OAUTH_TOKEN -w (or add it to ~/.config/vesper/secrets.env)")
     install_help = "npm install -g @anthropic-ai/claude-code"
     hidden_flags = ("--max-turns",)
+    session_mount = "/session"
+    session_env = (("CLAUDE_CONFIG_DIR", "/session"),)
+
+    def session_flags(self, session_id, resume):
+        return ["--resume" if resume else "--session-id", session_id]
+
+    def session_id(self, text):
+        data = result_object(text)
+        value = data.get("session_id") if data else None
+        return value if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F-]{8,64}", value) else None
+
+    def limit_hit(self, text, now=None):
+        """The plan limit a stopped call reported (P5-T9). With a result object, its result must be the
+        message; with none (text on stderr), one of the log's last lines must hold it."""
+        now = now or datetime.now(UTC)
+        data = result_object(text)
+        if data is not None:
+            said = data["result"].strip()
+            return limit_message(said, now) if HIT.match(said) else None
+        for line in text.splitlines()[-20:]:
+            if HIT.match(line.strip()):
+                return limit_message(line.strip(), now)
+        return None
 
     def command(self, tools, output, model, effort, max_turns, program, mcp=()):
         choice = (["--model", model] if model else []) + (["--effort", effort] if effort else [])

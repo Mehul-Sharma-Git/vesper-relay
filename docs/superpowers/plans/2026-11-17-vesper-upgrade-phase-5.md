@@ -57,13 +57,13 @@ Depends on: P5-T22b · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.
 ## Task P5-T9: A limit is a pause: keep the work, resume, wait
 Depends on: P4-G, P5-T23 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T9
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P5-T9 and every file under its "Read first"
-- [ ] Create branch `plan/p5-t9`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P5-T9 and every file under its "Read first"
+- [x] Create branch `plan/p5-t9`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T10: Planning-stage writers: guarded, told their shapes, scoped safely
 Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T10
