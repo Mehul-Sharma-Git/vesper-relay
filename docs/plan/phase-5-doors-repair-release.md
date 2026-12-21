@@ -327,22 +327,32 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
      well as the prompt: one entry per promise, a promise being each checkable clause of a requirement,
      each state or failure path the design spec or the contract promises, and each recorded decision a
-     gate should check. An entry names the requirement it belongs to, the gate (check id), the file and
-     line in `checks/` or the gate command that asserts it, and that line quoted; or "none".
+     gate should check. An entry names the requirement it belongs to, the gate (check id), the supplied
+     file and line that asserts it (in `checks/`, or in `seed/` when the gate runs that file) or the gate
+     command, and that line quoted; "accepted" for an item the plan proposes for the owner to accept
+     (`accept` instead of `gates` in `planning.json`) and for a threat outside the owner's threat model,
+     both still reported as advisories as today; or "none".
   2. **The rule lives in the critique prompt.** The prompt (in `review_plan`, not a reviewer skill or a
      knowledge-pack file, so the fixtures' approved digests do not move) says how to trace: read the gate
      code for each promise, not the plan's description of it; what counts is a line that fails when the
-     promise is broken, not a gate's name, a comment or a test-strategy sentence.
+     promise is broken, not a gate's name, a comment or a test-strategy sentence. Finding 47's rule now
+     works per promise: a promise no line asserts is a requirement with no assertion.
   3. **Vesper checks the trace of a new report.** `review_plan` refuses a new report whose trace leaves out
      a requirement id, cites a check id the contract lacks, cites a file and line the packet does not hold,
-     or quotes text that is not on that line. A "none" entry without a blocking finding for it, category
-     `correctness` and named a gate-adequacy gap in its scenario, is refused too. A recorded critique
-     receipt checked by `attach_critique` (P4-G's, the fixtures') is not held to the trace.
+     or quotes text that is not on that line (whitespace normalised, the cited line or the one beside it).
+     A "none" entry needs a blocking finding, category `correctness`, whose path or scenario names the
+     entry's requirement id and whose scenario says gate-adequacy; without one the report is refused. A
+     refused trace spends that critique, as any refused report does today (at most three per packet), so
+     the match is lenient where it can be and the prompt shows the trace's exact shape. Reports sent with `review-plan --report FILE
+     --attest-independent` need the trace too (`integrations/vesper-relay/SKILL.md` says so). A recorded
+     critique receipt checked by `attach_critique` (P4-G's, the fixtures') is not held to the trace:
+     `validate_critique` keeps its checks and the trace check is separate, called from `review_plan`.
 - **Do not:** move either fixture's approved digest (no change to the reviewer's profile, skills or the
   knowledge tree; P5-T22b's job smokes start only from the owner's recorded approvals); refuse a recorded
   critique receipt for lacking a trace; add a finding category; weaken finding 47's proportionality rules (a gate gap blocks only for
   a requirement with no assertion or a plausible mistake by a competent engineer); fix the fixture's plan
-  through review loops (the smokes test Vesper); add a third-party import.
+  through review loops (the smokes test Vesper; widening `defects.json`'s `must_say` words to the ways a
+  real catch is phrased is allowed, the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still

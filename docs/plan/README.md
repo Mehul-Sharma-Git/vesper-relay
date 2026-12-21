@@ -312,5 +312,5 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-G, P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-G, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
-| P5-G | Phase 5 gate (the lighter rules of P5-T23) | P4-G, P5-T1..T5, P5-T7..T23 | M | todo |
+| P5-G | Phase 5 gate (the lighter rules of P5-T23) | P4-G, P5-T1..T5, P5-T7..T25 | M | todo |
 | P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21, P5-G | M | todo |
