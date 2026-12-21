@@ -323,7 +323,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   `builder/team.py` and `builder/contracts.py` (what goes into the approved digest: `freeze_team`, the
   reviewer's profile and the knowledge tree), `builder/smoke.py` (the `critique` stage and its
   judgements), `builder/smoke_jobs.py` and `bench/fixtures/README.md` (the fixtures' recorded approvals),
-  `bench/fixtures/pocket-todo/critique/` (`gaps.patch`, `defects.json`), findings 47, 92 and 111.
+  `bench/fixtures/pocket-todo/critique/` (`gaps.patch`, `defects.json`, `manifest.json`),
+  `integrations/vesper-relay/SKILL.md` (the attested-report path), findings 47, 92 and 111.
 - **Change:**
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
      well as the prompt: one entry per promise, a promise being each checkable clause of a requirement,
@@ -347,8 +348,9 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      refused trace from a launched reviewer spends that critique, as any refused launched report does
      today (at most three per packet), so the match is lenient where it can be and the prompt shows the
      trace's exact shape. A report sent with `review-plan --report FILE --attest-independent` needs the
-     trace too (`integrations/vesper-relay/SKILL.md` says so); its trace is checked where its other checks
-     run today, before the human confirmation, and a refused one spends nothing. A recorded
+     trace too (update `integrations/vesper-relay/SKILL.md` to say so); its trace is checked with its other
+     checks, before the human confirmation, and a refused one spends nothing (the report-size check, which
+     runs after the confirmation today, moves ahead of it with them). A recorded
      critique receipt checked by `attach_critique` (P4-G's, the fixtures') is not held to the trace:
      `validate_critique` keeps its checks and the trace check is separate, called from `review_plan`.
 - **Do not:** move either fixture's approved digest (no change to the reviewer's profile, skills or the
@@ -356,11 +358,13 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   critique receipt for lacking a trace; add a finding category; weaken finding 47's proportionality rules (a gate gap blocks only for
   a requirement with no assertion or a plausible mistake by a competent engineer); fix the fixture's plan
   through review loops (the smokes test Vesper; widening `defects.json`'s `must_say` words to the ways a
-  real catch is phrased is allowed, the plan and gates are not touched); add a third-party import.
+  real catch is phrased, and raising the critique smoke's budget in `manifest.json` to what a traced
+  critique measures (stated in the PR), are allowed; the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still
-  attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2), its
+  attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2 on the gapped
+  plan, and the clean plan's critique gives a verdict with a trace Vesper accepts), its
   result in the PR (README, "Each task's own smoke"). If it misses, it runs once more; a second miss leaves the task `doing` and goes to the owner with both reports.
 
 ## Planning inside Vesper (P5-T12, P5-T13)
