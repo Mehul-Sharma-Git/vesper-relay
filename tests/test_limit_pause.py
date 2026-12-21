@@ -178,6 +178,9 @@ class LimitTextTests(unittest.TestCase):
                          ("week", datetime(2026, 12, 24, 17, 0).astimezone().astimezone(UTC)))
         hit = self.hit(self.result("You've hit your session limit"))
         self.assertEqual((hit.limit, hit.resets_at), ("session", None))
+        # The wording of Claude Code's own /usage (2.1.352): a date with "at" and an IANA zone.
+        hit = self.hit(self.result("You've hit your weekly limit · resets Dec 25 at 10:30pm (Asia/Calcutta)"))
+        self.assertEqual((hit.limit, hit.resets_at), ("week", datetime(2026, 12, 25, 17, 0, tzinfo=UTC)))
 
     def test_claude_code_ignores_other_failures_and_a_quoted_limit(self):
         self.assertIsNone(self.hit(self.result("Error: max turns reached")))
@@ -319,7 +322,7 @@ class RunPauseTests(LimitRunBase):
         self.assertEqual(result["attempts"][0]["review"]["verdict"], "approve")
 
     def test_the_command_line_reports_the_pause_and_exits_3(self):
-        project, command = self.plan()
+        _, command = self.plan()
         self.approve(command)
         self.switch("limit-worker")
         result = command("run", "--brain", "claude-code", "--trust-host", code=3)
