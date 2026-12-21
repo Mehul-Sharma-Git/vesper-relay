@@ -312,7 +312,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   P5-T13 builds the planning loop on it.
 - **Why (finding 111):** the critique's rule already blocks "a requirement or recorded decision that no
   gate asserts at all", yet the live critique smoke missed both known gaps on `pocket-todo` four times
-  (P5-T22a on Sonnet and Opus, its rerun on the fixed fixture, P5-T9's run on Opus): D1 (no gate runs the
+  (P5-T22a on Sonnet and Opus, when `gaps.patch` still left the plan's text claiming both checks; then twice
+  on the fixed fixture: its rerun and P5-T9's run, both on Opus): D1 (no gate runs the
   served app, so seed chrome or a missing dark theme passes) and D2 (only Add is probed for busy writes).
   Both are `gate-adequacy` gaps: the plan's promise is there, the gate code that would check it is not,
   and the critique appears to read the promise and the gate's name without tracing the gate code. P5-T13 ends the
@@ -327,7 +328,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
      well as the prompt: one entry per promise, a promise being each checkable clause of a requirement,
      each state or failure path the design spec or the contract promises, and each recorded decision a
-     gate should check. An entry names the requirement it belongs to, the gate (check id), the supplied
+     gate should check. An entry names what it belongs to (a requirement id; else a decision or job id; else the design or
+     contract file and line that makes the promise), the gate (check id), the supplied
      file and line that asserts it (in `checks/`, or in `seed/` when the gate runs that file) or the gate
      command, and that line quoted; "accepted" for an item the plan proposes for the owner to accept
      (`accept` instead of `gates` in `planning.json`) and for a threat outside the owner's threat model,
@@ -340,11 +342,13 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   3. **Vesper checks the trace of a new report.** `review_plan` refuses a new report whose trace leaves out
      a requirement id, cites a check id the contract lacks, cites a file and line the packet does not hold,
      or quotes text that is not on that line (whitespace normalised, the cited line or the one beside it).
-     A "none" entry needs a blocking finding, category `correctness`, whose path or scenario names the
-     entry's requirement id and whose scenario says gate-adequacy; without one the report is refused. A
-     refused trace spends that critique, as any refused report does today (at most three per packet), so
-     the match is lenient where it can be and the prompt shows the trace's exact shape. Reports sent with `review-plan --report FILE
-     --attest-independent` need the trace too (`integrations/vesper-relay/SKILL.md` says so). A recorded
+     A "none" entry needs a blocking finding, category `correctness` or `data`, whose path or scenario
+     names what the entry belongs to and whose scenario says gate-adequacy; without one the report is refused. A
+     refused trace from a launched reviewer spends that critique, as any refused launched report does
+     today (at most three per packet), so the match is lenient where it can be and the prompt shows the
+     trace's exact shape. A report sent with `review-plan --report FILE --attest-independent` needs the
+     trace too (`integrations/vesper-relay/SKILL.md` says so); its trace is checked where its other checks
+     run today, before the human confirmation, and a refused one spends nothing. A recorded
      critique receipt checked by `attach_critique` (P4-G's, the fixtures') is not held to the trace:
      `validate_critique` keeps its checks and the trace check is separate, called from `review_plan`.
 - **Do not:** move either fixture's approved digest (no change to the reviewer's profile, skills or the
@@ -357,7 +361,7 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still
   attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2), its
-  result in the PR (README, "Each task's own smoke").
+  result in the PR (README, "Each task's own smoke"). If it misses, it runs once more; a second miss leaves the task `doing` and goes to the owner with both reports.
 
 ## Planning inside Vesper (P5-T12, P5-T13)
 
