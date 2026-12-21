@@ -54,6 +54,14 @@ DEFAULT_TOOLS = {"worker": WRITER_TOOLS, "reviewer": REVIEWER_TOOLS, "consult": 
 READ_ONLY = frozenset({"edit", "write"})  # removed from every reviewer and consultant
 
 
+class Session(NamedTuple):
+    """A worker call's CLI session (P5-T9): its id, the host folder mounted at the adapter's
+    ``session_mount`` in the sandbox, and whether the call resumes it."""
+    id: str
+    folder: Path
+    resume: bool = False
+
+
 class Brain(NamedTuple):
     name: str
     adapter: Adapter
@@ -206,10 +214,12 @@ def turn_limit(operation, max_turns=None):
     return max_turns
 
 
-def arguments(brain, operation, *, response=None, schema=None, max_turns=None, program=None, tools=None, mcp=()):
+def arguments(brain, operation, *, response=None, schema=None, max_turns=None, program=None, tools=None, mcp=(),
+              session=None):
     """The brain's own command line for one operation, adapted to its capabilities. ``tools``
     are granted tool names; None means the host grant (no shell). ``mcp`` is the call's MCP
-    servers: only ``job`` (a sandbox) passes any, so on the host a brain starts none."""
+    servers: only ``job`` (a sandbox) passes any, so on the host a brain starts none. ``session``
+    (a worker in a sandbox, P5-T9) adds the flags that start or resume it."""
     adapter = brain.adapter
     selected = granted_tools(brain, operation) if tools is None else frozenset(tools)
     require(selected <= set(TOOLS), "Unknown tools: " + ", ".join(sorted(selected - set(TOOLS))))
@@ -221,7 +231,8 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=None, p
               "program": program,
               "tools": selected}
     if operation == "worker":
-        return adapter.worker_command(**choice, mcp=mcp)
+        flags = adapter.session_flags(session.id, session.resume) if session is not None else []
+        return [*adapter.worker_command(**choice, mcp=mcp), *flags]
     if operation == "reviewer":
         return adapter.reviewer_command(response=response,
                                         schema=schema if adapter.capabilities.strict_output else None, **choice)
@@ -229,12 +240,13 @@ def arguments(brain, operation, *, response=None, schema=None, max_turns=None, p
 
 
 def job(brain, operation, work, *, out=None, schema=None, max_turns=None, role=None, knowledge=None, mcp=(),
-        handoff=None, dependencies=None, plan=None):
+        handoff=None, dependencies=None, plan=None, session=None):
     """The sandbox job for one brain process: its CLI by bare name, the reply in /out, the
     role's tools with shell (a real sandbox backend runs every job), and the role's MCP servers,
     whose hosts join the proxy allowlist (P4-T2). ``handoff`` is the attempt's hand-off folder: a
     worker on a ``typed_handoff`` adapter also gets the hand-off server, which writes only there
-    (P4-T9); every other call ignores it."""
+    (P4-T9); every other call ignores it. ``session`` (a worker on an adapter with a ``session_mount``,
+    P5-T9) mounts its folder there, so the CLI's transcript outlives the container."""
     from ..sandbox import agent_job
     from .mcp import HANDOFF
     from .mcp import hosts as server_hosts
@@ -245,15 +257,18 @@ def job(brain, operation, work, *, out=None, schema=None, max_turns=None, role=N
     typed = handoff is not None and operation == "worker" and adapter.capabilities.typed_handoff
     if typed:
         granted += (HANDOFF,)
+    if operation != "worker" or not adapter.session_mount:
+        session = None
     argv = arguments(brain, operation, response="/out/response.json" if out is not None else None,
                      schema=schema, max_turns=max_turns, program=adapter.binary,
-                     tools=tools(brain, operation, role, sandboxed=True), mcp=granted)
+                     tools=tools(brain, operation, role, sandboxed=True), mcp=granted, session=session)
     hosts = tuple(dict.fromkeys((*adapter.sandbox_hosts, *server_hosts(granted))))
     return agent_job(operation, argv, work, out=out, login=adapter.capabilities.sandbox_login,
                      hosts=hosts, env=adapter.sandbox_env, login_help=adapter.login_help,
                      knowledge=knowledge, handoff=handoff if typed else None,
                      dependencies=dependencies if operation == "worker" else None,
-                     plan=plan if operation == "worker" else None)
+                     plan=plan if operation == "worker" else None,
+                     session=(session.folder, adapter.session_mount, adapter.session_env) if session else None)
 
 
 def command(brain, operation, launcher, trust_host, *, response=None, schema=None, max_turns=None, role=None):
@@ -277,18 +292,19 @@ def command(brain, operation, launcher, trust_host, *, response=None, schema=Non
 
 def launch(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None, schema=None,
            max_turns=None, on_start=None, role=None, ledger=None, knowledge=None, mcp=(), handoff=None,
-           dependencies=None, plan=None):
+           dependencies=None, plan=None, session=None):
     """Run one brain process in ``work`` and return its exit status. A reply the brain writes to a
     file arrives at ``response``; a sandbox mounts ``knowledge`` (a frozen pack folder) at /knowledge. ``ledger`` ({run, job, role}) adds the call to the usage ledger
     (P2-T3) with its start, end and, when the adapter reports them, its tokens. ``mcp`` is the
     role's MCP servers (``mcp.servers_for``); only a sandbox backend starts them (P4-T2), and the
-    hand-off server for a worker given a ``handoff`` folder (P4-T9)."""
+    hand-off server for a worker given a ``handoff`` folder (P4-T9). ``session`` (P5-T9) is honoured by a
+    sandbox backend only; on the host and through a launcher the CLI keeps its own sessions."""
     from ..usage import now
     start = now()
     code = run_brain(brain, operation, launcher, trust_host, work=work, input_text=input_text, log=log,
                      timeout=timeout, response=response, schema=schema, max_turns=max_turns,
                      on_start=on_start, role=role, knowledge=knowledge, mcp=mcp, handoff=handoff,
-                     dependencies=dependencies, plan=plan)
+                     dependencies=dependencies, plan=plan, session=session)
     # Only a process that ran and returned is a call: a launch refused before it started (no
     # login, no sandbox) raises above and leaves no row to skew later estimates.
     if ledger is not None:
@@ -342,7 +358,7 @@ def note_call(brain, ledger, start, response, log):
 
 def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, timeout, response=None,
               schema=None, max_turns=None, on_start=None, role=None, knowledge=None, mcp=(), handoff=None,
-              dependencies=None, plan=None):
+              dependencies=None, plan=None, session=None):
     from ..process import run_process
     from ..sandbox import Sandbox
     if not isinstance(launcher, Sandbox):
@@ -357,7 +373,7 @@ def run_brain(brain, operation, launcher, trust_host, *, work, input_text, log, 
     try:
         code = launcher.run(job(brain, operation, work, out=out, schema=schema, max_turns=max_turns, role=role,
                                 knowledge=knowledge, mcp=mcp, handoff=handoff, dependencies=dependencies,
-                                plan=plan),
+                                plan=plan, session=session),
                             input_text=input_text, log=log, timeout=timeout, on_start=on_start)
         reply = out / "response.json" if out else None
         if reply and reply.is_file() and not reply.is_symlink():
@@ -393,6 +409,7 @@ __all__ = [
     "Brain",
     "Capabilities",
     "Selection",
+    "Session",
     "arguments",
     "brain",
     "command",

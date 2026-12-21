@@ -239,7 +239,11 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   3. **Keep the work.** The stopped call's workspace is kept under the run's control folder with
      its log and, for an adapter that can resume, its session: Claude Code runs with a per-call
      session folder mounted into the sandbox (`CLAUDE_CONFIG_DIR` or the transcripts folder) and
-     its `session_id` is read from the JSON reply; Codex keeps its rollout files the same way.
+     its `session_id` is read from the JSON reply; Codex keeps its rollout files the same way once its
+     limit sample is recorded (step 1): the owner deferred Codex's session resume to then (21 Dec 2026,
+     during P5-T9), since the Codex CLI was not installed to check `codex exec resume` and its login
+     would sit in the kept folder. Until then Codex and Gemini CLI declare no session support, so a kept
+     planning round on them continues as a fresh session given the kept work (step 4).
   4. **Resume where it stopped.** The next `run` (or the same planning command run again) resumes
      the kept call: the same session (`--resume <id>`, the same tool flags, a short "the limit has
      reset; continue the task" prompt) when the transcript is small enough to be cheaper than a fresh

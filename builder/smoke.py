@@ -428,32 +428,28 @@ def guard(rows, brain, tokens, *, reserve, now, stage, ignore_limits=False):
     window has room, with a note (finding 93); ``ignore_limits`` turns every refusal into a note."""
     from .usage import (
         LIMITS,
-        certain_reset,
         last_reading,
         next_reset,
         parse_time,
+        reading_base,
         weighted_tokens,
     )
     threshold = 100 - reserve
     if brain is None:
         return None, []  # export-ci: no brain, no plan usage
     account = account_of(brain)
-    reading = last_reading(rows, account)
-    if reading is None:
+    if all(last_reading(rows, account, limit) is None for limit in LIMITS):
         return None, [(f"{account}: no plan reading yet, so the {stage} smoke started without a limit check "
                        "(record one with `vesper usage record`)")]
     projected_by, notes = projection(rows, brain, tokens)
     if not projected_by:
         return None, notes + [f"{account}: uncalibrated, so the {stage} smoke started without a limit check"]
     for limit in LIMITS:
-        if limit not in projected_by:
+        reading = last_reading(rows, account, limit)  # P5-T9: a limit hit counts only for its own limit
+        if limit not in projected_by or reading is None:
             continue
         rate, own = projected_by[limit]["rate"], projected_by[limit]["points"]
-        reset_since = certain_reset(rows, account, limit, reading, now)
-        if reset_since:
-            base, start = 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
-        else:
-            base, start = reading[limit], reading["at"]
+        base, start = reading_base(reading, limit, rows, account, now)
         since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
                     and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
         used = rate * since / 1000

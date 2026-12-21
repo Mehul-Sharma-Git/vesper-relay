@@ -21,6 +21,9 @@ calibrates from the owner's own runs:
   maximum;
 - before every attempt of a job the reserve guard (``limit_check``) projects one attempt at the
   80th percentile of call sizes and rates; the plan sheet's band stays min–max;
+- a call stopped on a plan limit (P5-T9) adds a reading of 100 % for that limit (``source: limit``,
+  with the reset the pause waits for: the CLI's time, else the guard's predicted ``next_reset``): the
+  guard reads it as full until that reset, then counts the window from zero, and only for that limit;
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
@@ -171,7 +174,8 @@ def readings_of(rows, account):
 def marked_pairs(rows, account):
     """(before, after) for each marked pair: a ``before`` reading followed directly, with no other
     reading of the account between, by the same run's ``after`` reading."""
-    readings = readings_of(rows, account)
+    # A limit hit's reading (P5-T9) is not an observation the owner took: it never splits a pair.
+    readings = readings_for(rows, account)
     return [(before, after) for before, after in itertools.pairwise(readings)
             if before.get("mark") == "before" and after.get("mark") == "after"
             and before.get("run") and before.get("run") == after.get("run")]
@@ -428,20 +432,42 @@ def parse_time(text):
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
-def last_reading(rows, account):
-    readings = [row for row in rows if row.get("kind") == "reading" and row["account"] == account]
-    return max(readings, key=lambda row: row["at"]) if readings else None
+def readings_for(rows, account, limit=None):
+    """An account's readings in time order, as seen for one limit: a limit hit's reading (P5-T9) counts
+    only for the limit it names, never for the other (whose value it merely carries); with no limit,
+    only the readings the owner took."""
+    return sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account
+                   and (row.get("source") != "limit" or (limit is not None and row.get("limit") == limit))),
+                  key=lambda row: parse_time(row["at"]))
+
+
+def last_reading(rows, account, limit=None):
+    readings = readings_for(rows, account, limit)
+    return readings[-1] if readings else None
+
+
+def hit_reset(reading, limit):
+    """The reset time a recorded limit hit gave for `limit` (P5-T9), or None."""
+    if reading and reading.get("source") == "limit" and reading.get("limit") == limit and reading.get("resets_at"):
+        return parse_time(reading["resets_at"])
+    return None
 
 
 def next_reset(rows, account, limit, now):
     """When the `limit` window should next reset: the last recorded reset (a reading lower than
-    the one before it) plus whole windows, the first after `now`. None when no reset is recorded."""
-    readings = sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account),
-                      key=lambda row: row["at"])
-    resets = [later for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
-    if not resets:
+    the one before it) plus whole windows, the first after `now`. A limit hit that is the last reading
+    gives its own reset time (P5-T9). None when no reset is recorded."""
+    readings = readings_for(rows, account, limit)
+    told = hit_reset(readings[-1], limit) if readings else None
+    if told and told > now:
+        return told
+    # A drop right after a recorded hit happened at the reset the CLI gave, not at the later reading.
+    recorded = [hit_reset(earlier, limit) or parse_time(later["at"])
+                for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
+    known = [when for when in (*recorded[-1:], told) if when]
+    if not known:
         return None
-    reset = parse_time(resets[-1]["at"])
+    reset = max(known)
     while reset <= now:
         reset += WINDOWS[limit]
     return reset
@@ -456,8 +482,7 @@ def certain_reset(rows, account, limit, reading, now):
     it). That window ended somewhere in (P + window, R + window]: it has certainly ended once now
     is past R + window, and the last reading must fall in it (before P + window). Usage counts from
     P + window, the earliest end, so calls after it are never dropped (round-3 review)."""
-    readings = sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account),
-                      key=lambda row: row["at"])
+    readings = readings_for(rows, account, limit)
     drops = [(earlier, later) for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]]
     if not drops:
         return None
@@ -467,6 +492,18 @@ def certain_reset(rows, account, limit, reading, now):
     if parse_time(reading["at"]) < earliest and latest <= now:
         return earliest
     return None
+
+
+def reading_base(reading, limit, rows, account, now):
+    """(points, since) the guard counts `limit` from: the last reading and its time, or 0 from the reset
+    once the window certainly reset after it (a recorded drop, or a limit hit's own reset time, P5-T9)."""
+    reset_since = certain_reset(rows, account, limit, reading, now)
+    told = hit_reset(reading, limit)
+    if told and told <= now:
+        reset_since = max(filter(None, (reset_since, told)))
+    if reset_since:
+        return 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
+    return reading[limit], reading["at"]
 
 
 def wait_until(hhmm, *, clock=None, sleep=None):
@@ -570,8 +607,7 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
     accounts = sorted({ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
                        for _, brain, _ in attempt_calls(bundle, job, brains, explore) if brain is not None})
     for account in accounts:
-        reading = last_reading(rows, account)
-        if reading is None:
+        if all(last_reading(rows, account, limit) is None for limit in LIMITS):
             notes.append(f"{account}: no plan reading yet, so {job['id']} started without a limit check "
                          "(record one with `vesper usage record`)")
             continue
@@ -580,14 +616,12 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
             notes.append(f"{account}: uncalibrated, so {job['id']} started without a limit check")
             continue
         for limit in LIMITS:
-            if limit not in entry:
+            # P5-T9: each limit from its own last reading (a limit hit counts only for the limit it names).
+            reading = last_reading(rows, account, limit)
+            if limit not in entry or reading is None:
                 continue
             # A window that certainly reset after the reading starts again from 0 at the reset.
-            reset_since = certain_reset(rows, account, limit, reading, now)
-            if reset_since:
-                base, start = 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
-            else:
-                base, start = reading[limit], reading["at"]
+            base, start = reading_base(reading, limit, rows, account, now)
             since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
                         and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
             used = entry["rate"][limit] * since / 1000

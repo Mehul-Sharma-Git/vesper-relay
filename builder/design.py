@@ -24,8 +24,10 @@ import re
 import shutil
 import sys
 import tempfile
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from .contracts import BuilderError, inventory, nonempty, require, reviewed_text
 
@@ -576,16 +578,27 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     require(task is None or (isinstance(task, str) and len(task) <= 8000), "--task is at most 8000 characters")
     for name in ("plan", "seed"):
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
+    from . import pause as limits
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in ("plan", "seed")}
     kit = inventory(KIT)
-    with tempfile.TemporaryDirectory(prefix="draft-design-", dir=runner.control) as temporary:
-        directory = Path(temporary)
+    # P5-T9: a round a plan limit or its time limit stopped is kept and resumed while plan/ and seed/
+    # are as it started from; otherwise it starts afresh.
+    # The owner's note is an input too: a new --task starts a new round.
+    inputs = limits.inputs_of(runner, ("plan", "seed")) + ":" + sha256((task or "").strip().encode()).hexdigest()
+    kept = limits.kept_round(runner, "designer", inputs)
+    directory = kept[0] if kept else Path(tempfile.mkdtemp(prefix="draft-design-", dir=runner.control))
+    keep = False
+    try:
         workspace = directory / "workspace"
-        workspace.mkdir()
-        for name in ("plan", "seed"):
-            copy_tree(runner.root / name, workspace / name)
-        copy_tree(KIT, workspace / "kit")
+        if kept is None:
+            workspace.mkdir()
+            for name in ("plan", "seed"):
+                copy_tree(runner.root / name, workspace / name)
+            copy_tree(KIT, workspace / "kit")
+        require(inventory(workspace / "kit") == kit,
+                "The designer changed kit/, Vesper's read-only design kit; nothing was copied into the run")
+        shutil.rmtree(directory / "knowledge", ignore_errors=True)
         knowledge = None
         files = pack("designer")
         prompt = render(profile("designer")) + "\n\n" + DRAFT_TASK
@@ -595,12 +608,17 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             prompt += "\n" + where("/knowledge" if isinstance(launcher, Sandbox) else str(knowledge)) + "\n"
         if task:
             prompt += "\nThe owner's note for this round:\n" + task.strip() + "\n"
-        log = directory / "designer.log"
+        prompt, session = limits.round_call(runner, brain, launcher, "designer", directory, prompt, kept, ("plan",))
+        log = directory / ("designer.log" if kept is None else f"designer-{uuid4().hex[:8]}.log")
         # The designer writes here, so it runs as a worker with the default writer tools (shell only
         # in a sandbox), like QA's draft-checks; its catalogue entry stays read-only for consultations.
         code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
                       timeout=timeout, ledger={"run": runner.root, "job": None, "role": "designer"},
-                      knowledge=knowledge, mcp=servers)
+                      knowledge=knowledge, mcp=servers, session=session)
+        keep = True  # a stopped round raises below with its folder kept
+        limits.stop_round(runner, brain, "designer", directory, code, log, session, inputs, timeout,
+                          f"The designer's round (brain {brain.name})")
+        keep = False
         said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
         require(code == 0, f"Designer brain {brain.name} exited {code}\n{said[-3500:]}")
         drop_python_caches(workspace)
@@ -626,6 +644,9 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             require(inventory(staged) == drafted, "The draft changed while it was copied")
             os.replace(runner.root / "plan", directory / "old-plan")
             os.replace(staged, runner.root / "plan")
+    finally:
+        if not keep:
+            shutil.rmtree(directory, ignore_errors=True)
     from .brains import servers as granted
     from .sandbox import Sandbox
     # Only a sandbox starts MCP servers; on the host or through a launcher none ran (PR #87's note).

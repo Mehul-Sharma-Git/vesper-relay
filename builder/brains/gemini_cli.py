@@ -55,6 +55,10 @@ class GeminiCli(Adapter):
     login_help = ("create a Gemini API key, then store it: security add-generic-password -s vesper-relay "
                   "-a GEMINI_API_KEY -w (or add it to ~/.config/vesper/secrets.env)")
     install_help = "npm install -g @google/gemini-cli"
+    # P5-T9: no recorded plan-limit text yet, so a limit fails the call as before (doctor says so). Record
+    # the CLI's words the first time a limit is seen, then define limit_hit; its sessions are not resumed
+    # (a kept planning round continues in a fresh session).
+    limit_hit = None
     credentials = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
                    "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_CLI_HOME")
 

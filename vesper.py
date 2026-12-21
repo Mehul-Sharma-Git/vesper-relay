@@ -33,6 +33,7 @@ from builder.learning import (
     summary,
 )
 from builder.maintenance import MAINTENANCE_GATE
+from builder.pause import LimitReached
 from builder.planning import PLAN_REVIEW_TIMEOUT
 from builder.repair import (
     commit_repair,
@@ -277,6 +278,31 @@ def smoke_command(args):
     return {"passed": all(item["passed"] for item in results), "smokes": results}
 
 
+def wait_option(parser):
+    parser.add_argument("--wait", action="store_true",
+                        help="When a plan limit stops it, sleep until the reset (keeping the Mac awake) and resume "
+                             "the kept work; with no reset time, wait for a fresh plan reading")
+
+
+def waited(call, args):
+    """Run a planning command (P5-T9). With --wait, a call a plan limit stopped is resumed after the
+    reset, as often as it takes, and the owner is told (a macOS notification) when it is done and the
+    next step is theirs; without it, the pause reaches the caller."""
+    from builder.pause import LimitReached, notify, wait_for
+    from builder.process import kept_awake
+    if not getattr(args, "wait", False):
+        return call()
+    with kept_awake():
+        while True:
+            try:
+                result = call()
+                break
+            except LimitReached as exc:
+                wait_for(exc.pause)
+    notify(f"vesper {args.command} finished; the next step is yours" + (f": {result['next']}" if result.get("next") else ""))
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="Path to a Vesper run")
@@ -304,6 +330,7 @@ def main():
     boundary_options(plan_review)
     review_limit_options(plan_review)
     plan_review.set_defaults(review_timeout=PLAN_REVIEW_TIMEOUT)
+    wait_option(plan_review)
     drafting = commands.add_parser("draft-checks", help="QA writes the checks over a copy of plan/ and checks/")
     brain_options(drafting)
     boundary_options(drafting)
@@ -312,6 +339,7 @@ def main():
     drafting.add_argument("--known-good", type=Path, metavar="PATH",
                           help="A known-good solution outside the run: QA sees it read-only and writes its "
                           "broken variants against it, for prove-checks --against PATH")
+    wait_option(drafting)
     designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
                                     "over a copy of plan/, before approval")
     brain_options(designing)
@@ -319,6 +347,7 @@ def main():
     designing.add_argument("--task", help="The owner's note for this round (for example the direction they picked)")
     designing.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
                            help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    wait_option(designing)
     from builder.smoke import LATER, STAGES
     smoking = commands.add_parser("smoke", help="Run one stage of the process on a frozen fixture with the "
                                   "configured brain, and report pass or fail against its budget (P5-T22)")
@@ -351,6 +380,7 @@ def main():
     boundary_options(exploring)
     exploring.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                            help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
+    wait_option(exploring)
     spiking = commands.add_parser("spike", help="A time-boxed throwaway prototype that answers one question for "
                                   "the plan; runs only after you confirm its plan-limit estimate (P4-T7)")
     spiking.add_argument("--question", required=True, help="The one question the spike answers")
@@ -467,10 +497,10 @@ def main():
                             "Invalid plan review report")
                 brain = None if args.report else Selection(reviewer=chosen(args)).reviewer()
                 launcher, trust_host = (None, False) if args.report else resolve_boundary(args)
-                result = review_plan(runner, report=read_json(args.report) if args.report else None,
-                                     external_attested=args.attest_independent, brain=brain,
-                                     launcher=launcher, trust_host=trust_host,
-                                     review_timeout=args.review_timeout, review_max_turns=args.review_max_turns)
+                result = waited(lambda: review_plan(
+                    runner, report=read_json(args.report) if args.report else None,
+                    external_attested=args.attest_independent, brain=brain, launcher=launcher, trust_host=trust_host,
+                    review_timeout=args.review_timeout, review_max_turns=args.review_max_turns), args)
         elif args.command == "draft-checks":
             from builder.qa import draft_checks
             require(args.project, "Pass --project PATH before the command")
@@ -478,8 +508,8 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                result = draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
-                                      known_good=args.known_good)
+                result = waited(lambda: draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                                     known_good=args.known_good), args)
         elif args.command == "draft-design":
             from builder.design import draft_design
             require(args.project, "Pass --project PATH before the command")
@@ -488,8 +518,9 @@ def main():
                 selection = Selection(worker=chosen(args))
                 brain = selection.worker("designer")
                 launcher, trust_host = resolve_boundary(args)
-                result = draft_design(runner, brain, launcher, trust_host, timeout=args.timeout, task=args.task,
-                                      servers=servers_for("designer", selection.values()))
+                result = waited(lambda: draft_design(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                                     task=args.task, servers=servers_for("designer", selection.values())),
+                                args)
         elif args.command == "smoke":
             result = smoke_command(args)
             print(json.dumps(result, indent=2))
@@ -508,7 +539,7 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                result = explore(runner, brain, launcher, trust_host, timeout=args.timeout)
+                result = waited(lambda: explore(runner, brain, launcher, trust_host, timeout=args.timeout), args)
         elif args.command == "spike":
             from builder.spike import spike
             require(args.project, "Pass --project PATH before the command")
@@ -609,6 +640,11 @@ def main():
                         return 0
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return int(result.get("status") == "blocked")
+    except LimitReached as exc:
+        # P5-T9: a planning call stopped on a plan limit: a pause, with its work kept, never a failure.
+        print(json.dumps({"status": "paused_for_limits", "pause": exc.pause}, indent=2, ensure_ascii=False))
+        print(f"vesper: {exc}", file=sys.stderr)
+        return 3
     except (BuilderError, OSError, UnicodeError, ValueError) as exc:
         print(f"vesper: {exc}", file=sys.stderr)
         return 2

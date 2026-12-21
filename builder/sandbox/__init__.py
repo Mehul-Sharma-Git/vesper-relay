@@ -12,7 +12,7 @@ home, SSH keys or the engine's socket, and never the host environment.
 
 | Operation | Mounts | Network |
 | --- | --- | --- |
-| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9); the dependency cache read-only at /cache (finding 94) | the brain's provider hosts only (egress proxy) |
+| ``worker`` | work copy read-write at /work; its role's knowledge pack read-only at /knowledge; the hand-off folder read-write at /handoff and its server read-only (P4-T9); the dependency cache read-only at /cache (finding 94); the call's own CLI session folder read-write (P5-T9) | the brain's provider hosts only (egress proxy) |
 | ``reviewer``, ``consult`` | review or baseline copy read-only at /work; /out for the reply | provider hosts only |
 | ``setup`` | work copy and dependency cache read-write | open |
 | ``dependencies`` | the worker's copy and the dependency cache read-write, before the worker starts (P4-G finding 94) | the package registries only (egress proxy) |
@@ -80,7 +80,7 @@ def image_tag():
 
 
 def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), login_help="", knowledge=None,
-              handoff=None, dependencies=None, plan=None):
+              handoff=None, dependencies=None, plan=None, session=None):
     """A brain process: the worker edits /work; reviewers and consultants read it and reply in /out.
     ``knowledge`` is a folder holding the role's frozen knowledge pack, mounted read-only (P3-T2).
     ``handoff`` (a worker only) is the attempt's hand-off folder, mounted at /handoff, with the
@@ -88,7 +88,9 @@ def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), 
     run's dependency cache Vesper filled before the attempt, mounted read-only at /cache, with Go
     reading its module cache offline as the module proxy (P4-G finding 94). Every worker's pnpm runs
     offline, with no lockfile check before `pnpm run` (finding 95). ``plan`` (a worker only) is the
-    attempt's checked copy of the approved plan, mounted read-only at /plan (finding 96)."""
+    attempt's checked copy of the approved plan, mounted read-only at /plan (finding 96). ``session`` (a
+    worker only) is (host folder, container path, variables): the call's own CLI session folder Vesper
+    keeps beside the work, mounted read-write, so a call a plan limit stopped can resume (P5-T9)."""
     require(operation in ("worker", "reviewer", "consult"), f"Not a brain operation: {operation}")
     mounts, names = [], ()
     if operation == "worker":
@@ -102,6 +104,11 @@ def agent_job(operation, argv, work, *, out=None, login=None, hosts=(), env=(), 
     if plan is not None:
         require(operation == "worker", "Only a worker gets the approved plan's copy")
         mounts.append((Path(plan), "/plan", True))
+    if session is not None:
+        folder, target, variables = session
+        require(operation == "worker", "Only a worker keeps a session")
+        mounts.append((Path(folder), target, False))
+        env = tuple(env) + tuple(variables)
     if out is not None:
         mounts.append((Path(out), "/out", False))
     if knowledge is not None:

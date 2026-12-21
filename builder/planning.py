@@ -915,6 +915,13 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
             code = launch(brain, "reviewer", launcher, trust_host, work=view, input_text=prompt, log=log,
                           timeout=review_timeout, response=response, schema=schema, max_turns=review_max_turns,
                           ledger={"run": runner.root, "job": None, "role": "critic"})
+            # P5-T9: a critique stopped on a plan limit is no verdict and spends no critique attempt.
+            from .pause import LimitReached, hit
+            stop = hit(brain, code, log, "The plan critique")
+            if stop:
+                history[digest] -= 1
+                atomic_json(history_path, history)
+                raise LimitReached(stop)
             require(code == 0, "Plan reviewer failed (" + (f"timed out after {review_timeout} s; raise "
                     "--review-timeout" if code == 124 else f"exit {code}") + "); no approval recorded")
             require(inventory(view) == before, "Plan reviewer modified its input copy")

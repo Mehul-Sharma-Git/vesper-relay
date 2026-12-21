@@ -191,6 +191,9 @@ def used_flags(adapter):
         argv = arguments(brain, operation, response="/out/response.json", schema={"type": "object"},
                          program=adapter.binary, tools=frozenset(TOOLS), mcp=servers)
         flags.update(item for item in argv[1:] if FLAG.fullmatch(item))
+    # P5-T9: a sandboxed worker starts or resumes its own session.
+    flags.update(item for resume in (False, True) for item in adapter.session_flags("session", resume)
+                 if FLAG.fullmatch(item))
     return frozenset(flags - set(adapter.hidden_flags))
 
 
@@ -312,6 +315,16 @@ def doctor(config=None, call=True, probe=None, project=None):
     usable = {}
     for adapter in dict.fromkeys(item.adapter for item in brains):
         usable[adapter.name] = check_adapter(adapter, backend, ready, probe, add, engine, program, tag)
+
+    for item in brains:
+        # P5-T9: a brain whose CLI's limit text Vesper knows pauses at a plan limit and resumes.
+        if callable(item.adapter.limit_hit):
+            add(f"brain {item.name}: plan limits", OK, f"{item.adapter.name} reports a plan limit in words Vesper "
+                "reads: a call that reaches one pauses the run, keeps its work and resumes after the reset")
+        else:
+            add(f"brain {item.name}: plan limits", WARN, f"{item.adapter.name} has no recorded plan-limit message: "
+                "a call that reaches a limit fails as before (it counts as an attempt) and is not resumed",
+                "Record the CLI's words the first time it reports a limit, so its adapter can declare limit_hit")
 
     seen = set()
     for item in brains:
