@@ -434,6 +434,16 @@ class RunPauseTests(LimitRunBase):
         self.assertIn("--resume", self.worker_calls()[-1]["argv"])
         self.assertEqual(sorted(path.name for path in folder.iterdir()), ["projects"])
 
+    def test_a_held_attempt_is_not_resumed_on_another_adapter(self):
+        runner = self.approved()
+        self.switch("limit-worker")
+        self.run_jobs(runner)
+        result = self.run_jobs(runner, clock=Clock(local(16)), brain="codex")
+        first = result["attempts"][0]
+        self.assertEqual(first["outcome"], "interrupted")
+        self.assertIn("changed from claude-code to codex", first["reason"])
+        self.assertEqual(result["attempts"][1]["adapter"], "codex")  # a new attempt on the new brain
+
     def test_a_changed_plan_digest_is_never_resumed(self):
         runner = self.approved()
         self.switch("limit-worker")
@@ -515,6 +525,20 @@ class RunPauseTests(LimitRunBase):
                          (0.0, rows[0]["resets_at"]))
         self.assertEqual(usage.reading_base(rows[0], "week", rows, "claude", local(16)), (20, rows[0]["at"]))
         self.assertEqual(usage.next_reset(rows, "claude", "session", local(13)), local(15, 45))
+
+    def test_a_session_hit_never_hides_the_weeks_usage_since_the_owners_reading(self):
+        # Review round 2 on #135: the hit's copied week value became the week's last reading.
+        monday = local(12) - timedelta(days=2)
+        owner = {"kind": "reading", "account": "claude", "session": 10, "week": 40, "at": monday.isoformat()}
+        hit = {"kind": "reading", "account": "claude", "session": 100, "week": 40, "at": local(12).isoformat(),
+               "source": "limit", "limit": "session", "resets_at": local(15, 45).isoformat()}
+        rows = [owner, hit]
+        self.assertIs(usage.last_reading(rows, "claude", "week"), owner)
+        self.assertIs(usage.last_reading(rows, "claude", "session"), hit)
+        self.assertIs(usage.last_reading(rows, "claude"), owner)
+        self.assertIsNone(usage.last_reading([hit], "claude", "week"))  # no owner reading: no week base
+        self.assertIsNone(usage.next_reset(rows + [{**owner, "week": 41, "at": local(13).isoformat()}],
+                                           "claude", "week", local(13)))
 
 
 class PlanningRoundTests(LimitRunBase):

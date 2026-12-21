@@ -1758,6 +1758,12 @@ class Runner:
             shell = "shell" in brain_tools(brain, "worker", ready["role"], isinstance(launcher, Sandbox))
             typed = typed_handoff(brain, launcher)  # P4-T9: the hand-off tool, inside a sandbox only
             held = state["active"] if state["active"] and state["active"].get("paused") else None
+            if held and held["paused"].get("adapter") not in (None, brain.adapter.name):
+                # Its brief and hand-off were made for the brain that stopped; a new brain starts afresh.
+                self.finish(state, "interrupted", f"The worker brain changed from {held['paused']['adapter']} to "
+                            f"{brain.adapter.name} while a plan limit held this attempt; it was not resumed",
+                            "interrupted")
+                held = None
             if held:
                 # P5-T9: the kept call of the attempt a plan limit stopped; still the same attempt.
                 require(held["job"] == ready["id"], "The attempt a plan limit stopped is not the next job's")
