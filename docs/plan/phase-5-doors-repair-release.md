@@ -327,13 +327,13 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   `integrations/vesper-relay/SKILL.md` (the attested-report path), findings 47, 92 and 111.
 - **Change:**
   1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
-     well as the prompt, with caps on its entries and quote length so a full-depth report stays under the
-     256,000-character limit: one entry per promise, a promise being each checkable clause of a requirement,
+     well as the prompt, with a cap on quote length and an entry cap set from the contract (never below its number of
+     requirement ids), so a full-depth report stays under the 256,000-character limit: one entry per promise, a promise being each checkable clause of a requirement,
      each state or failure path the design spec or the contract promises, and each recorded decision a
      gate should check. An entry names what it belongs to (a requirement id; else a decision or job id; else the design or
      contract file and line that makes the promise), the gate (check id), the supplied
-     file and line that asserts it (in `checks/`, or in `seed/` when the gate runs that file) or the gate
-     command, and that line quoted; "accepted" for an item the plan proposes for the owner to accept
+     file and line that asserts it (in `checks/`, or in `seed/` when the gate runs that file) or, for a
+     command gate, its entry in `plan/contract.json`, and that line quoted; "accepted" for an item the plan proposes for the owner to accept
      (`accept` instead of `gates` in `planning.json`) and for a threat outside the owner's threat model,
      both still reported as advisories as today; or "none".
   2. **The rule lives in the critique prompt.** The prompt (in `review_plan`, not a reviewer skill or a
@@ -346,7 +346,7 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      a requirement id, cites a check id the contract lacks, cites a file and line the packet does not hold,
      or quotes text that is not on that line (whitespace normalised, on the cited line or within one line of it).
      A "none" entry needs a blocking finding, in whatever category `CATEGORY_PROMPT` gives it, whose path or scenario
-     names what the entry belongs to and whose scenario says gate-adequacy; without one the report is refused. A
+     names what the entry belongs to and whose scenario says gate adequacy (matched without case, with a hyphen or a space); without one the report is refused. A
      refused trace from a launched reviewer spends that critique, as any refused launched report does
      today (at most three per packet), so the match is lenient where it can be and the prompt shows the
      trace's exact shape. A report sent with `review-plan --report FILE --attest-independent` needs the
@@ -364,8 +364,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   in `manifest.json` to what a traced critique measures (stated in the PR), are allowed; the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
-  "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still
-  attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2 on the gapped
+  "none" entry without a matching blocking finding is refused; an attested report with a bad trace is refused before the confirmation and spends nothing, and
+  the size check runs before the confirmation too; a recorded receipt without a trace still attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2 on the gapped
   plan, and the clean plan's critique gives a verdict with a trace Vesper accepts), its
   result in the PR (README, "Each task's own smoke"). If it misses, it runs once more; a second miss leaves the task `doing` and goes to the owner with both reports.
 
