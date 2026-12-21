@@ -826,6 +826,9 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
         prompt, session = limits.round_call(runner, brain, launcher, "designer", directory, prompt, kept, ("plan",))
         log = directory / ("designer.log" if kept is None else f"designer-{uuid4().hex[:8]}.log")
         fixes = 0
+        # A round kept because its files failed the checks resumes as a fix call, with those problems.
+        fixing = kept is not None and kept[1].get("reason") == "checks"
+        listed = (kept[1].get("problems") or "") if fixing else ""
         while True:
             # The designer writes here, so it runs as a worker with the default writer tools (shell only
             # in a sandbox), like QA's draft-checks; its catalogue entry stays read-only for consultations.
@@ -836,10 +839,10 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             limits.stop_round(runner, brain, "designer", directory, code, log, session, inputs, timeout, what)
             keep = False
             said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
-            if code != 0 and fixes:  # a failed fix call never costs the round's earlier work
+            if code != 0 and (fixes or fixing):  # a failed fix call never costs the round's earlier work
                 keep = True
-                limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs,
-                                          f"- The fix call exited {code}: {said[-1500:]}", what)
+                limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs, listed, what,
+                                          failed=f"exit {code}: {said[-1500:]}")
             require(code == 0, f"Designer brain {brain.name} exited {code}\n{said[-3500:]}")
             drop_python_caches(workspace)
             # P5-T10 (finding 86): the checks review runs, before anything is copied; the designer fixes

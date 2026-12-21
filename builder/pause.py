@@ -408,13 +408,16 @@ def round_record(runner, brain, role, log, session, inputs, reason, **extra):
     return record
 
 
-def keep_refused_round(runner, brain, role, directory, log, session, inputs, problems, what):
-    """Keep a round whose files still fail Vesper's checks after its fixes (P5-T10), and raise: nothing
-    was copied; the next round resumes it with the problems."""
+def keep_refused_round(runner, brain, role, directory, log, session, inputs, problems, what, failed=None):
+    """Keep a round whose files still fail Vesper's checks after its fixes (P5-T10), or whose fix call
+    failed (``failed``, what it said), and raise: nothing was copied; the next round resumes it with the
+    problems."""
     record = round_record(runner, brain, role, log, session, inputs, "checks", problems=problems[:SUMMARY_LIMIT])
     kept = keep_round(runner, role, directory, record)
-    raise BuilderError(f"{what} still fails Vesper's checks, so nothing was copied into the run; its work is kept "
-                       f"in {kept.relative_to(runner.root)}, and the next round resumes it with these problems:\n"
+    cause = (f"{what}: the call fixing Vesper's checks failed ({failed})" if failed
+             else f"{what} still fails Vesper's checks")
+    raise BuilderError(f"{cause}, so nothing was copied into the run; its work is kept in "
+                       f"{kept.relative_to(runner.root)}, and the next round resumes it with these problems:\n"
                        f"{problems}")
 
 

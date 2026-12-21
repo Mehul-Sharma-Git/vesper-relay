@@ -485,10 +485,16 @@ class ShapeTests(test_design.Base):
         brief = {**test_design.BRIEF, "sites_loved": "linear.app"}
         stand_in_writer(self, {"files": round_two_files(**{"plan/design/brief.json": json.dumps(brief)}),
                                "fail_later": True})
-        with self.assertRaisesRegex(BuilderError, "fix call exited 1"):
+        with self.assertRaisesRegex(BuilderError, "the call fixing Vesper's checks failed .exit 1") as caught:
             design.draft_design(self.runner, self.brain(), None, True, timeout=60)
-        kept = self.runner.control / "rounds" / "designer" / "workspace" / "plan" / "design" / "brief.json"
-        self.assertEqual(json.loads(kept.read_text()), brief)
+        self.assertIn("sites_loved", str(caught.exception))  # the problems the fix was for are kept
+        folder = self.runner.control / "rounds" / "designer"
+        self.assertEqual(json.loads((folder / "workspace/plan/design/brief.json").read_text()), brief)
+        self.assertIn("sites_loved", json.loads((folder / "round.json").read_text())["problems"])
+        # The resumed round's first call is a fix call too: failing again keeps the round.
+        with self.assertRaisesRegex(BuilderError, "the call fixing Vesper's checks failed"):
+            design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        self.assertTrue((folder / "workspace/plan/design/brief.json").is_file())
 
     def test_only_folders_under_directions_count_as_directions(self):
         test_design.write_design(self.root)
