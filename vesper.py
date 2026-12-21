@@ -284,6 +284,11 @@ def wait_option(parser):
                              "the kept work; with no reset time, wait for a fresh plan reading")
 
 
+def ignore_limits_option(parser):
+    parser.add_argument("--ignore-limits", action="store_true",
+                        help="Start even where the reserve guard would pause it (each limit crossed is noted)")
+
+
 def waited(call, args):
     """Run a planning command (P5-T9). With --wait, a call a plan limit stopped is resumed after the
     reset, as often as it takes, and the owner is told (a macOS notification) when it is done and the
@@ -331,6 +336,7 @@ def main():
     review_limit_options(plan_review)
     plan_review.set_defaults(review_timeout=PLAN_REVIEW_TIMEOUT)
     wait_option(plan_review)
+    ignore_limits_option(plan_review)
     drafting = commands.add_parser("draft-checks", help="QA writes the checks over a copy of plan/ and checks/")
     brain_options(drafting)
     boundary_options(drafting)
@@ -339,7 +345,9 @@ def main():
     drafting.add_argument("--known-good", type=Path, metavar="PATH",
                           help="A known-good solution outside the run: QA sees it read-only and writes its "
                           "broken variants against it, for prove-checks --against PATH")
+    drafting.add_argument("--task", help="The owner's note for this round (for example the planner's notes to QA)")
     wait_option(drafting)
+    ignore_limits_option(drafting)
     designing = commands.add_parser("draft-design", help="The designer writes plan/design/ and plan/design.json "
                                     "over a copy of plan/, before approval")
     brain_options(designing)
@@ -348,6 +356,7 @@ def main():
     designing.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
                            help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
     wait_option(designing)
+    ignore_limits_option(designing)
     from builder.smoke import LATER, STAGES
     smoking = commands.add_parser("smoke", help="Run one stage of the process on a frozen fixture with the "
                                   "configured brain, and report pass or fail against its budget (P5-T22)")
@@ -381,6 +390,7 @@ def main():
     exploring.add_argument("--timeout", type=int, default=600, metavar="SECONDS",
                            help="QA's wall-time limit, 1 to 1800 seconds (default %(default)s)")
     wait_option(exploring)
+    ignore_limits_option(exploring)
     spiking = commands.add_parser("spike", help="A time-boxed throwaway prototype that answers one question for "
                                   "the plan; runs only after you confirm its plan-limit estimate (P4-T7)")
     spiking.add_argument("--question", required=True, help="The one question the spike answers")
@@ -388,6 +398,7 @@ def main():
     boundary_options(spiking)
     spiking.add_argument("--timeout", type=int, default=900, metavar="SECONDS",
                          help="The time box, 1 to 1800 seconds (default %(default)s)")
+    ignore_limits_option(spiking)
     commands.add_parser("incidents")
     boundary_options(commands.add_parser("repair-reproduce"))
     commands.add_parser("repair-commit").add_argument("--digest", required=True)
@@ -500,7 +511,8 @@ def main():
                 result = waited(lambda: review_plan(
                     runner, report=read_json(args.report) if args.report else None,
                     external_attested=args.attest_independent, brain=brain, launcher=launcher, trust_host=trust_host,
-                    review_timeout=args.review_timeout, review_max_turns=args.review_max_turns), args)
+                    review_timeout=args.review_timeout, review_max_turns=args.review_max_turns,
+                    ignore_limits=args.ignore_limits), args)
         elif args.command == "draft-checks":
             from builder.qa import draft_checks
             require(args.project, "Pass --project PATH before the command")
@@ -509,7 +521,8 @@ def main():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
                 result = waited(lambda: draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
-                                                     known_good=args.known_good), args)
+                                                     known_good=args.known_good, task=args.task,
+                                                     ignore_limits=args.ignore_limits), args)
         elif args.command == "draft-design":
             from builder.design import draft_design
             require(args.project, "Pass --project PATH before the command")
@@ -519,8 +532,8 @@ def main():
                 brain = selection.worker("designer")
                 launcher, trust_host = resolve_boundary(args)
                 result = waited(lambda: draft_design(runner, brain, launcher, trust_host, timeout=args.timeout,
-                                                     task=args.task, servers=servers_for("designer", selection.values())),
-                                args)
+                                                     task=args.task, servers=servers_for("designer", selection.values()),
+                                                     ignore_limits=args.ignore_limits), args)
         elif args.command == "smoke":
             result = smoke_command(args)
             print(json.dumps(result, indent=2))
@@ -539,7 +552,8 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                result = waited(lambda: explore(runner, brain, launcher, trust_host, timeout=args.timeout), args)
+                result = waited(lambda: explore(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                                ignore_limits=args.ignore_limits), args)
         elif args.command == "spike":
             from builder.spike import spike
             require(args.project, "Pass --project PATH before the command")
@@ -547,7 +561,8 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("technical-lead")
                 launcher, trust_host = resolve_boundary(args)
-                result = spike(runner, brain, launcher, trust_host, question=args.question, timeout=args.timeout)
+                result = spike(runner, brain, launcher, trust_host, question=args.question, timeout=args.timeout,
+                               ignore_limits=args.ignore_limits)
         elif args.command == "incidents":
             require(args.project, "Pass --project PATH before the command")
             result = incident_report(Runner(args.project.resolve()))

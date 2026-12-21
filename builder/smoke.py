@@ -250,8 +250,10 @@ def design_round(manifest, folder, call):
     runner = Runner(run.resolve())
     inputs = manifest["inputs"]
     try:
+        # The smoke's own guard, against its budget, already ran (P5-T10).
         result = draft_design(runner, call.brain, call.launcher, call.trust_host,
-                              timeout=inputs.get("timeout", 1800), task=inputs.get("task"), servers=call.servers)
+                              timeout=inputs.get("timeout", 1800), task=inputs.get("task"), servers=call.servers,
+                              guard=False)
     except BuilderError as exc:
         return [judged("round", False, f"the designer's round failed: {exc}")]
     out = [judged("round", result["changed"], f"changed {len(result['changed'])} files" if result["changed"]
@@ -274,7 +276,8 @@ def qa_draft(manifest, folder, call):
     runner = Runner(run.resolve())
     try:
         draft_checks(runner, call.brain, call.launcher, call.trust_host,
-                     timeout=manifest["inputs"].get("timeout", 1800), known_good=manifest["resolved"]["known_good"])
+                     timeout=manifest["inputs"].get("timeout", 1800), known_good=manifest["resolved"]["known_good"],
+                     guard=False)
     except BuilderError as exc:
         return [judged("draft", False, f"QA's draft failed: {exc}")]
     try:
@@ -329,7 +332,7 @@ def critique(manifest, folder, call):
         try:
             result = review_plan(runner, brain=call.brain, launcher=call.launcher, trust_host=call.trust_host,
                                  review_timeout=inputs.get("review_timeout", 900),
-                                 review_max_turns=inputs.get("review_max_turns", 40))
+                                 review_max_turns=inputs.get("review_max_turns", 40), guard=False)
         except BuilderError as exc:
             out.append(judged(label, False, f"the critique of the {label} plan failed, so it gave no verdict: {exc}"))
             continue

@@ -288,8 +288,19 @@ def screen_regions(name, text):
         fail(name, "data-region ids must be unique in a screen; repeated: " + ", ".join(repeated))
 
 
-def check_artifacts(plan_root, plans, spec):
-    """The required plan/design/ artifacts for a build or design run with a frontend job (P4-T2)."""
+def check_artifacts(plan_root, plans, spec, problems=None):
+    """The required plan/design/ artifacts for a build or design run with a frontend job (P4-T2).
+    With ``problems`` (a list) every failing check adds its message there instead of raising, so
+    `draft-design` can hand the designer all of them at once (P5-T10)."""
+    def step(check, *args):
+        if problems is None:
+            return check(*args)
+        try:
+            return check(*args)
+        except BuilderError as exc:
+            problems.append(str(exc))
+            return None
+
     def text(name):
         path = "design/" + name
         require(path in plans and plans[path][0] is not None, f"Design artifact missing: plan/design/{name}")
@@ -305,37 +316,163 @@ def check_artifacts(plan_root, plans, spec):
         path = "design/" + name
         require(path in plans and plans[path][0] is None, f"Design artifact missing: plan/design/{name}/")
 
-    validate_brief(data("brief.json"))
-    folder("references")
-    tokens = validate_tokens(data("tokens.json"))
-    validate_components(data("components.json"))
-    validate_motion(data("motion.json"), tokens)
-    folder("screens")
-    screens = sorted(path for path, record in plans.items() if record[0] is not None
-                     and re.fullmatch(r"design/screens/[^/]+\.html", path))
-    require(screens, "Design artifact missing: plan/design/screens/<screen>.html (hi-fi mocks of the chosen direction)")
-    for path in screens:
-        screen_regions(path.removeprefix("design/"), reviewed_text(plan_root, path, plans))
+    def screens():
+        folder("screens")
+        pages = sorted(path for path, record in plans.items() if record[0] is not None
+                       and re.fullmatch(r"design/screens/[^/]+\.html", path))
+        require(pages, "Design artifact missing: plan/design/screens/<screen>.html (hi-fi mocks of the chosen "
+                       "direction)")
+        for path in pages:
+            screen_regions(path.removeprefix("design/"), reviewed_text(plan_root, path, plans))
+
+    step(lambda: validate_brief(data("brief.json")))
+    step(folder, "references")
+    tokens = step(lambda: validate_tokens(data("tokens.json")))
+    step(lambda: validate_components(data("components.json")))
+    if tokens is not None:
+        step(lambda: validate_motion(data("motion.json"), tokens))
+    step(screens)
+    step(directions_drawn, plan_root, plans, spec)
+
+
+def direction_folders(plans):
+    """The folders under plan/design/directions/: only folders count as directions (P5-T10, finding 86:
+    a sketch-spec.json file there was counted as one)."""
+    return sorted({path.split("/")[2] for path, record in plans.items() if path.startswith("design/directions/")
+                   and (path.count("/") >= 3 or record[0] is None)})
+
+
+def directions_drawn(plan_root, plans, spec):
+    """Each direction's folder with its sketch (wireframe.html) and rendered PNGs, and no folder for a
+    direction plan/design.json lacks; the chosen direction also has its hi-fi mock.html (P5-T10: hi-fi is
+    for the chosen direction only)."""
     names = [item["name"] for item in spec["directions"]]
     for name in names:
         require(DIRECTION_NAME.fullmatch(name) and name.strip() == name,
                 f"Direction name {name!r} must work as a folder name (letters, digits, space, _ . -)")
-    found = sorted({path.split("/")[2] for path in plans if path.startswith("design/directions/")
-                    and len(path.split("/")) >= 3})
-    stray = sorted(set(found) - set(names))
+    stray = sorted(set(direction_folders(plans)) - set(names))
     require(not stray, "plan/design/directions/ holds folders for no direction in plan/design.json: "
             + ", ".join(stray))
     for name in names:
-        folder(f"directions/{name}")
-        for file in ("wireframe.html", "mock.html"):
-            text(f"directions/{name}/{file}")
-        pngs = [path for path, record in plans.items() if record[0] is not None
-                and path.startswith(f"design/directions/{name}/") and path.endswith(".png")]
-        require(pngs, f"Design artifact missing: plan/design/directions/{name}/ needs rendered PNGs "
-                      "(vesper render)")
-        for path in pngs:
-            with (plan_root / path).open("rb") as file:
-                require(file.read(8) == PNG_SIGNATURE, f"plan/{path} is not a PNG image")
+        path = f"design/directions/{name}"
+        require(path in plans and plans[path][0] is None, f"Design artifact missing: plan/{path}/")
+        pages = ("wireframe.html", "mock.html") if name == spec.get("chosen") else ("wireframe.html",)
+        for file in pages:
+            require(f"{path}/{file}" in plans and plans[f"{path}/{file}"][0] is not None,
+                    f"Design artifact missing: plan/{path}/{file}")
+            reviewed_text(plan_root, f"{path}/{file}", plans)
+        pngs = [item for item, record in plans.items() if record[0] is not None
+                and item.startswith(f"{path}/") and item.endswith(".png")]
+        require(pngs, f"Design artifact missing: plan/{path}/ needs rendered PNGs (vesper render)")
+        for item in pngs:
+            with (plan_root / item).open("rb") as file:
+                require(file.read(8) == PNG_SIGNATURE, f"plan/{item} is not a PNG image")
+
+
+SKETCH_WIDTHS = (375, 1280)
+
+
+def sketch_round(plan):
+    """True while the plan holds no drawn direction (no folder under plan/design/directions/): round 1,
+    sketches only (P5-T10, finding 88)."""
+    folder = Path(plan) / "design" / "directions"
+    return not (folder.is_dir() and not folder.is_symlink() and any(entry.is_dir() for entry in folder.iterdir()))
+
+
+def check_sketches(plan_root, plans, spec, problems):
+    """Round 1 (P5-T10, finding 88): the brief and each direction's sketch, rendered light at 375 and
+    1280 px, and nothing of what comes after the owner's pick (hi-fi mocks, dark renders, screens)."""
+    def step(check, *args):
+        try:
+            check(*args)
+        except BuilderError as exc:
+            problems.append(str(exc))
+
+    def brief():
+        path = "design/brief.json"
+        require(path in plans and plans[path][0] is not None, "Design artifact missing: plan/design/brief.json")
+        try:
+            data = json.loads(reviewed_text(plan_root, path, plans))
+        except ValueError as exc:
+            raise BuilderError(f"plan/design/brief.json is not valid JSON: {exc}") from None
+        validate_brief(data)
+
+    def sketched(name):
+        path = f"design/directions/{name}"
+        require(DIRECTION_NAME.fullmatch(name) and name.strip() == name,
+                f"Direction name {name!r} must work as a folder name (letters, digits, space, _ . -)")
+        require(path in plans and plans[path][0] is None, f"Design artifact missing: plan/{path}/")
+        require(f"{path}/wireframe.html" in plans and plans[f"{path}/wireframe.html"][0] is not None,
+                f"Design artifact missing: plan/{path}/wireframe.html (python3 kit/sketch.py)")
+        for width in SKETCH_WIDTHS:
+            require(any(item.startswith(f"{path}/") and item.endswith(f"-{width}-light.png")
+                        and record[0] is not None for item, record in plans.items()),
+                    f"plan/{path}/ needs its sketch rendered light at {width} px (python3 kit/render.py "
+                    f"{path}/wireframe.html --widths 375,1280 --themes light)")
+
+    step(brief)
+    names = [item["name"] for item in spec.get("directions", []) if isinstance(item, dict)
+             and isinstance(item.get("name"), str)]
+    for name in names:
+        step(sketched, name)
+    stray = sorted(set(direction_folders(plans)) - set(names))
+    if stray:
+        problems.append("plan/design/directions/ holds folders for no direction in plan/design.json: "
+                        + ", ".join(stray))
+    later = sorted(path for path, record in plans.items() if record[0] is not None and (
+        (path.startswith("design/directions/") and path.endswith(("/mock.html", "-dark.png")))
+        or path.startswith("design/screens/")))
+    if later:
+        problems.append("Round 1 is sketches only: hi-fi mocks, dark renders and screens come after the owner "
+                        "picks, for the chosen direction only; remove plan/" + ", plan/".join(later))
+
+
+def round_problems(plan, sketch):
+    """What `draft-design` refuses at the end of a round (P5-T10, finding 86), as a list of messages: the
+    checks `review` runs on plan/design.json and plan/design/ (validate_design and the artifact checks),
+    or, in round 1 (``sketch``), the sketch round's. Empty when the run's design is not checked."""
+    from .team import DESIGN_BRIEF, validate_design, validate_directions
+    def data(name):
+        try:
+            value = json.loads((plan / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+    contract, intake = data("contract.json"), data("intake.json")
+    jobs = contract.get("jobs") if isinstance(contract.get("jobs"), list) else []
+    visual = intake.get("mode") in ("build", "design") and any(
+        isinstance(job, dict) and job.get("role") == "frontend" for job in jobs)
+    if not (visual or contract.get("design_required") is True):
+        return []
+    path = plan / "design.json"
+    if not path.is_file():
+        return ["Visual work needs plan/design.json with distinct design directions"]
+    try:
+        spec = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        return [f"plan/design.json is not valid JSON: {exc}"]
+    plans = inventory(plan)
+    problems = []
+    if sketch:
+        brief = [key for key in DESIGN_BRIEF if key not in ("chosen", "reason")]
+        missing = [key for key in brief if not (isinstance(spec, dict) and nonempty(spec.get(key)))]
+        if missing:
+            problems.append("plan/design.json needs " + ", ".join(missing) + " (each a non-empty string)")
+        try:
+            validate_directions(spec.get("directions") if isinstance(spec, dict) else None, interaction=True)
+        except BuilderError as exc:
+            problems.append(str(exc))
+        if visual and isinstance(spec, dict):
+            check_sketches(plan, plans, spec, problems)
+        return problems
+    try:
+        validate_design(spec)
+    except BuilderError as exc:
+        problems.append(str(exc))
+        return problems  # the artifact checks read the directions and the chosen one
+    if visual:
+        check_artifacts(plan, plans, spec, problems)
+    return problems
 
 
 # --- design gates (P4-T3) -------------------------------------------------------------------------
@@ -522,53 +659,111 @@ Keep each check's command and overlay as Vesper wrote them.
 
 DRAFT_TASK = """You are the product designer, drafting this plan's design before the owner approves it.
 
-Your working folder holds plan/, seed/ and kit/. Edit only plan/design/ and plan/design.json;
-seed/ is read-only data (the baseline) and kit/ is Vesper's read-only design kit. Vesper copies
-what you change into the run as a plan change: the owner reviews it before approving, and the
-approval digest locks it.
+Your working folder holds plan/, seed/ and kit/. Edit only plan/design/ and plan/design.json. Every
+other plan file is read-only: plan/design.md (the planner's handoff, whose ids you keep),
+plan/contract.json, plan/product.md and the rest; write a change you would make to one of them as a
+proposal in plan/design.json. seed/ is read-only data (the baseline) and kit/ is Vesper's read-only
+design kit. Vesper copies what you change in plan/design/ and plan/design.json into the run as a plan
+change: the owner reviews it before approving, and the approval digest locks it. A change anywhere
+else is refused: it is not copied, and the owner is told.
 
 Follow the process in your role. The artifacts, all under plan/design/:
 - brief.json: adjectives (3), sites_loved (2-3), sites_disliked, audience, must_avoid, brand_assets.
 - references/: the owner's screenshots and links.
-- directions/<name>/: wireframe.html, mock.html and rendered PNGs, one folder per direction in
-  plan/design.json (2-4 directions that differ in composition, not just colour).
+- directions/<name>/: one folder per direction in plan/design.json (2-4 directions that differ in
+  composition, not just colour), holding wireframe.html and its renders; the chosen direction also gets
+  a hi-fi mock.html, after the owner picks.
 - tokens.json (W3C design tokens: color, type, spacing, radius, shadow, motion), components.json
   (each component's source: shadcn, kokonut, bklit, react-aria or custom), motion.json (each
   interaction's duration, easing and reduced_motion fallback) and screens/<screen>.html (hi-fi mocks
   with data-region ids), once the owner has picked a direction.
 
+At the end of the round Vesper runs the checks review runs on these files before it copies anything,
+and sends you back what fails, to fix in the same round. The shapes they check:
+
 plan/design.json keeps the fields it has and needs these, each a non-empty string (write a list of
 points as one string, one point per line): audience, primary_task, representative_content, chosen
 (a direction's name), reason, avoid, narrow, wide, focus, motion and browser_evidence (what the
 renders showed, with labels). directions is a list of 2-4 objects, each with name, composition,
-benefit and tradeoff as non-empty strings; states maps each interaction state to a non-empty string.
+benefit, tradeoff and interaction (its interaction model) as non-empty strings, no two with the same
+composition or interaction; states maps each interaction state to a non-empty string.
+
+brief.json: adjectives (three), sites_loved (2-3), sites_disliked (1-3), must_avoid and brand_assets are
+each a list of strings (a site is one string, its URL or name, never an object); audience is a string;
+brand_assets is an empty list when there are none.
+
+directions/: only folders count as directions, each named exactly as its direction; keep any other
+file (a sketch spec, notes) outside directions/.
+
+components.json: {"components": {"Name": {"source": "shadcn", "variants": ["default", "ghost"],
+"sizes": ["md"], "states": ["default", "hover", "disabled"]}}}: variants, sizes and states are each a
+list of names (short names, not sentences), never a map from a name to its description; put a
+description in another field of the entry.
+
+motion.json: {"interactions": {"name": {"duration": {"value": 200, "unit": "ms"}, "easing": [0.2, 0, 0, 1],
+"reduced_motion": "what happens instead"}}}: every entry has a duration (ms or s, or a
+"{motion.duration.x}" token) and an easing (a cubicBezier, linear, ease, ease-in, ease-out, ease-in-out
+or a token); an instant change uses "linear", never "none". A behaviour with no duration (smooth
+scroll, hydration) is not an interaction: leave it out of motion.json.
 
 tokens.json uses the 2025.10 token format: each token's $value is JSON of its $type, not CSS functions
 such as oklch(), rgb() or var(). color: {"colorSpace": "oklch", "components": [0.97, 0.012, 95]} (any
 CSS color space; "alpha" 0-1 optional) or a hex string "#1d1a17"; dimension: {"value": 16, "unit": "px"}
-(px or rem); duration: {"value": 200, "unit": "ms"} (ms or s); cubicBezier: [x1, y1, x2, y2] with x in
-0-1; fontWeight: 1-1000 or a name such as "bold"; fontFamily: a string or a list of strings; number: a
-number. An alias "{group.token}" names a token of the same type.
+(px or rem only, never em or %: a typography letterSpacing too, so 0.02em at 16 px is
+{"value": 0.32, "unit": "px"}); duration: {"value": 200, "unit": "ms"} (ms or s); cubicBezier:
+[x1, y1, x2, y2] with x in 0-1; fontWeight: 1-1000 or a name such as "bold"; fontFamily: a string or a
+list of strings; number: a number. An alias "{group.token}" names a token of the same type.
 
 Tools, when you can run commands:
 - python3 kit/sketch.py SPEC.json plan/design/directions  writes hand-drawn first-round wireframes
-  (kit/README.md shows the spec).
+  (kit/README.md shows the spec; keep SPEC.json outside directions/).
 - python3 kit/render.py PAGE.html --widths 375,1280 --themes light,dark --out DIR  writes one PNG per
   width and theme. Look at every render and critique it before you hand off.
 
 Hand off with a short summary whose claims carry [verified], [inferred] or [assumed] labels, and the
 questions the owner must answer before the next round.
 """
+# P5-T10 (finding 88): round 1 is sketches only; the round after the pick draws the chosen direction.
+SKETCH_TASK = """
+Round 1 is sketches only. For each direction write plan/design/directions/<name>/wireframe.html with
+kit/sketch.py and render it in light only, at 375 and 1280 px (python3 kit/render.py
+plan/design/directions/<name>/wireframe.html --widths 375,1280 --themes light --out
+plan/design/directions/<name>). No mock.html, no dark renders and no screens/ yet: hi-fi, dark and the
+state matrix are for the chosen direction, after the owner picks. Give each direction in
+plan/design.json its interaction model (interaction: how a person works through the screen, such as
+tabs on top, one feed with a drawer, a board of columns), a different one for each direction:
+directions that place the same regions the same way are one direction recoloured. In this round
+plan/design.json needs audience, primary_task, representative_content, avoid and directions; chosen,
+reason and the rest come with the pick.
+
+Before the pick, plan/design.md gives you its behaviour contract, which binds every direction: its ids,
+labels and states. A layout it describes is not a rule for the directions: each direction chooses its
+own composition.
+"""
+CHOSEN_TASK = """
+The directions are drawn. Once the owner has picked, draw the chosen direction only: its hi-fi
+mock.html (the same screen with the same content as its sketch), the design system (tokens.json,
+components.json, motion.json) and screens/<screen>.html for every state, rendered at 375 and 1280 px
+in light and dark. The other directions keep their sketches.
+"""
 DRAFT_LIMIT = 200_000
+FIX_ROUNDS = 2  # calls that fix what the end-of-round checks found, within the same round (P5-T10)
 
 
 def designed(path):
     return path == "design.json" or path == "design" or path.startswith("design/")
 
 
-def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, servers=()):
+def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, servers=(), ignore_limits=False,
+                 guard=True):
     """`draft-design`: the designer writes plan/design/ and plan/design.json over a copy of plan/
-    (seed/ and kit/ read-only); what it changed replaces the run's plan/ (P4-T2)."""
+    (seed/ and kit/ read-only); what it changed there replaces the run's (P4-T2).
+
+    P5-T10: the reserve guard checks the round before it starts (``guard``; ``ignore_limits`` is the
+    owner's override); a change outside plan/design/ and plan/design.json is refused, named and kept for
+    the owner while the rest is copied; at the end of the round the design checks review runs (round 1:
+    the sketch round's) and, when they fail, the designer is resumed with the problems up to FIX_ROUNDS
+    times before anything is copied; a round that still fails copies nothing and is kept."""
     from .brains import launch
     from .knowledge import pack, where, write_tree
     from .runner import copy_tree, drop_python_caches, read_tail
@@ -579,9 +774,12 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     for name in ("plan", "seed"):
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
     from . import pause as limits
+    notes = limits.guard(brain, "worker", "draft-design", f"The designer's round (brain {brain.name})",
+                         ignore_limits=ignore_limits) if guard else []
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in ("plan", "seed")}
     kit = inventory(KIT)
+    sketch = sketch_round(runner.root / "plan")
     # P5-T9: a round a plan limit or its time limit stopped is kept and resumed while plan/ and seed/
     # are as it started from; otherwise it starts afresh.
     # The owner's note is an input too: a new --task starts a new round.
@@ -589,6 +787,7 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     kept = limits.kept_round(runner, "designer", inputs)
     directory = kept[0] if kept else Path(tempfile.mkdtemp(prefix="draft-design-", dir=runner.control))
     keep = False
+    what = f"The designer's round (brain {brain.name})"
     try:
         workspace = directory / "workspace"
         if kept is None:
@@ -596,52 +795,62 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             for name in ("plan", "seed"):
                 copy_tree(runner.root / name, workspace / name)
             copy_tree(KIT, workspace / "kit")
-        require(inventory(workspace / "kit") == kit,
-                "The designer changed kit/, Vesper's read-only design kit; nothing was copied into the run")
         shutil.rmtree(directory / "knowledge", ignore_errors=True)
         knowledge = None
         files = pack("designer")
-        prompt = render(profile("designer")) + "\n\n" + DRAFT_TASK
+        prompt = render(profile("designer")) + "\n\n" + DRAFT_TASK + (SKETCH_TASK if sketch else CHOSEN_TASK)
         if files:
             knowledge = write_tree({"designer": files}, directory / "knowledge")
             from .sandbox import Sandbox
             prompt += "\n" + where("/knowledge" if isinstance(launcher, Sandbox) else str(knowledge)) + "\n"
         if task:
             prompt += "\nThe owner's note for this round:\n" + task.strip() + "\n"
+        first = prompt
         prompt, session = limits.round_call(runner, brain, launcher, "designer", directory, prompt, kept, ("plan",))
         log = directory / ("designer.log" if kept is None else f"designer-{uuid4().hex[:8]}.log")
-        # The designer writes here, so it runs as a worker with the default writer tools (shell only
-        # in a sandbox), like QA's draft-checks; its catalogue entry stays read-only for consultations.
-        code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
-                      timeout=timeout, ledger={"run": runner.root, "job": None, "role": "designer"},
-                      knowledge=knowledge, mcp=servers, session=session)
-        keep = True  # a stopped round raises below with its folder kept
-        limits.stop_round(runner, brain, "designer", directory, code, log, session, inputs, timeout,
-                          f"The designer's round (brain {brain.name})")
-        keep = False
-        said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
-        require(code == 0, f"Designer brain {brain.name} exited {code}\n{said[-3500:]}")
-        drop_python_caches(workspace)
-        require(sorted(path.name for path in workspace.iterdir()) == ["kit", "plan", "seed"],
-                "The designer may change only plan/design/ and plan/design.json: it added top-level entries")
-        require(inventory(workspace / "seed") == originals["seed"],
-                "The designer changed seed/, which is read-only; nothing was copied into the run")
-        require(inventory(workspace / "kit") == kit,
-                "The designer changed kit/, Vesper's read-only design kit; nothing was copied into the run")
-        drafted = inventory(workspace / "plan")
-        touched = sorted(path for path in originals["plan"].keys() | drafted.keys()
-                         if originals["plan"].get(path) != drafted.get(path))
-        outside = [path for path in touched if not designed(path)]
-        require(not outside, "The designer may change only plan/design/ and plan/design.json: it changed plan/"
-                + ", plan/".join(outside) + "; nothing was copied into the run")
-        changed = [f"plan/{path}" for path in touched
-                   if (drafted.get(path) or originals["plan"].get(path))[0] is not None]
+        fixes = 0
+        while True:
+            # The designer writes here, so it runs as a worker with the default writer tools (shell only
+            # in a sandbox), like QA's draft-checks; its catalogue entry stays read-only for consultations.
+            code = launch(brain, "worker", launcher, trust_host, work=workspace, input_text=prompt, log=log,
+                          timeout=timeout, ledger={"run": runner.root, "job": None, "role": "designer"},
+                          knowledge=knowledge, mcp=servers, session=session)
+            keep = True  # a stopped round raises below with its folder kept
+            limits.stop_round(runner, brain, "designer", directory, code, log, session, inputs, timeout, what)
+            keep = False
+            said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
+            require(code == 0, f"Designer brain {brain.name} exited {code}\n{said[-3500:]}")
+            drop_python_caches(workspace)
+            # P5-T10 (finding 86): the checks review runs, before anything is copied; the designer fixes
+            # what fails within the round.
+            problems = round_problems(workspace / "plan", sketch)
+            if not problems:
+                break
+            listed = "\n".join(f"- {item}" for item in problems)
+            if fixes == FIX_ROUNDS:
+                keep = True
+                limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs, listed, what)
+            fixes += 1
+            prompt, session = limits.fix_call(runner, brain, launcher, directory, first, session, log, listed,
+                                              ("plan",))
+            log = directory / f"designer-fix-{fixes}.log"
+        # P5-T10 (finding 85): only plan/design/ and plan/design.json are copied; every other change is
+        # refused, named, and kept for the owner, and never costs the rest of the round.
+        drafted = limits.tree(workspace / "plan")
+        touched = limits.changed_paths(originals["plan"], drafted)
+        refused = sorted([f"plan/{path}" for path in touched if not designed(path.rstrip("/"))]
+                         + limits.changed_paths(originals["seed"], limits.tree(workspace / "seed"), "seed/")
+                         + limits.changed_paths(kit, limits.tree(workspace / "kit"), "kit/")
+                         + limits.extra_entries(workspace, ("kit", "plan", "seed")))
+        changed = [f"plan/{path}" for path in touched if designed(path) and not path.endswith("/")]
         require(inventory(runner.root / "plan") == originals["plan"],
                 "plan/ changed in the run while the designer drafted; nothing was copied")
-        if touched:
+        refused_kept = limits.keep_refused(runner, "designer", workspace, refused)
+        if any(designed(path.rstrip("/")) for path in touched):
             staged = directory / "staged-plan"
-            copy_tree(workspace / "plan", staged)
-            require(inventory(staged) == drafted, "The draft changed while it was copied")
+            expected = limits.staged_copy(runner.root / "plan", workspace / "plan", staged, originals["plan"],
+                                          drafted, designed)
+            require(inventory(staged) == expected, "The draft changed while it was copied")
             os.replace(runner.root / "plan", directory / "old-plan")
             os.replace(staged, runner.root / "plan")
     finally:
@@ -651,10 +860,17 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     from .sandbox import Sandbox
     # Only a sandbox starts MCP servers; on the host or through a launcher none ran (PR #87's note).
     ran = granted(brain, "worker", servers) if isinstance(launcher, Sandbox) else ()
-    return {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in ran],
-            "report": said[-DRAFT_LIMIT:],
-            "next": "Run review to see what changed on the plan sheet, then show the owner the renders"
-            if changed else "The designer changed nothing"}
+    result = {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in ran],
+              "report": said[-DRAFT_LIMIT:], "fixes": fixes,
+              "next": "Run review to see what changed on the plan sheet, then show the owner the renders"
+              if changed else "The designer changed nothing"}
+    if refused:
+        result.update(refused=refused, refused_kept=refused_kept)
+        result["next"] += (f". Refused and not copied (outside plan/design/ and plan/design.json): "
+                           f"{', '.join(refused)}; what the designer wrote there is kept in {refused_kept}")
+    if notes:
+        result["limit_notes"] = notes
+    return result
 
 
 # --- render ---------------------------------------------------------------------------------------

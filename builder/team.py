@@ -101,21 +101,43 @@ DESIGN_BRIEF = ("audience", "primary_task", "representative_content", "chosen", 
 DESIGN_TEXT = (*DESIGN_BRIEF, "narrow", "wide", "focus", "motion", "browser_evidence")
 
 
+def same(text):
+    return " ".join(text.split()).casefold()
+
+
+def validate_directions(options, interaction=False):
+    """plan/design.json's directions: two to four, each with a distinct name and composition, and the
+    names. A direction may name its interaction model (``interaction``, P5-T10, finding 88): once one does,
+    each must, and no two the same, since directions that work the same way are one direction drawn
+    twice. With ``interaction`` (round 1's sketches) each must name one."""
+    require(isinstance(options, list) and 2 <= len(options) <= 4 and all(
+        isinstance(item, dict) and all(nonempty(item.get(key)) for key in
+                                      ("name", "composition", "benefit", "tradeoff")) for item in options),
+        "Compare two to four visual directions with composition, benefit, and tradeoff")
+    names = {item["name"] for item in options}
+    compositions = {same(item["composition"]) for item in options}
+    require(len(names) == len(options) == len(compositions),
+            "Each design direction needs a distinct name and composition, with one selected")
+    models = [item.get("interaction") for item in options]
+    if interaction or any(value is not None for value in models):
+        require(all(nonempty(value) for value in models),
+                "Each design direction names its interaction model (interaction: how a person works through the "
+                "screen), a different one for each direction")
+        require(len({same(value) for value in models}) == len(models),
+                "Two design directions name the same interaction model (interaction): directions that place the "
+                "same regions the same way are one direction recoloured; make them differ in how a person "
+                "works through the screen")
+    return names
+
+
 def validate_design(spec, artifacts=None):
     """plan/design.json: the brief, two to four directions that differ in composition, one chosen.
     ``artifacts`` ((plan folder, its inventory)) also requires the designer's plan/design/ files
     (P4-T2): a build or design run with a frontend job passes it."""
     require(isinstance(spec, dict) and all(nonempty(spec.get(key)) for key in DESIGN_BRIEF),
             "Design brief needs audience, task, real content, a chosen direction, rationale, and patterns to avoid")
-    options = spec.get("directions")
-    require(isinstance(options, list) and 2 <= len(options) <= 4 and all(
-        isinstance(item, dict) and all(nonempty(item.get(key)) for key in
-                                      ("name", "composition", "benefit", "tradeoff")) for item in options),
-        "Compare two to four visual directions with composition, benefit, and tradeoff")
-    names = {item["name"] for item in options}
-    compositions = {item["composition"].strip().casefold() for item in options}
-    require(len(names) == len(options) == len(compositions) and spec["chosen"] in names,
-            "Each design direction needs a distinct name and composition, with one selected")
+    names = validate_directions(spec.get("directions"))
+    require(spec["chosen"] in names, "Each design direction needs a distinct name and composition, with one selected")
     for key in DESIGN_TEXT[len(DESIGN_BRIEF):]:
         require(nonempty(spec.get(key)), f"Design brief is missing {key}")
     states = spec.get("states")

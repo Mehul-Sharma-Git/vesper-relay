@@ -80,8 +80,9 @@ def kept_report(path):
         raise BuilderError(f"report/{REPORT} is not UTF-8 text") from exc
 
 
-def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
-    """Run one spike after the owner confirms its estimate. Run under the runner's lock."""
+def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT, ignore_limits=False):
+    """Run one spike after the owner confirms its estimate. Run under the runner's lock. The reserve
+    guard checks it before the owner is asked (P5-T10; ``ignore_limits`` is the owner's override)."""
     from .approvals import confirm, keep, run_store, text_digest
     from .brains import launch
     from .knowledge import pack, where, write_tree
@@ -95,6 +96,8 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
     require(type(timeout) is int and 1 <= timeout <= 1800, "--timeout must be 1 to 1800 seconds")
     for name in ("plan", "seed"):
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
+    from .pause import guard
+    notes = guard(brain, "worker", "spike", f"The spike (brain {brain.name})", ignore_limits=ignore_limits)
     estimate = spike_estimate(brain)
     digest = text_digest({"run": str(runner.root), "question": question, "brain": brain.name,
                           "model": brain.model, "timeout": timeout, "estimate": estimate})
@@ -151,7 +154,8 @@ def spike(runner, brain, launcher, trust_host, *, question, timeout=TIMEOUT):
     require({name: inventory(runner.root / name) for name in ("plan", "seed")} == originals,
             "plan/ or seed/ changed in the run while the spike ran")
     relative = (folder / REPORT).relative_to(runner.root).as_posix()
-    return {"spike": session, "question": question, "brain": brain.name, "report": relative,
+    return {**({"limit_notes": notes} if notes else {}),
+            "spike": session, "question": question, "brain": brain.name, "report": relative,
             "answer": text[:ANSWER_LIMIT], "estimate": estimate,
             "next": f"Cite {relative} in the options memo (plan/architecture.md). The prototype was thrown away: "
                     "nothing from it is promoted."}

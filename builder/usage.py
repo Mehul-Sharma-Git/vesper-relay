@@ -555,9 +555,15 @@ def attempt_calls(bundle, job, brains, explore=False):
 
 def project_attempt(bundle, job, rows, *, brains, explore=False):
     """({account: {"session": points, "week": points, "rate": {limit: guard rate}}}, notes): what the
-    guard projects one attempt of `job` to use (P4-T0). Each call is sized at the 80th percentile
-    of its kind's logged calls (weighted tokens) and counted at the guard rate of its brain's
-    model. An account missing from the result is uncalibrated, or its calls' sizes are unknown."""
+    guard projects one attempt of `job` to use (P4-T0); ``project_calls`` on its calls."""
+    return project_calls(attempt_calls(bundle, job, brains, explore), rows)
+
+
+def project_calls(calls, rows):
+    """What the guard projects ``calls`` ((kind, brain, count) each) to use, as ``project_attempt``.
+    Each call is sized at the 80th percentile of its kind's logged calls (weighted tokens) and counted
+    at the guard rate of its brain's model. An account missing from the result is uncalibrated, or its
+    calls' sizes are unknown."""
     notes = []
     calibration = calibrate(rows)
     sizes = {}
@@ -565,7 +571,7 @@ def project_attempt(bundle, job, rows, *, brains, explore=False):
         if row.get("kind") == "call" and row.get("tokens"):
             sizes.setdefault((kind_of(row.get("role")), row.get("account")), []).append(weighted_tokens(row))
     plan = {}
-    for kind, brain, count in attempt_calls(bundle, job, brains, explore):
+    for kind, brain, count in calls:
         if brain is not None:
             plan.setdefault(ACCOUNTS.get(brain.adapter.name, brain.adapter.name), []).append((kind, brain.model, count))
     projection = {}
@@ -592,28 +598,47 @@ def project_attempt(bundle, job, rows, *, brains, explore=False):
 
 
 def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=False, attempt=1, ignore_limits=False):
-    """(pause or None, notes), checked before every attempt of a job (P4-T0). Pause when the last
-    plan reading, the usage logged since it and one projected attempt (``project_attempt``) would
-    cross 100% minus the reserve, for any account and limit. Calls since the reading count at the
-    guard's rate. A running attempt is never stopped: the runner calls this only between attempts.
-    An attempt projected above the threshold on its own starts while the usage so far is below it,
-    with a note, since no wait could bring it under (finding 93). With ``ignore_limits`` (the owner's
-    override, P4-G, 15 Dec 2026) nothing pauses: every account and limit is still checked, and each
-    one the attempt would cross becomes a note."""
+    """(pause or None, notes), checked before every attempt of a job (P4-T0): ``check_calls`` on the
+    attempt's calls. A running attempt is never stopped: the runner calls this only between attempts."""
+    pause, notes = check_calls(job["id"], f"{job['id']} attempt {attempt}", attempt_calls(bundle, job, brains, explore),
+                               rows, reserve=reserve, now=now, ignore_limits=ignore_limits,
+                               projected=project_attempt(bundle, job, rows, brains=brains, explore=explore))
+    if pause:
+        pause = {"job": job["id"], "attempt": attempt, **pause,
+                 "resume": (f"run again after {pause['resets_at_local']} (local time), for example "
+                            f"`run --start-after {pause['start_after']}`" if pause["start_after"] else
+                            f"run again after {pause['resets_at_local']} (local time)" if pause["resets_at_local"] else
+                            "record a new plan reading once the window has reset, then run again")}
+    return pause, notes
+
+
+def check_calls(name, subject, calls, rows, *, reserve, now, ignore_limits=False, projected=None):
+    """(pause or None, notes): the reserve guard before ``calls`` ((kind, brain, count) each) start:
+    one attempt of a job (``limit_check``), or one planning-stage writer's call (P5-T10). ``name`` (a job
+    id or a command) and ``subject`` (with the attempt) name it in the notes. Pause when the last plan
+    reading, the usage logged since it and the projected calls (``project_calls``) would cross 100%
+    minus the reserve, for any account and limit. Calls since the reading count at the guard's rate.
+    Calls projected above the threshold on their own start while the usage so far is below it, with a
+    note, since no wait could bring them under (finding 93). With ``ignore_limits`` (the owner's
+    override, P4-G, 15 Dec 2026) nothing pauses: every account and limit is still checked, and each one
+    the calls would cross becomes a note. The pause's ``start_after`` is the local HH:MM a minute after
+    a reset under 23 hours away, else None. ``projected`` is ``project_calls``'s answer when the caller has
+    it (``limit_check`` asks ``project_attempt``)."""
     threshold = 100 - reserve
-    projection, notes = project_attempt(bundle, job, rows, brains=brains, explore=explore)
-    oversized = []  # notes kept only when nothing pauses (an attempt that starts despite its size)
-    ignored = []  # with ignore_limits: one note per account and limit the attempt would cross
+    projection, notes = projected or project_calls(calls, rows)
+    notes = list(notes)
+    oversized = []  # notes kept only when nothing pauses (calls that start despite their size)
+    ignored = []  # with ignore_limits: one note per account and limit the calls would cross
     accounts = sorted({ACCOUNTS.get(brain.adapter.name, brain.adapter.name)
-                       for _, brain, _ in attempt_calls(bundle, job, brains, explore) if brain is not None})
+                       for _, brain, _ in calls if brain is not None})
     for account in accounts:
         if all(last_reading(rows, account, limit) is None for limit in LIMITS):
-            notes.append(f"{account}: no plan reading yet, so {job['id']} started without a limit check "
+            notes.append(f"{account}: no plan reading yet, so {name} started without a limit check "
                          "(record one with `vesper usage record`)")
             continue
         entry = projection.get(account)
         if entry is None:
-            notes.append(f"{account}: uncalibrated, so {job['id']} started without a limit check")
+            notes.append(f"{account}: uncalibrated, so {name} started without a limit check")
             continue
         for limit in LIMITS:
             # P5-T9: each limit from its own last reading (a limit hit counts only for the limit it names).
@@ -627,16 +652,16 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
             used = entry["rate"][limit] * since / 1000
             projected = base + used + entry[limit]
             if projected > threshold and entry[limit] > threshold and base + used < threshold:
-                # One attempt is projected above all a window allows over the reserve, so no wait can
-                # bring it under: start while the window has room, and say so (owner, 12 Dec 2026,
+                # The calls are projected above all a window allows over the reserve, so no wait can
+                # bring them under: start while the window has room, and say so (owner, 12 Dec 2026,
                 # P4-G finding 93). The guard still never stops a running attempt.
-                oversized.append(f"{account}: {job['id']} attempt {attempt} is projected at {entry[limit]:.1f}% of "
+                oversized.append(f"{account}: {subject} is projected at {entry[limit]:.1f}% of "
                              f"the {limit} limit, more than the {threshold}% your reserve leaves, so waiting "
                              f"would not bring it under; it starts with {base + used:.1f}% used and may reach "
                              f"the limit before it finishes")
                 continue
             if projected > threshold and ignore_limits:
-                ignored.append(f"{account}: {job['id']} attempt {attempt} started with --ignore-limits: projected "
+                ignored.append(f"{account}: {subject} started with --ignore-limits: projected "
                                f"{projected:.1f}% of the {limit} limit, over the {threshold}% your reserve leaves; "
                                "it may reach the limit before it finishes")
                 continue
@@ -644,17 +669,13 @@ def limit_check(contract, bundle, job, rows, *, brains, reserve, now, explore=Fa
                 reset = next_reset(rows, account, limit, now)
                 local = reset.astimezone() if reset else None
                 soon = bool(reset) and reset - now < timedelta(hours=23)
-                return {"job": job["id"], "attempt": attempt, "account": account, "limit": limit,
+                return {"account": account, "limit": limit,
                         "last_reading": base, "used_since": round(used, 1),
                         "job_estimate": round(entry[limit], 1), "projected": round(projected, 1),
                         "threshold": threshold,
                         "resets_at": reset.isoformat(timespec="minutes") if reset else None,
                         "resets_at_local": local.strftime("%Y-%m-%d %H:%M") if local else None,
-                        "start_after": (local + timedelta(minutes=1)).strftime("%H:%M") if soon else None,
-                        "resume": (f"run again after {local:%Y-%m-%d %H:%M} (local time), for example "
-                                   f"`run --start-after {(local + timedelta(minutes=1)):%H:%M}`" if soon else
-                                   f"run again after {local:%Y-%m-%d %H:%M} (local time)" if local else
-                                   "record a new plan reading once the window has reset, then run again")}, notes
+                        "start_after": (local + timedelta(minutes=1)).strftime("%H:%M") if soon else None}, notes
     return None, notes + oversized + ignored
 
 

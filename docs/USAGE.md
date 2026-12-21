@@ -124,7 +124,12 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   every acceptance check, `checks/test-strategy.md` and a broken variant per check. What it
   changed reaches the run like any plan change, so `review` shows it and the critique and
   proof run again. With `--known-good PATH` (a known-good solution outside the run) QA sees that
-  tree read-only and writes its variants against it, for `prove-checks --against PATH`. Each
+  tree read-only and writes its variants against it, for `prove-checks --against PATH`. QA is told
+  the plan's depth as `review` derives it (every new build is `full`), and `--task "..."` gives it
+  your note for the round (the planner's notes to QA, say). A change QA makes to `seed/`, to the
+  known-good tree or beside `plan/` and `checks/` is refused: it is not copied, the result's
+  `refused` names it, and what QA wrote there is kept in `.builder/rounds/refused/` for you; the
+  rest of the round is copied as usual. Each
   check may have `checks/_broken/<CHECK_ID>/` (`change.patch` in Git's diff format, or `files/`
   replacements, plus `note.md`). `vesper --project PATH prove-checks
   [--against DIR]` runs each such check on a copy of the seed (or of a known-good tree such as
@@ -270,6 +275,12 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   override for that run only: the check still runs, but an attempt it would pause starts,
   and the result's `limit_notes` names each limit it would cross, with its projection. It
   may reach the limit partway through; the next `run` without the flag pauses as usual.
+  The planning commands are checked the same way before they start: `draft-design`,
+  `draft-checks`, `review-plan` (a launched critique), `explore` and `spike` each project their
+  one AI call and, past the reserve, start nothing (a critique spends none of its three, a
+  spike asks you nothing): the command prints `paused_for_limits` with the guard's numbers and
+  exits 3. Run it again after the reset, add `--wait` to sleep until then, or pass
+  `--ignore-limits` to start it anyway, with the limits it would cross in `limit_notes`.
 - **A limit is a pause.** When an AI call reaches the plan's 5-hour or weekly limit itself
   (Claude Code says "You've hit your session limit · resets 3:45pm"), nothing is lost and
   nothing counts against the job. The attempt is not counted, not failed and not reviewed;
@@ -337,12 +348,25 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `vesper-relay`) or `~/.config/vesper/secrets.env` (mode 600); see START-HERE.md.
 - **The designer drafts the design.** A build or design run with a frontend job needs the
   designer's artifacts under `plan/design/` (`brief.json`, `references/`, one
-  `directions/<name>/` per direction in `plan/design.json` with `wireframe.html`, `mock.html`
-  and rendered PNGs, W3C `tokens.json`, `components.json`, `motion.json` and
+  `directions/<name>/` per direction in `plan/design.json` with `wireframe.html` and rendered
+  PNGs, and `mock.html` for the chosen direction (only folders there count as directions), W3C `tokens.json`, `components.json`, `motion.json` and
   `screens/<screen>.html` with `data-region` ids); `review` refuses the plan without them.
   `vesper --project PATH draft-design --brain NAME [--task "the owner picked B"]` runs the
   designer as a writer over a copy of `plan/` (the seed and Vesper's design kit read-only); what
-  it changed in `plan/design/` and `plan/design.json` reaches the run as a plan change.
+  it changed in `plan/design/` and `plan/design.json` reaches the run as a plan change. A change
+  anywhere else (`plan/design.md`, the contract, the seed, the kit) is refused: it is not copied,
+  the result's `refused` names it, and what the designer wrote there is kept in
+  `.builder/rounds/refused/` for you; the rest of the round is copied. Round 1 (no direction
+  drawn yet) is sketches only: each direction's `wireframe.html` from the sketch kit, rendered
+  light at 375 and 1280 px, and an `interaction` (its interaction model) in `plan/design.json`,
+  a different one for each direction; a hi-fi mock, a dark render or a screen is refused until
+  you pick. The round after the pick draws the chosen direction only (its `mock.html`, the
+  design system and the screens, light and dark); the other directions keep their sketches.
+  At the end of every round `draft-design` runs the checks `review` runs on these files (round
+  1: the sketch round's) and, when they fail, sends the designer the problems to fix in the same
+  round (resuming its session in the sandbox), up to two times, before anything is copied. A
+  round that still fails copies nothing and is kept in `.builder/rounds/designer/`; the same
+  command run again resumes it with the problems.
   `vesper render PATH_OR_URL --out DIR [--widths 375,1280] [--themes light,dark]` writes one
   full-page PNG per width and theme with Playwright inside the sandbox (`--trust-host` uses this
   machine's `python3` and Playwright). The designer renders its mocks with it and, when it
