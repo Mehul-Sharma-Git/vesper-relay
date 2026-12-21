@@ -640,6 +640,12 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
                           f"QA's round (brain {brain.name})")
         keep = False
         said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
+        if code != 0 and kept is not None and kept[1].get("reason") == "checks":
+            # The call fixing a kept round's problems failed: keep the round, never lose it (P5-T10).
+            keep = True
+            limits.keep_refused_round(runner, brain, "qa", directory, log, session, inputs,
+                                      kept[1].get("problems") or "", f"QA's round (brain {brain.name})",
+                                      failed=f"exit {code}: {said[-1500:]}")
         require(code == 0, f"QA brain {brain.name} exited {code}\n{said[-3500:]}")
         drop_python_caches(workspace)
         # P5-T10 (finding 85): a change outside plan/ and checks/ is refused and kept for the owner; the

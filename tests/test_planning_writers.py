@@ -327,6 +327,16 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual((tree / "server.py").read_text(), "VERSION = 2\n")
         self.assertEqual((self.root / result["refused_kept"] / "known-good" / "server.py").read_text(), "edited\n")
 
+    def test_a_kept_qa_round_whose_fix_call_fails_is_kept(self):
+        from builder.qa import draft_checks
+        stand_in_writer(self, {"files": {"checks/notes.md": "QA's work\n", "plan/contract.json": "{not json"},
+                               "fail_later": True})
+        with self.assertRaisesRegex(BuilderError, "kept"):
+            draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        with self.assertRaisesRegex(BuilderError, "the call fixing Vesper's checks failed"):
+            draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        self.assertTrue((self.runner.control / "rounds" / "qa" / "workspace" / "checks" / "notes.md").is_file())
+
     def test_the_task_text_names_the_read_only_plan_files(self):
         self.assertIn("plan/design.md", design.DRAFT_TASK)
         self.assertIn("read-only", design.DRAFT_TASK.split("plan/design.md", 1)[1][:200])
