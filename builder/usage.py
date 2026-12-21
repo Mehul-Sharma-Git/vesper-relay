@@ -22,8 +22,8 @@ calibrates from the owner's own runs:
 - before every attempt of a job the reserve guard (``limit_check``) projects one attempt at the
   80th percentile of call sizes and rates; the plan sheet's band stays min–max;
 - a call stopped on a plan limit (P5-T9) adds a reading of 100 % for that limit (``source: limit``,
-  with the ``resets_at`` the CLI gave): the guard reads it as full until that reset, then counts the
-  window from zero;
+  with the reset the pause waits for: the CLI's time, else the guard's predicted ``next_reset``): the
+  guard reads it as full until that reset, then counts the window from zero, and only for that limit;
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
