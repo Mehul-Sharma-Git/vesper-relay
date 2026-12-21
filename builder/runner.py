@@ -1620,10 +1620,11 @@ class Runner:
         return {**self.status(), "status": "paused_for_limits", "pause": pause,
                 **({"limit_notes": notes} if notes else {})}
 
-    def hold_review(self, pause, notes):
-        """A review call stopped on a plan limit (P5-T9): no verdict; the candidate stays pending."""
+    def hold_review(self, pause, notes, stage="review"):
+        """A review call (or, with ``stage`` explore, the exploratory session before it) stopped on a plan
+        limit (P5-T9): no verdict; the candidate stays pending and the next run starts at that stage."""
         state = self.state()
-        state["active"]["paused"] = {"pause": pause, "stage": "review", "digest": state["digest"]}
+        state["active"]["paused"] = {"pause": pause, "stage": stage, "digest": state["digest"]}
         self.save(state)
         return self.paused(pause, notes)
 
@@ -1646,8 +1647,7 @@ class Runner:
         ignore = (*contract.get("build", {}).get("ignore", ()), GATES_DIR)
         changed, diff = limits.changes(start, workspace, ignore)
         prompt = (self.attempt_dir(attempt) / "job.md").read_text(encoding="utf-8") + held.get("notes", "")
-        number = len(attempt.get("calls", [])) + 1
-        fresh = limits.new_session(brain, self.attempt_dir(attempt) / f"session-{number}") if sandboxed else None
+        fresh = limits.new_session(brain, self.attempt_dir(attempt)) if sandboxed else None
         return limits.continuation(prompt, changed, diff, held.get("summary")), fresh
 
     def run_jobs(self, selection, launcher, *, trust_host, review_timeout, review_max_turns, start_after, clock,
@@ -1698,8 +1698,19 @@ class Runner:
         if state["active"]:
             if "review" in state["active"]:
                 active_job = jobs[state["active"]["job"]]
-                if state["active"].pop("paused", None):
+                stopped = state["active"].pop("paused", None)
+                if stopped:
                     self.save(state)
+                if stopped and stopped.get("stage") == "explore" and explore:
+                    # The exploratory session a plan limit stopped runs again, then the review.
+                    from .exploratory import why_not
+                    if why_not(state["bundle"], active_job) is None:
+                        explorer = selection.worker("qa")
+                        brain_command(explorer, "worker", launcher, trust_host)
+                        try:
+                            self.explore_candidate(state, explorer, launcher, trust_host)
+                        except LimitReached as exc:
+                            return self.hold_review(exc.pause, notes, stage="explore")
                 try:
                     self.review_candidate(brain=reviewer_for(active_job), launcher=launcher, trust_host=trust_host,
                                           designer=lambda: designer_for(active_job), **limits)
@@ -1756,11 +1767,10 @@ class Runner:
                 job, attempt, workspace, prompt = self.begin(state, contract, brain.name, brain.adapter.name, shell,
                                                              sandboxed=isinstance(launcher, Sandbox),
                                                              model=brain.model, handoff=typed)
-                session = (plan_pause.new_session(brain, self.attempt_dir(attempt) / "session-1")
+                session = (plan_pause.new_session(brain, self.attempt_dir(attempt))
                            if isinstance(launcher, Sandbox) else None)
             pack_copy = self.attempt_dir(attempt) / "knowledge"
-            calls = attempt.get("calls", [])
-            log = self.attempt_dir(attempt) / ("worker.log" if not calls else f"worker-{len(calls) + 1}.log")
+            log = self.attempt_dir(attempt) / ("worker.log" if not held else f"worker-{uuid4().hex[:8]}.log")
             print(f"{job['id']} | {brain.name} | attempt {attempt['id'][:8]}" + (" (resumed)" if held else ""),
                   file=sys.stderr, flush=True)
 
@@ -1849,6 +1859,9 @@ class Runner:
                 try:
                     if result["outcome"] == "awaiting_review" and explorer:
                         self.explore_candidate(state, explorer, launcher, trust_host)
+                except LimitReached as exc:
+                    return self.hold_review(exc.pause, notes, stage="explore")
+                try:
                     if result["outcome"] == "awaiting_review":
                         self.review_candidate(brain=reviewer, launcher=launcher, trust_host=trust_host,
                                               designer=designer, **limits)
@@ -1866,7 +1879,7 @@ class Runner:
         try:
             explore(self, brain, launcher, trust_host, state=state)
         except LimitReached as exc:
-            # P5-T9: the run pauses before the review; the session is not run again.
+            # P5-T9: the run pauses before the review; the next run (with --explore) runs the session again.
             attempt.setdefault("warnings", []).append(f"The exploratory session stopped on a plan limit: {exc}"[:2000])
             self.save(state)
             raise

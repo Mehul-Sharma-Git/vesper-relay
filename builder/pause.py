@@ -103,7 +103,10 @@ def pause_for(brain, limit, what, now, job=None, attempt=None):
     """The pause record for a call that stopped on ``limit``, shaped like the reserve guard's pause."""
     from . import usage
     account = account_of(brain)
-    resets_at = limit.resets_at or usage.next_reset(usage.entries(), account, limit.limit, now)
+    resets_at = limit.resets_at
+    if resets_at and not (now < resets_at <= now + usage.WINDOWS[limit.limit] + timedelta(hours=1)):
+        resets_at = None  # a time already past, or beyond the window, is not one to wait for
+    resets_at = resets_at or usage.next_reset(usage.entries(), account, limit.limit, now)
     return {"reason": "limit_hit", "job": job, "attempt": attempt, "account": account, "limit": limit.limit,
             "text": limit.text[:300], "at": now.astimezone(UTC).isoformat(timespec="seconds"),
             "resets_at": resets_at.astimezone(UTC).isoformat(timespec="minutes") if resets_at else None,
@@ -178,15 +181,17 @@ def session_size(folder):
     return total
 
 
-def new_session(brain, folder):
-    """A fresh session for a call in a sandbox: a new id and an empty folder, or None when the adapter
-    has no session support."""
+def new_session(brain, parent):
+    """A fresh session for a call in a sandbox: a new id and its own new folder under ``parent`` (named
+    by the id, so a call that was interrupted before it returned never blocks the next), or None when
+    the adapter has no session support."""
     from .brains import Session
     if not brain.adapter.session_mount:
         return None
-    folder = Path(folder)
+    session = str(uuid4())
+    folder = Path(parent) / ("session-" + session[:8])
     folder.mkdir(mode=0o700, parents=True)
-    return Session(str(uuid4()), folder, False)
+    return Session(session, folder, False)
 
 
 def resumable(brain, kept, sandboxed):
@@ -200,9 +205,21 @@ def resumable(brain, kept, sandboxed):
     folder = Path(kept["folder"])
     if not folder.is_dir() or folder.is_symlink() or not any(folder.rglob(kept["id"] + "*")):
         return None
-    if session_size(folder) > RESUME_BYTES:
+    prune(folder, brain.adapter.session_keep)
+    if session_size(folder) > RESUME_BYTES or not any(folder.rglob(kept["id"] + "*")):
         return None
     return Session(kept["id"], folder, True)
+
+
+def prune(folder, keep):
+    """Remove everything in a kept session folder but the entries ``keep`` names (P5-T9)."""
+    for entry in Path(folder).iterdir():
+        if entry.name in keep and entry.is_dir() and not entry.is_symlink():
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
 
 
 def reported_session(brain, session, log):
@@ -297,7 +314,6 @@ def round_call(runner, brain, launcher, role, directory, prompt, kept, areas):
     fresh session gets the kept work; a new round starts a fresh session (in a sandbox only)."""
     from .sandbox import Sandbox
     sandboxed = isinstance(launcher, Sandbox)
-    folder = Path(directory) / ("session-" + uuid4().hex[:8])
     if kept is not None:
         record = kept[1]
         session = resumable(brain, {"id": record.get("session"), "folder": record.get("session_folder"),
@@ -310,7 +326,7 @@ def round_call(runner, brain, launcher, role, directory, prompt, kept, areas):
             changed += paths
             diffs.append(diff)
         prompt = continuation(prompt, changed, "".join(diffs)[:DIFF_LIMIT], record.get("summary"))
-    return prompt, new_session(brain, folder) if sandboxed else None
+    return prompt, new_session(brain, directory) if sandboxed else None
 
 
 def stop_round(runner, brain, role, directory, code, log, session, inputs, timeout, what):

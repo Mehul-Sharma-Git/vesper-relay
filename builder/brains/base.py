@@ -84,6 +84,9 @@ class Adapter:
     # Vesper cannot resume this CLI's sessions, so a kept call continues in a fresh session.
     session_mount = None
     session_env = ()
+    # What a kept session folder keeps before it is resumed (its transcripts); everything else the
+    # call left there (settings, hooks) is removed, so a resumed call loads nothing the worker wrote.
+    session_keep = ()
 
     def session_flags(self, session_id, resume):
         """The flags that start session ``session_id`` (``resume`` False) or continue it."""

@@ -109,7 +109,7 @@ def reset_time(text, now):
                 when = when.replace(year=when.year + 1)
         else:
             when = here.replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if when <= here:
+            if when <= here - timedelta(minutes=10):  # a time that has only just passed is today's
                 when += timedelta(days=1)
     except ValueError:  # an unknown month, or a day the month does not have
         return None
@@ -156,6 +156,7 @@ class ClaudeCode(Adapter):
     hidden_flags = ("--max-turns",)
     session_mount = "/session"
     session_env = (("CLAUDE_CONFIG_DIR", "/session"),)
+    session_keep = ("projects",)  # the transcripts; settings, hooks and the rest are dropped before a resume
 
     def session_flags(self, session_id, resume):
         return ["--resume" if resume else "--session-id", session_id]

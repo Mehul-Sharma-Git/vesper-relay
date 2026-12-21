@@ -24,6 +24,7 @@ import re
 import shutil
 import sys
 import tempfile
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -583,7 +584,8 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     kit = inventory(KIT)
     # P5-T9: a round a plan limit or its time limit stopped is kept and resumed while plan/ and seed/
     # are as it started from; otherwise it starts afresh.
-    inputs = limits.inputs_of(runner, ("plan", "seed"))
+    # The owner's note is an input too: a new --task starts a new round.
+    inputs = limits.inputs_of(runner, ("plan", "seed")) + ":" + sha256((task or "").strip().encode()).hexdigest()
     kept = limits.kept_round(runner, "designer", inputs)
     directory = kept[0] if kept else Path(tempfile.mkdtemp(prefix="draft-design-", dir=runner.control))
     keep = False

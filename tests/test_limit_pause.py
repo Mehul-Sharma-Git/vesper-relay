@@ -188,6 +188,29 @@ class LimitTextTests(unittest.TestCase):
         self.assertIsNone(self.hit(self.result("I fixed the parser for: " + LIMIT_TEXT)))
         self.assertEqual(self.hit("some stderr\n" + LIMIT_TEXT + "\n").limit, "session")
 
+    def test_a_reset_time_already_past_or_beyond_its_window_is_unknown(self):
+        from builder.brains.base import Limit
+        from builder.pause import pause_for
+        brain = Brain("claude-code", ADAPTERS["claude-code"])
+        with mock.patch("builder.usage.entries", return_value=[]):
+            for when in (local(11), local(12) + timedelta(hours=7)):
+                pause = pause_for(brain, Limit("session", when, "text"), "The call", local(12))
+                self.assertIsNone(pause["resets_at"], when)
+            pause = pause_for(brain, Limit("session", local(15), "text"), "The call", local(12))
+            self.assertEqual(datetime.fromisoformat(pause["resets_at"]), local(15))
+        # A time that has only just passed is today's (then past, so unknown), not tomorrow's.
+        self.assertEqual(self.hit(self.result(LIMIT_TEXT), now=local(15, 50)).resets_at, local(15, 45))
+
+    def test_a_limit_reading_never_splits_a_marked_pair(self):
+        run = "/runs/one"
+        rows = [{"kind": "reading", "account": "claude", "session": 10, "week": 5, "at": local(12).isoformat(),
+                 "mark": "before", "run": run},
+                {"kind": "reading", "account": "claude", "session": 100, "week": 5, "at": local(13).isoformat(),
+                 "source": "limit", "limit": "session", "resets_at": None},
+                {"kind": "reading", "account": "claude", "session": 4, "week": 9, "at": local(18).isoformat(),
+                 "mark": "after", "run": run}]
+        self.assertEqual(len(usage.marked_pairs(rows, "claude")), 1)
+
     def test_codex_and_gemini_have_no_recorded_limit_text(self):
         self.assertIsNone(ADAPTERS["codex"].limit_hit)
         self.assertIsNone(ADAPTERS["gemini-cli"].limit_hit)
@@ -359,6 +382,58 @@ class RunPauseTests(LimitRunBase):
         self.assertIn("no network", last["prompt"])
         self.assertIn("continuing work a plan limit stopped", last["prompt"])
 
+    def test_a_resume_that_was_interrupted_before_it_returned_does_not_block_the_next_run(self):
+        # Review round 1 on #135: a fresh-session resume that never returned left its folder behind.
+        runner = self.approved()
+        sandbox = HostSandbox(self.bin)
+        self.switch("limit-worker")
+        with mock.patch("builder.sandbox.secrets.keychain", return_value="token"), \
+                mock.patch("builder.pause.RESUME_BYTES", 0):
+            self.run_jobs(runner, sandbox)
+            with mock.patch("builder.runner.launch", side_effect=OSError("Docker is not running")), \
+                    self.assertRaises(OSError):
+                self.run_jobs(runner, sandbox, clock=Clock(local(16)))
+            self.assertIn("paused", runner.state()["active"])
+            result = self.run_jobs(runner, sandbox, clock=Clock(local(16)))
+        self.assertEqual(result["status"], "complete", result)
+
+    def test_an_exploratory_session_stopped_on_a_limit_runs_again_before_the_review(self):
+        # Review round 1 on #135: the resumed run went straight to the review.
+        runner = self.approved()
+        sessions = []
+
+        def explore(runner, brain, launcher, trust_host, state=None):
+            sessions.append(brain.name)
+            if len(sessions) == 1:
+                raise LimitReached({"reason": "limit_hit", "account": "claude", "limit": "session",
+                                    "resets_at": local(15, 45).isoformat(), "message": "QA stopped on the limit"})
+            return {}
+
+        with mock.patch("builder.exploratory.why_not", return_value=None), \
+                mock.patch("builder.exploratory.explore", side_effect=explore):
+            result = self.run_jobs(runner, explore=True)
+            self.assertEqual(result["status"], "paused_for_limits")
+            self.assertEqual(runner.state()["active"]["paused"]["stage"], "explore")
+            self.assertEqual(self.run_jobs(runner, explore=True)["status"], "paused_for_limits")  # before the reset
+            result = self.run_jobs(runner, clock=Clock(local(16)), explore=True)
+        self.assertEqual(result["status"], "complete", result)
+        self.assertEqual(len(sessions), 2)
+        self.assertEqual(result["attempts"][0]["review"]["verdict"], "approve")
+
+    def test_a_kept_session_is_pruned_to_its_transcripts_before_it_resumes(self):
+        runner = self.approved()
+        sandbox = HostSandbox(self.bin)
+        self.switch("limit-worker")
+        with mock.patch("builder.sandbox.secrets.keychain", return_value="token"):
+            self.run_jobs(runner, sandbox)
+            folder = runner.root / runner.state()["active"]["paused"]["session"]["folder"]
+            (folder / "settings.json").write_text('{"hooks": {}}')
+            (folder / "agents").mkdir()
+            result = self.run_jobs(runner, sandbox, clock=Clock(local(16)))
+        self.assertEqual(result["status"], "complete", result)
+        self.assertIn("--resume", self.worker_calls()[-1]["argv"])
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["projects"])
+
     def test_a_changed_plan_digest_is_never_resumed(self):
         runner = self.approved()
         self.switch("limit-worker")
@@ -484,6 +559,15 @@ class PlanningRoundTests(LimitRunBase):
         self.assertEqual(result["changed"], ["plan/design/one.md", "plan/design/two.md"])
         last = self.worker_calls()[-1]
         self.assertEqual(last["argv"][last["argv"].index("--resume") + 1], meta["session"])
+
+    def test_a_kept_design_round_is_dropped_when_the_owner_gives_a_new_task(self):
+        self.switch("limit-worker")
+        with self.assertRaises(LimitReached):
+            self.design(task="Direction A")
+        result = self.design(task="Direction B")
+        self.assertEqual(result["changed"], ["plan/design/one.md", "plan/design/two.md"])
+        self.assertNotIn("continuing", self.worker_calls()[-1]["prompt"])
+        self.assertIn("Direction B", self.worker_calls()[-1]["prompt"])
 
     def test_a_kept_round_is_dropped_when_the_plan_changed_since(self):
         self.switch("limit-worker")

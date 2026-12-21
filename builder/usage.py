@@ -174,7 +174,8 @@ def readings_of(rows, account):
 def marked_pairs(rows, account):
     """(before, after) for each marked pair: a ``before`` reading followed directly, with no other
     reading of the account between, by the same run's ``after`` reading."""
-    readings = readings_of(rows, account)
+    # A limit hit's reading (P5-T9) is not an observation the owner took: it never splits a pair.
+    readings = [row for row in readings_of(rows, account) if row.get("source") != "limit"]
     return [(before, after) for before, after in itertools.pairwise(readings)
             if before.get("mark") == "before" and after.get("mark") == "after"
             and before.get("run") and before.get("run") == after.get("run")]

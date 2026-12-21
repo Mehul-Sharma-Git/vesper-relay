@@ -8,6 +8,7 @@ from pathlib import Path
 from builder.brains import ADAPTERS, LEGACY, Selection, legacy, load_settings
 from builder.contracts import BuilderError, read_json, require
 from builder.learning import record
+from builder.pause import LimitReached
 from builder.providers import check_launcher
 from builder.runner import Runner
 from builder.sandbox import BACKENDS, backend
@@ -242,6 +243,11 @@ def main():
             return int(not result["passed"])
         return int(result.get("outcome") in ("rejected", "awaiting_decision")
                    or result.get("status") in ("blocked", "awaiting_decision"))
+    except LimitReached as exc:
+        # P5-T9: a review-candidate stopped on a plan limit: no verdict; the candidate stays pending.
+        print(json.dumps({"status": "paused_for_limits", "pause": exc.pause}, indent=2, ensure_ascii=False))
+        print(f"builder: {exc}", file=sys.stderr)
+        return 3
     except (BuilderError, OSError, UnicodeError) as exc:
         print(f"builder: {exc}", file=sys.stderr)
         return 2
