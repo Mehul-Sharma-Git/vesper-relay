@@ -363,7 +363,7 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   through review loops (the smokes test Vesper; widening `defects.json`'s `must_say` words to the ways a
   real catch is phrased, and raising the critique smoke's budget, `review_max_turns` and `review_timeout`
   in `manifest.json` to what a traced critique measures, within the loader's caps (1800 s, 100
-  turns), stated in the PR with each added `must_say` word and the finding text that needed it, are allowed; the plan and gates are not touched); add a third-party import.
+  turns) and with `budget.wall_seconds` kept at or above the timeouts, stated in the PR with each added `must_say` word and the finding text that needed it, are allowed; the plan and gates are not touched); add a third-party import.
 - **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
   citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
   "none" entry without a matching blocking finding is refused; an attested report with a bad trace is refused before the confirmation and spends nothing, and
