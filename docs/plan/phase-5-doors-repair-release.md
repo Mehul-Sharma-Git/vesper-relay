@@ -315,30 +315,38 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   (P5-T22a on Sonnet and Opus, its rerun on the fixed fixture, P5-T9's run on Opus): D1 (no gate runs the
   served app, so seed chrome or a missing dark theme passes) and D2 (only Add is probed for busy writes).
   Both are `gate-adequacy` gaps: the plan's promise is there, the gate code that would check it is not,
-  and the critique reads the promise and the gate's name without opening the gate. P5-T13 ends the
+  and the critique appears to read the promise and the gate's name without tracing the gate code. P5-T13 ends the
   critique loop after two fix rounds, so a critique blind to such gaps passes them to the owner unseen.
 - **Read first:** `builder/planning.py` (`review_plan`, its critique prompt, `plan_report_schema`,
-  the finding checks), `builder/review_gate.py` (`CATEGORIES`, `category_schema`), the reviewer's role,
-  skills and knowledge in `builder/team.py` and its pack, `builder/smoke.py` (the `critique` stage and its
-  judgements), `bench/fixtures/pocket-todo/critique/` (`gaps.patch`, `defects.json`), findings 47, 92 and 111.
+  `validate_critique`, `attach_critique`), `builder/review_gate.py` (`CATEGORIES`, `category_schema`),
+  `builder/team.py` and `builder/contracts.py` (what goes into the approved digest: `freeze_team`, the
+  reviewer's profile and the knowledge tree), `builder/smoke.py` (the `critique` stage and its
+  judgements), `builder/smoke_jobs.py` and `bench/fixtures/README.md` (the fixtures' recorded approvals),
+  `bench/fixtures/pocket-todo/critique/` (`gaps.patch`, `defects.json`), findings 47, 92 and 111.
 - **Change:**
-  1. **A trace in every critique.** The critique's report gains a trace: for each requirement and each
-     recorded decision that a gate should check, the gate (check id), the file and line in `checks/` or the
-     gate command that asserts it, and what that line asserts, quoted; or "none". The prompt tells the
-     reviewer to read the gate code for each entry, not the plan's description of it.
-  2. **Vesper checks the trace.** `review_plan` refuses a report whose trace leaves out a requirement, or
-     cites a check id the contract lacks or a file and line the packet does not hold. A trace entry of
-     "none", or one whose quoted line does not assert the promise, is a blocking finding with category
-     `correctness`, named a gate-adequacy gap in its scenario.
-  3. **The reviewer's skill.** The reviewer's pack gets a short skill on tracing a promise to its
-     assertion (what counts: a line that would fail when the promise is broken; what does not: a gate's
-     name, a comment, a test-strategy sentence).
-- **Do not:** add a finding category; weaken finding 47's proportionality rules (a gate gap blocks only for
+  1. **A trace in every new critique.** The critique's report gains a trace, in `plan_report_schema` as
+     well as the prompt: one entry per promise, a promise being each checkable clause of a requirement,
+     each state or failure path the design spec or the contract promises, and each recorded decision a
+     gate should check. An entry names the requirement it belongs to, the gate (check id), the file and
+     line in `checks/` or the gate command that asserts it, and that line quoted; or "none".
+  2. **The rule lives in the critique prompt.** The prompt (in `review_plan`, not a reviewer skill or a
+     knowledge-pack file, so the fixtures' approved digests do not move) says how to trace: read the gate
+     code for each promise, not the plan's description of it; what counts is a line that fails when the
+     promise is broken, not a gate's name, a comment or a test-strategy sentence.
+  3. **Vesper checks the trace of a new report.** `review_plan` refuses a new report whose trace leaves out
+     a requirement id, cites a check id the contract lacks, cites a file and line the packet does not hold,
+     or quotes text that is not on that line. A "none" entry without a blocking finding for it, category
+     `correctness` and named a gate-adequacy gap in its scenario, is refused too. A recorded critique
+     receipt checked by `attach_critique` (P4-G's, the fixtures') is not held to the trace.
+- **Do not:** move either fixture's approved digest (no change to the reviewer's profile, skills or the
+  knowledge tree; P5-T22b's job smokes start only from the owner's recorded approvals); refuse a recorded
+  critique receipt for lacking a trace; add a finding category; weaken finding 47's proportionality rules (a gate gap blocks only for
   a requirement with no assertion or a plausible mistake by a competent engineer); fix the fixture's plan
   through review loops (the smokes test Vesper); add a third-party import.
-- **Acceptance:** unit tests: a report without the trace, with a requirement missing from it, or citing a
-  check or line the packet lacks is refused; a "none" entry without a matching blocking finding is
-  refused. Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2), its
+- **Acceptance:** unit tests: a new report without the trace, with a requirement id missing from it,
+  citing a check or line the packet lacks, or quoting text that is not on the cited line is refused; a
+  "none" entry without a matching blocking finding is refused; a recorded receipt without a trace still
+  attaches; both fixtures still give their approved digests (`tests/test_smoke_jobs.py`). Live: `vesper smoke critique --brain top` on `pocket-todo` passes (it raises D1 and D2), its
   result in the PR (README, "Each task's own smoke").
 
 ## Planning inside Vesper (P5-T12, P5-T13)
