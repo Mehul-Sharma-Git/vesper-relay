@@ -489,6 +489,7 @@ def keep_refused(runner, role, workspace, names):
         source = workspace / name.rstrip("/")
         parts = source.relative_to(workspace).parts
         if any((workspace.joinpath(*parts[:index])).is_symlink() for index in range(1, len(parts) + 1)):
+            skipped.append(f"{name} (a link, never followed)")
             continue  # never read through a link the round made
         if not source.exists():
             continue
@@ -521,7 +522,7 @@ def keep_refused(runner, role, workspace, names):
                 continue
             kept += size
     if skipped:
-        (folder / "not-kept.txt").write_text("Too large or unreadable to keep (refused, not copied):\n" + "\n".join(skipped) + "\n",
+        (folder / "not-kept.txt").write_text("Not kept (refused, not copied: too large, unreadable or a link):\n" + "\n".join(skipped) + "\n",
                                              encoding="utf-8")
     return folder.relative_to(runner.root).as_posix()
 

@@ -836,6 +836,10 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             limits.stop_round(runner, brain, "designer", directory, code, log, session, inputs, timeout, what)
             keep = False
             said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
+            if code != 0 and fixes:  # a failed fix call never costs the round's earlier work
+                keep = True
+                limits.keep_refused_round(runner, brain, "designer", directory, log, session, inputs,
+                                          f"- The fix call exited {code}: {said[-1500:]}", what)
             require(code == 0, f"Designer brain {brain.name} exited {code}\n{said[-3500:]}")
             drop_python_caches(workspace)
             # P5-T10 (finding 86): the checks review runs, before anything is copied; the designer fixes
@@ -854,7 +858,7 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
             fixes += 1
             prompt, session = limits.fix_call(runner, brain, launcher, directory, first, session, log, listed,
                                               ("plan",))
-            log = directory / f"designer-fix-{fixes}.log"
+            log = directory / f"designer-fix-{fixes}-{uuid4().hex[:6]}.log"
         # P5-T10 (finding 85): only plan/design/ and plan/design.json are copied; every other change is
         # refused, named, and kept for the owner, and never costs the rest of the round.
         try:
@@ -887,7 +891,9 @@ def draft_design(runner, brain, launcher, trust_host, timeout=900, task=None, se
     ran = granted(brain, "worker", servers) if isinstance(launcher, Sandbox) else ()
     result = {"role": "designer", "brain": brain.name, "changed": changed, "mcp": [server.name for server in ran],
               "report": said[-DRAFT_LIMIT:], "fixes": fixes,
-              "next": "Run review to see what changed on the plan sheet, then show the owner the renders"
+              "next": ("Show the owner the sketches and ask for a pick (review passes once the chosen direction "
+                       "is drawn)" if drawn else
+                       "Run review to see what changed on the plan sheet, then show the owner the renders")
               if any(designed(path.rstrip("/")) for path in touched) else "The designer changed nothing"}
     if refused:
         result.update(refused=refused, refused_kept=refused_kept)

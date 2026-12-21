@@ -78,6 +78,9 @@ if first:
 for words, files in spec.get('fixes', []):
     if not first and words in prompt:
         write(files)
+if not first and spec.get('fail_later'):
+    print('the fix call crashed', file=sys.stderr)
+    raise SystemExit(1)
 print(json.dumps({'type': 'result', 'result': 'Drafted [verified: rendered them].'}))
 """
 
@@ -475,6 +478,17 @@ class ShapeTests(test_design.Base):
                                      task="Redraw: none fits yet")
         self.assertIn("plan/design/directions/Board/wireframe.html", result["changed"])
         self.assertEqual(result["fixes"], 0)
+
+    def test_a_fix_call_that_fails_keeps_the_round(self):
+        # Round 5 of review: a failed fix call deleted the round's earlier work.
+        self.drawn()
+        brief = {**test_design.BRIEF, "sites_loved": "linear.app"}
+        stand_in_writer(self, {"files": round_two_files(**{"plan/design/brief.json": json.dumps(brief)}),
+                               "fail_later": True})
+        with self.assertRaisesRegex(BuilderError, "fix call exited 1"):
+            design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+        kept = self.runner.control / "rounds" / "designer" / "workspace" / "plan" / "design" / "brief.json"
+        self.assertEqual(json.loads(kept.read_text()), brief)
 
     def test_only_folders_under_directions_count_as_directions(self):
         test_design.write_design(self.root)
