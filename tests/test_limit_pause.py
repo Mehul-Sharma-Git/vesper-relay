@@ -178,9 +178,14 @@ class LimitTextTests(unittest.TestCase):
                          ("week", datetime(2026, 12, 24, 17, 0).astimezone().astimezone(UTC)))
         hit = self.hit(self.result("You've hit your session limit"))
         self.assertEqual((hit.limit, hit.resets_at), ("session", None))
-        # The wording of Claude Code's own /usage (2.1.352): a date with "at" and an IANA zone.
-        hit = self.hit(self.result("You've hit your weekly limit · resets Dec 25 at 10:30pm (Asia/Calcutta)"))
-        self.assertEqual((hit.limit, hit.resets_at), ("week", datetime(2026, 12, 25, 17, 0, tzinfo=UTC)))
+        # The wording of Claude Code's own /usage (2.1.352): a date with "at" and an IANA zone. A Mac names
+        # the old Asia/Calcutta, which Linux may lack (Ubuntu's tzdata-legacy): it is read as Asia/Kolkata.
+        for zone in ("Asia/Kolkata", "Asia/Calcutta"):
+            hit = self.hit(self.result(f"You've hit your weekly limit · resets Dec 25 at 10:30pm ({zone})"))
+            self.assertEqual((hit.limit, hit.resets_at), ("week", datetime(2026, 12, 25, 17, 0, tzinfo=UTC)), zone)
+        # A zone this machine cannot load gives no reset time, never a guess in local time.
+        hit = self.hit(self.result("You've hit your session limit · resets 3pm (Mars/Olympus_Mons)"))
+        self.assertEqual((hit.limit, hit.resets_at), ("session", None))
 
     def test_claude_code_ignores_other_failures_and_a_quoted_limit(self):
         self.assertIsNone(self.hit(self.result("Error: max turns reached")))

@@ -72,17 +72,32 @@ RESETS = re.compile(r"resets\s+(?:(?P<month>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2})
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
 
+# Old zone names a Mac still uses (Claude Code prints the system's own, e.g. "Asia/Calcutta"), which
+# Linux distributions moved to a separate package (Ubuntu's tzdata-legacy): their current names.
+LEGACY_ZONES = {"Asia/Calcutta": "Asia/Kolkata", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu",
+                "Asia/Rangoon": "Asia/Yangon", "Asia/Dacca": "Asia/Dhaka", "Europe/Kiev": "Europe/Kyiv",
+                "America/Buenos_Aires": "America/Argentina/Buenos_Aires", "Pacific/Truk": "Pacific/Chuuk",
+                "US/Eastern": "America/New_York", "US/Central": "America/Chicago", "US/Mountain": "America/Denver",
+                "US/Pacific": "America/Los_Angeles", "US/Alaska": "America/Anchorage", "US/Hawaii": "Pacific/Honolulu"}
+UNKNOWN_ZONE = object()
+
+
 def zone_of(name, now):
-    """The time zone a limit message names: UTC, an IANA name, else this machine's local zone."""
-    if name and name.strip().upper() in ("UTC", "GMT"):
+    """The time zone a limit message names: UTC, an IANA name (an old name by its current one), this
+    machine's local zone when it names none, or UNKNOWN_ZONE for a name this machine cannot load (then
+    the reset time is unknown, never guessed as local time)."""
+    if not name:
+        return now.astimezone().tzinfo
+    name = name.strip()
+    if name.upper() in ("UTC", "GMT"):
         return UTC
-    if name:
+    from zoneinfo import ZoneInfo
+    for candidate in dict.fromkeys((name, LEGACY_ZONES.get(name, name))):
         try:
-            from zoneinfo import ZoneInfo
-            return ZoneInfo(name.strip())
+            return ZoneInfo(candidate)
         except (ValueError, KeyError, OSError):
-            pass
-    return now.astimezone().tzinfo
+            continue
+    return UNKNOWN_ZONE
 
 
 def reset_time(text, now):
@@ -99,6 +114,8 @@ def reset_time(text, now):
     if hour > 23 or minute > 59:
         return None
     zone = zone_of(match["zone"], now)
+    if zone is UNKNOWN_ZONE:
+        return None
     here = now.astimezone(zone)
     try:
         if match["month"]:
