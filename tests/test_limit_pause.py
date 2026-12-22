@@ -491,6 +491,7 @@ class RunPauseTests(LimitRunBase):
         self.assertEqual(result["status"], "complete")
         self.assertEqual(len(self.worker_calls()), 1)
         self.assertEqual(result["attempts"][0]["review"]["verdict"], "approve")
+        self.assertIsNone(runner.run_clock)  # the run's (fake) clock does not outlive the run
 
     def test_run_wait_sleeps_until_the_reset_and_continues(self):
         runner = self.approved()
