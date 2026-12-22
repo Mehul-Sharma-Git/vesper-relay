@@ -296,7 +296,8 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | todo |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
 | P5-T25 | The critique traces each promise to the gate that checks it (finding 111; owner, 21 Dec 2026) | P5-T22a | M | todo |
-| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25 | L | todo |
+| P5-T26 | A review that returns no usable report is launched once more (finding 118; owner, 22 Dec 2026) | P5-T9 | S | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25, P5-T26 | L | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
 | P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
 | P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P4-G, P5-T13 | S | todo |
@@ -312,5 +313,5 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T5 | Design bench with blind owner rating | P5-T4 | M | todo |
 | P5-T7 | Each brain's model chosen explicitly for a real project | P4-G, P4-T12 | M | todo |
 | P5-T8 | Deploy and wire the hosted app (facilitated, human-confirmed) | P2-T2, P4-G, P4-T6, P4-T7, P4-T8, P4-T11 | L | todo |
-| P5-G | Phase 5 gate (the lighter rules of P5-T23) | P4-G, P5-T1..T5, P5-T7..T25 | M | todo |
+| P5-G | Phase 5 gate (the lighter rules of P5-T23) | P4-G, P5-T1..T5, P5-T7..T26 | M | todo |
 | P5-T6 | Release candidates, permission ladder, SETUP.md, v1.0 | P5-T3, P5-T5, P5-T7, P5-T8, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18, P5-T19, P5-T20, P5-T21, P5-G | M | todo |
