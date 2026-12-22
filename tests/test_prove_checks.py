@@ -524,14 +524,15 @@ class DraftChecksTests(unittest.TestCase):
             self.assertIn(words, brief)
         self.assertNotIn("known-good/", brief)
 
-    def test_a_draft_that_edits_the_seed_is_refused_and_changes_nothing(self):
+    def test_a_draft_that_edits_the_seed_keeps_its_checks_and_refuses_only_the_seed(self):
+        # P5-T10 (finding 85): the out-of-scope edit is refused and kept for the owner; the rest is copied.
         (self.root / "seed" / "server.py").write_text(SEED)
         self.stand_in(touch_seed=True)
-        before = inventory(self.root / "checks")
-        with self.assertRaisesRegex(BuilderError, "seed"):
-            qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
-        self.assertEqual(inventory(self.root / "checks"), before)
+        result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        self.assertEqual(result["refused"], ["seed/server.py"])
+        self.assertEqual(result["changed"], ["checks/_broken/G/change.patch", "checks/test-strategy.md"])
         self.assertEqual((self.root / "seed" / "server.py").read_text(), SEED)
+        self.assertEqual((self.root / result["refused_kept"] / "seed" / "server.py").read_text(), "changed")
 
     def known_good(self):
         tree = Path(self.temp.name) / "solution"
@@ -553,15 +554,15 @@ class DraftChecksTests(unittest.TestCase):
         self.assertEqual((bin_dir / "seen-known-good.txt").read_text(), SEED + "# the built product\n")
         self.assertFalse((self.root / "known-good").exists())
 
-    def test_a_draft_that_edits_the_known_good_tree_is_refused_and_changes_nothing(self):
+    def test_a_draft_that_edits_the_known_good_tree_keeps_its_checks_and_refuses_only_that_edit(self):
         (self.root / "seed" / "server.py").write_text(SEED)
         tree = self.known_good()
         self.stand_in(touch_known_good=True)
-        before = inventory(self.root / "checks")
-        with self.assertRaisesRegex(BuilderError, "known-good"):
-            qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
-        self.assertEqual(inventory(self.root / "checks"), before)
+        result = qa.draft_checks(self.runner, self.brain(), None, True, timeout=60, known_good=tree)
+        self.assertEqual(result["refused"], ["known-good/server.py"])
+        self.assertIn("checks/test-strategy.md", result["changed"])
         self.assertEqual((tree / "server.py").read_text(), SEED + "# the built product\n")
+        self.assertFalse((self.root / "known-good").exists())
 
     def test_a_known_good_tree_must_be_a_folder_outside_the_run(self):
         self.stand_in()

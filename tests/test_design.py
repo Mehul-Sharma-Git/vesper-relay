@@ -31,7 +31,7 @@ from builder.brains import ADAPTERS, Brain, Selection, arguments, job
 from builder.brains import command as brain_command
 from builder.brains.mcp import BUILTIN, Server, servers_for
 from builder.config import load_config
-from builder.contracts import BuilderError, inventory
+from builder.contracts import BuilderError
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
@@ -271,14 +271,26 @@ HERE = Path(sys.argv[0]).parent
 (HERE / 'brief.md').write_text(sys.stdin.read())
 (HERE / 'layout.txt').write_text(' '.join(sorted(p.name for p in Path('.').iterdir())))
 (HERE / 'kit.txt').write_text(' '.join(sorted(p.name for p in Path('kit').iterdir())))
+# P5-T10: round 1 is sketches only; the stand-in draws two directions that pass its checks.
 Path('plan/design').mkdir(exist_ok=True)
-Path('plan/design/brief.json').write_text('{"adjectives": ["calm", "exact", "warm"]}')
-Path('plan/design.json').write_text('{"chosen": "Ledger"}')
+Path('plan/design/brief.json').write_text(json.dumps(BRIEF))
+Path('plan/design.json').write_text(json.dumps(SKETCH))
+for name in ('Ledger', 'Timeline'):
+    folder = Path('plan/design/directions') / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'wireframe.html').write_text('<!doctype html><p>sketch</p>')
+    for width in (375, 1280):
+        (folder / f'wireframe-{width}-light.png').write_bytes(b'\\x89PNG\\r\\n\\x1a\\n' + bytes(16))
 marker = HERE / 'touch'
 if marker.exists():
     Path(marker.read_text()).write_text('changed')
 print(json.dumps({'type': 'result', 'result': 'Drafted three directions [verified: rendered them].'}))
 """
+SKETCH = {key: DESIGN[key] for key in ("audience", "primary_task", "representative_content", "avoid")}
+SKETCH["directions"] = [{**item, "interaction": model} for item, model in
+                        zip(DESIGN["directions"], ("Scan a table, act inline", "Scroll one feed"))]
+DESIGNER_STAND_IN = DESIGNER_STAND_IN.replace("json.dumps(BRIEF)", repr(json.dumps(BRIEF))).replace(
+    "json.dumps(SKETCH)", repr(json.dumps(SKETCH)))
 
 
 class DraftDesignTests(Base):
@@ -304,10 +316,11 @@ class DraftDesignTests(Base):
         result = design.draft_design(self.runner, self.brain(), None, True, timeout=60,
                                      task="Round 1: three directions")
         self.assertEqual(result["role"], "designer")
-        self.assertEqual(result["changed"], ["plan/design.json", "plan/design/brief.json"])
+        self.assertEqual(result["changed"][:3], ["plan/design.json", "plan/design/brief.json",
+                                                 "plan/design/directions/Ledger/wireframe-1280-light.png"])
         self.assertIn("Drafted three directions", result["report"])
         self.assertTrue((self.root / "plan" / "design" / "brief.json").is_file())
-        self.assertEqual(json.loads((self.root / "plan" / "design.json").read_text()), {"chosen": "Ledger"})
+        self.assertEqual(json.loads((self.root / "plan" / "design.json").read_text()), SKETCH)
         prompt = (bin_dir / "brief.md").read_text()
         for words in ("# Product designer", "plan/design/", "tokens.json", "kit/sketch.py", "kit/render.py",
                       "Round 1: three directions", "seed/ is read-only"):
@@ -318,21 +331,27 @@ class DraftDesignTests(Base):
         self.assertFalse((self.root / "kit").exists())
         # On the host no MCP server starts, so none is reported (PR #87's note).
         from builder.brains.mcp import BUILTIN
+        shutil.rmtree(self.root / "plan" / "design")  # round 1 again
+        (self.root / "plan" / "design.json").unlink()
         hosted = design.draft_design(self.runner, self.brain(), None, True, timeout=60,
                                      servers=(BUILTIN["shadcn"],))
         self.assertEqual(hosted["mcp"], [])
 
-    def test_a_draft_outside_plan_design_is_refused_and_changes_nothing(self):
+    def test_a_draft_outside_plan_design_is_refused_and_the_rest_is_kept(self):
+        # P5-T10 (finding 85): only the out-of-scope edit is refused (named, kept for the owner).
         (self.root / "seed" / "app.js").write_text("export {};\n")
-        for target, words in (("plan/contract.json", "contract.json"), ("seed/app.js", "seed"),
-                              ("kit/sketch.py", "kit")):
+        contract = (self.root / "plan" / "contract.json").read_text()
+        for target in ("plan/contract.json", "seed/app.js", "kit/sketch.py"):
             with self.subTest(target=target):
+                shutil.rmtree(self.root / "plan" / "design", ignore_errors=True)
+                (self.root / "plan" / "design.json").unlink(missing_ok=True)
                 self.stand_in(touch=target)
-                before = inventory(self.root / "plan")
-                with self.assertRaisesRegex(BuilderError, words):
-                    design.draft_design(self.runner, self.brain(), None, True, timeout=60)
-                self.assertEqual(inventory(self.root / "plan"), before)
+                result = design.draft_design(self.runner, self.brain(), None, True, timeout=60)
+                self.assertEqual(result["refused"], [target])
+                self.assertIn("plan/design.json", result["changed"])
+                self.assertEqual((self.root / "plan" / "contract.json").read_text(), contract)
                 self.assertEqual((self.root / "seed" / "app.js").read_text(), "export {};\n")
+                self.assertEqual((self.root / result["refused_kept"] / target).read_text(), "changed")
 
     def test_the_designer_is_told_the_shape_validate_design_checks(self):
         # P5-T22a's live design-round smoke: the designer wrote browser_evidence as a list, which

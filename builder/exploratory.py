@@ -287,9 +287,12 @@ def read_report(folder):
     return markdown, data, {check: scripts[check] for check in used}, malformed
 
 
-def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None):
+def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ignore_limits=False, guard=True):
     """One exploratory session on the active tested candidate. Run under the runner's lock.
-    Returns what was found, where the report is, and the add-check command for each proposed check."""
+    Returns what was found, where the report is, and the add-check command for each proposed check.
+    As the `explore` command (no ``state``) the reserve guard checks the session before it starts
+    (P5-T10; ``guard``, and ``ignore_limits`` the owner's override); inside `run` the attempt's guard
+    already counted it."""
     from .brains import launch, tools
     from .decisions import record_exploratory
     from .qa import boundary
@@ -297,6 +300,11 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None):
     from .sandbox import Sandbox
     from .team import profile, render
     require(type(timeout) is int and 1 <= timeout <= 1800, "--timeout must be 1 to 1800 seconds")
+    notes = []
+    if state is None and guard:
+        from .pause import guard as reserve_guard
+        notes = reserve_guard(brain, "worker", "explore", f"The exploratory session (brain {brain.name})",
+                              ignore_limits=ignore_limits)
     state = state if state is not None else runner.state()
     job, attempt, candidate = target(runner, state)
     session = uuid4().hex
@@ -366,7 +374,8 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None):
               "proposed_checks": {item["check"]: item["script"] for item in proposals}}
     attempt.setdefault("exploratory", []).append(record)
     runner.save(state)
-    return {"job": job["id"], "attempt": attempt["id"], "session": session, "report": record["report"],
+    return {**({"limit_notes": notes} if notes else {}),
+            "job": job["id"], "attempt": attempt["id"], "session": session, "report": record["report"],
             "boundary": record["boundary"], "shell": shell, "summary": data["summary"],
             "findings": [{"id": finding_id, **{key: item[key] for key in ("severity", "category", "probe", "path")}}
                          for item, finding_id in zip(data["findings"], ids)],

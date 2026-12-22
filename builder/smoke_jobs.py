@@ -396,7 +396,8 @@ def explore_stage(manifest, folder, call):
         return [judged("variant", False, f"the broken variant never passed its gates: {refused}")]
     try:
         with runner.lock():
-            explore(runner, call.brain, call.launcher, call.trust_host, timeout=inputs.get("timeout", 600))
+            explore(runner, call.brain, call.launcher, call.trust_host, timeout=inputs.get("timeout", 600),
+                    guard=False)  # the smoke's own guard, against its budget, already ran (P5-T10)
     except BuilderError as exc:
         return [judged("variant", True, "the broken variant passed its gates"),
                 judged("session", False, f"the exploratory session failed: {trimmed(exc, 1500)}")]

@@ -482,6 +482,18 @@ change: the owner reviews it, and the plan critique and prove-checks run again.
    (replacement files), plus note.md naming the promise it breaks. It must break the rule, not the
    build, and the check must fail against it.
 4. Hand off with a short summary whose claims carry [verified], [inferred] or [assumed] labels.
+
+A row of plan/planning.json's failure_paths gives items and gates as lists of ids (["R2", "A2"], never
+"R2/A2"), or accept (the reason the owner may accept the risk) in place of gates.
+"""
+# P5-T10 (finding 87): the plan's depth, as review derives it, so QA writes what its role asks at it.
+DEPTH_TASK = """
+This plan's depth is {depth} (Vesper derives it from plan/planning.json and the run's mode: every new
+build is full). Write the checks your role lists for {depth} depth.
+"""
+NO_DEPTH_TASK = """
+This plan's depth cannot be derived yet (plan/planning.json is missing or incomplete). Write the checks
+your role lists for full depth, and say in your hand-off that you assumed it.
 """
 # P5-T22a: the known-good solution the owner names, given to QA so its patches fit the tree
 # prove-checks applies them to (the live qa-draft smoke's patches were against seed/).
@@ -542,16 +554,23 @@ def has_backend_job(plan):
     return isinstance(jobs, list) and any(isinstance(job, dict) and job.get("role") == "backend" for job in jobs)
 
 
-def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=None):
+def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=None, task=None, ignore_limits=False,
+                 guard=True):
     """`draft-checks`: QA writes the checks over a copy of plan/ and checks/ (seed/ read-only), and
     what it changed replaces the run's plan/ and checks/ once the contract still validates.
     ``known_good`` (a tree outside the run) is copied in read-only as known-good/, the base QA writes
-    its variants against, and is never copied back."""
+    its variants against, and is never copied back.
+
+    P5-T10: the reserve guard checks the round before it starts (``guard``; ``ignore_limits`` is the
+    owner's override); QA is told the plan's depth and the owner's note (``task``); a change to seed/,
+    known-good/ or a new top-level entry is refused, named and kept for the owner, and the rest is copied."""
     from .brains import launch
+    from .planning import draft_depth
     from .runner import copy_tree, drop_python_caches, read_tail
     from .team import profile, render
     require(not runner.state_file.exists(), "draft-checks runs before approval; this run is already approved")
     require(type(timeout) is int and 1 <= timeout <= 1800, "--timeout must be 1 to 1800 seconds")
+    require(task is None or (isinstance(task, str) and len(task) <= 8000), "--task is at most 8000 characters")
     areas = ("plan", "checks", "seed")
     for name in areas:
         require((runner.root / name).is_dir(), f"Initialize a project first: {name}/ is missing")
@@ -563,17 +582,24 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         require(known_good != run and run not in known_good.parents and known_good not in run.parents,
                 "The known-good tree must be outside the run folder (a known-good solution)")
     from . import pause as limits
+    notes = limits.guard(brain, "worker", "draft-checks", f"QA's round (brain {brain.name})",
+                         ignore_limits=ignore_limits) if guard else []
     runner.control.mkdir(mode=0o700, exist_ok=True)
     originals = {name: inventory(runner.root / name) for name in areas}
     # P5-T9: a round a plan limit or its time limit stopped is kept and resumed while plan/, checks/ and
     # seed/ are as it started from (and the known-good tree is the same); otherwise it starts afresh.
+    # The owner's note is an input too: a new --task starts a new round.
     inputs = limits.inputs_of(runner, areas) + (":" + fingerprint(inventory(known_good)) if known_good else "")
+    if task and task.strip():
+        inputs += ":" + sha256(task.strip().encode()).hexdigest()
     kept = limits.kept_round(runner, "qa", inputs)
     directory = kept[0] if kept else Path(tempfile.mkdtemp(prefix="draft-checks-", dir=runner.control))
     keep = False
     try:
         workspace = directory / "workspace"
-        prompt = render(profile("qa")) + "\n\n" + DRAFT_TASK
+        depth = draft_depth(runner.root / "plan")
+        prompt = (render(profile("qa")) + "\n\n" + DRAFT_TASK
+                  + (DEPTH_TASK.format(depth=depth) if depth else NO_DEPTH_TASK))
         solution = None
         if kept is None:
             workspace.mkdir()
@@ -588,9 +614,9 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
             if kept is None:
                 os.replace(view, workspace / "known-good")
             else:
+                # A kept round's known-good/ stays as QA left it: an edit there is refused, named and kept
+                # at the end of the round, like any out-of-scope change (P5-T10), never the round lost.
                 shutil.rmtree(view, ignore_errors=True)
-                require(inventory(workspace / "known-good") == solution,
-                        "QA changed known-good/, which is read-only; nothing was copied into the run")
             prompt += KNOWN_GOOD_TASK
         # P4-T3: a build or design run with a frontend job gets Vesper's design gates, which QA
         # finishes like its own checks.
@@ -601,6 +627,8 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
             prompt += GATES_TASK
         if has_backend_job(workspace / "plan"):
             prompt += GO_GATES_TASK
+        if task and task.strip():
+            prompt += "\nThe owner's note for this round:\n" + task.strip() + "\n"
         prompt, session = limits.round_call(runner, brain, launcher, "qa", directory, prompt, kept, ("plan", "checks"))
         log = directory / ("qa.log" if kept is None else f"qa-{uuid4().hex[:8]}.log")
         # QA writes here, so it runs as a worker with the default writer tools (shell only in a
@@ -612,17 +640,29 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
                           f"QA's round (brain {brain.name})")
         keep = False
         said = brain.adapter.summary(read_tail(log, limit=DRAFT_LIMIT))
+        if code != 0 and kept is not None and kept[1].get("reason") == "checks":
+            # The call fixing a kept round's problems failed: keep the round, never lose it (P5-T10).
+            keep = True
+            limits.keep_refused_round(runner, brain, "qa", directory, log, session, inputs,
+                                      kept[1].get("problems") or "", f"QA's round (brain {brain.name})",
+                                      failed=f"exit {code}: {said[-1500:]}")
         require(code == 0, f"QA brain {brain.name} exited {code}\n{said[-3500:]}")
         drop_python_caches(workspace)
-        expected = sorted((*areas, "known-good") if solution is not None else areas)
-        require(sorted(path.name for path in workspace.iterdir()) == expected,
-                "QA may change only plan/ and checks/: it added top-level entries")
-        require(inventory(workspace / "seed") == originals["seed"],
-                "QA changed seed/, which is read-only; nothing was copied into the run")
-        require(solution is None or inventory(workspace / "known-good") == solution,
-                "QA changed known-good/, which is read-only; nothing was copied into the run")
-        drafted = {name: inventory(workspace / name) for name in ("plan", "checks")}
-        reviewed_contract(workspace / "plan", drafted["plan"], drafted["checks"])
+        # P5-T10 (finding 85): a change outside plan/ and checks/ is refused and kept for the owner; the
+        # rest of the round is still copied.
+        allowed = (*areas, "known-good") if solution is not None else areas
+        refused = sorted(limits.area_changes(originals["seed"], workspace / "seed", "seed/")
+                         + (limits.area_changes(solution, workspace / "known-good", "known-good/")
+                            if solution is not None else [])
+                         + limits.extra_entries(workspace, allowed))
+        try:
+            drafted = {name: limits.tree(workspace / name) for name in ("plan", "checks")}
+            require(drafted["plan"], "QA removed plan/")
+            reviewed_contract(workspace / "plan", drafted["plan"], drafted["checks"])
+        except (BuilderError, OSError) as exc:  # kept, never lost: the next round resumes it with the problem
+            keep = True
+            limits.keep_refused_round(runner, brain, "qa", directory, log, session, inputs, f"- {exc}",
+                                      f"QA's round (brain {brain.name})")
         changed = sorted(f"{area}/{path}" for area in drafted
                          for path in originals[area].keys() | drafted[area].keys()
                          if originals[area].get(path) != drafted[area].get(path)
@@ -630,12 +670,16 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
         for area in drafted:
             require(inventory(runner.root / area) == originals[area],
                     f"{area}/ changed in the run while QA drafted; nothing was copied")
+        refused_kept = limits.keep_refused(runner, "qa", workspace, refused)
         if changed:
             for area, draft in drafted.items():
                 if originals[area] == draft:
                     continue
                 staged = directory / ("staged-" + area)
-                copy_tree(workspace / area, staged)
+                if (workspace / area).is_dir():
+                    copy_tree(workspace / area, staged)
+                else:
+                    staged.mkdir()
                 require(inventory(staged) == draft, "The draft changed while it was copied")
                 old = directory / ("old-" + area)
                 os.replace(runner.root / area, old)
@@ -643,9 +687,16 @@ def draft_checks(runner, brain, launcher, trust_host, timeout=600, known_good=No
     finally:
         if not keep:
             shutil.rmtree(directory, ignore_errors=True)
-    return {"role": "qa", "brain": brain.name, "changed": changed, "report": said[-DRAFT_LIMIT:],
-            "next": "Run review to see what changed on the plan sheet, then review-plan and prove-checks"
-            if changed else "QA changed nothing"}
+    result = {"role": "qa", "brain": brain.name, "changed": changed, "report": said[-DRAFT_LIMIT:], "depth": depth,
+              "next": "Run review to see what changed on the plan sheet, then review-plan and prove-checks"
+              if changed else "QA changed nothing"}
+    if refused:
+        result.update(refused=refused, refused_kept=refused_kept)
+        result["next"] += (f". Refused and not copied (outside plan/ and checks/): {', '.join(refused)}; what QA "
+                           f"wrote there is kept in {refused_kept}")
+    if notes:
+        result["limit_notes"] = notes
+    return result
 
 
 __all__ = ["apply_patch", "approval_proof", "draft_checks", "prove", "prove_tree", "sheet_lines", "variants"]

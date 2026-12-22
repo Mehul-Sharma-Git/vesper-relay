@@ -41,6 +41,12 @@ LOG_LIMIT = 200_000
 ROUNDS = "rounds"  # kept planning rounds, under the run's control folder
 RESUME_PROMPT = ("The plan limit has reset; continue the task where you stopped. Your files are as you left "
                  "them. Finish the task exactly as first asked, then hand off as instructed.\n")
+# P5-T10: a round whose files Vesper's checks refused is kept, and resumed with what to fix.
+CHECKS_PROMPT = ("Vesper checked your files and refused them; nothing was copied into the run yet. Fix each "
+                 "problem below in your files, keep everything else, then hand off as instructed.\n\n{problems}\n")
+REFUSED = "refused"  # under ROUNDS: what a round changed outside its scope, kept for the owner
+REFUSED_FILE_LIMIT = 5_000_000  # a larger refused file is named in not-kept.txt, not copied
+REFUSED_LIMIT = 50_000_000  # the most a round's refused files take; the rest is named, not copied
 
 
 class LimitReached(BuilderError):
@@ -123,6 +129,37 @@ def hit(brain, code, log, what, now=None, job=None, attempt=None):
     pause = pause_for(brain, limit, what, now, job, attempt)
     record_hit(brain, limit, now, pause["resets_at"])
     return pause
+
+
+def guard(brain, kind, name, what, *, ignore_limits=False, reserve=None, now=None, can_wait=True):
+    """P5-T10 (finding 84): the reserve guard before a planning-stage writer starts (``draft-design``,
+    ``draft-checks``, ``review-plan``, ``explore``, ``spike``), as before an attempt: its one call (``kind``
+    worker or reviewer, on ``brain``) is projected, and when that would cross the reserve nothing starts
+    and LimitReached carries the guard's pause, which ``--wait`` sleeps out like a limit hit. Returns the
+    guard's notes (no reading, uncalibrated, over the reserve with ``ignore_limits``)."""
+    from . import usage
+    if reserve is None:
+        from .brains import load_settings
+        try:
+            reserve = load_settings().get("limits.reserve_percent", 25)
+        except BuilderError:
+            reserve = 25
+    now = now or datetime.now(UTC)
+    pause, notes = usage.check_calls(name, name, [(kind, brain, 1)], usage.entries(), reserve=reserve, now=now,
+                                     ignore_limits=ignore_limits)
+    if pause is None:
+        return notes
+    local = pause["resets_at_local"]
+    wait = ", or add --wait to sleep until then" if can_wait else ""
+    resume = (f"run the same command again after {local} (local time){wait}"
+              if local else "record a new plan reading (vesper usage record) once the window has reset, then run "
+                            f"the same command again{', or add --wait' if can_wait else ''}")
+    message = (f"{what} did not start: the {pause['account']} {pause['limit']} usage would reach "
+               f"{pause['projected']}% (limit {pause['threshold']}% with your reserve); {resume}. Pass "
+               "--ignore-limits to start it anyway")
+    raise LimitReached({"reason": "reserve", "job": None, "stage": name,
+                        "at": now.astimezone(UTC).isoformat(timespec="seconds"), **pause, "resume": resume,
+                        "message": message})
 
 
 def not_yet(pause, now):
@@ -313,39 +350,85 @@ def keep_round(runner, role, directory, record):
 
 def round_call(runner, brain, launcher, role, directory, prompt, kept, areas):
     """(prompt, session) for a planning round: a kept round resumes its session when it can, else a
-    fresh session gets the kept work; a new round starts a fresh session (in a sandbox only)."""
+    fresh session gets the kept work; a new round starts a fresh session (in a sandbox only). A round
+    kept because Vesper's checks refused its files (P5-T10) resumes with the problems to fix."""
     from .sandbox import Sandbox
     sandboxed = isinstance(launcher, Sandbox)
     if kept is not None:
         record = kept[1]
+        fix = CHECKS_PROMPT.format(problems=record.get("problems") or "") if record.get("reason") == "checks" else None
         session = resumable(brain, {"id": record.get("session"), "folder": record.get("session_folder"),
                                     "adapter": record.get("adapter")}, sandboxed)
         if session is not None:
-            return RESUME_PROMPT, session
+            return fix or RESUME_PROMPT, session
         changed, diffs = [], []
         for area in areas:
             paths, diff = changes(runner.root / area, Path(directory) / "workspace" / area, prefix=area + "/")
             changed += paths
             diffs.append(diff)
         prompt = continuation(prompt, changed, "".join(diffs)[:DIFF_LIMIT], record.get("summary"))
+        if fix:
+            prompt += "\n" + fix
     return prompt, new_session(brain, directory) if sandboxed else None
+
+
+def fix_call(runner, brain, launcher, directory, prompt, session, log, problems, areas):
+    """(prompt, session) for the call that fixes the problems Vesper's checks found at the end of a round
+    (P5-T10): the same session resumed with the problems when it can (P5-T9), else a fresh session given
+    the round's work so far and the problems."""
+    from .runner import read_tail
+    from .sandbox import Sandbox
+    sandboxed = isinstance(launcher, Sandbox)
+    fix = CHECKS_PROMPT.format(problems=problems)
+    if session is not None:
+        again = resumable(brain, {"id": reported_session(brain, session, log), "folder": str(session.folder),
+                                  "adapter": brain.adapter.name}, sandboxed)
+        if again is not None:
+            return fix, again
+    said = brain.adapter.summary(read_tail(Path(log), limit=LOG_LIMIT)) if Path(log).is_file() else ""
+    changed, diffs = [], []
+    for area in areas:
+        paths, diff = changes(runner.root / area, Path(directory) / "workspace" / area, prefix=area + "/")
+        changed += paths
+        diffs.append(diff)
+    return (continuation(prompt, changed, "".join(diffs)[:DIFF_LIMIT], said) + "\n" + fix,
+            new_session(brain, directory) if sandboxed else None)
+
+
+def round_record(runner, brain, role, log, session, inputs, reason, **extra):
+    """What a kept round remembers: its inputs, adapter, session (and its folder once kept) and last words."""
+    from .runner import read_tail
+    said = brain.adapter.summary(read_tail(Path(log), limit=LOG_LIMIT)) if Path(log).is_file() else ""
+    record = {"role": role, "inputs": inputs, "adapter": brain.adapter.name,
+              "session": reported_session(brain, session, log), "summary": said[-SUMMARY_LIMIT:],
+              "session_folder": None, "reason": reason, "at": datetime.now(UTC).isoformat(timespec="seconds"),
+              **extra}
+    if session is not None:
+        record["session_folder"] = str(round_folder(runner, role) / Path(session.folder).name)
+    return record
+
+
+def keep_refused_round(runner, brain, role, directory, log, session, inputs, problems, what, failed=None):
+    """Keep a round whose files still fail Vesper's checks after its fixes (P5-T10), or whose fix call
+    failed (``failed``, what it said), and raise: nothing was copied; the next round resumes it with the
+    problems."""
+    record = round_record(runner, brain, role, log, session, inputs, "checks", problems=problems[:SUMMARY_LIMIT])
+    kept = keep_round(runner, role, directory, record)
+    cause = (f"{what}: the call fixing Vesper's checks failed ({failed})" if failed
+             else f"{what} still fails Vesper's checks")
+    raise BuilderError(f"{cause}, so nothing was copied into the run; its work is kept in "
+                       f"{kept.relative_to(runner.root)}, and the next round resumes it with these problems:\n"
+                       f"{problems}")
 
 
 def stop_round(runner, brain, role, directory, code, log, session, inputs, timeout, what):
     """Keep a round that stopped on a limit (raises LimitReached) or its time limit (raises BuilderError
     naming the kept folder); return None for any other ending."""
-    from .runner import TIMED_OUT, read_tail
+    from .runner import TIMED_OUT
     pause = hit(brain, code, log, what)
     if pause is None and code != TIMED_OUT:
         return
-    said = brain.adapter.summary(read_tail(Path(log), limit=LOG_LIMIT)) if Path(log).is_file() else ""
-    record = {"role": role, "inputs": inputs, "adapter": brain.adapter.name,
-              "session": reported_session(brain, session, log), "summary": said[-SUMMARY_LIMIT:],
-              "session_folder": None, "reason": "limit" if pause else "timeout",
-              "at": datetime.now(UTC).isoformat(timespec="seconds")}
-    folder = round_folder(runner, role)
-    if session is not None:
-        record["session_folder"] = str(folder / Path(session.folder).name)
+    record = round_record(runner, brain, role, log, session, inputs, "limit" if pause else "timeout")
     kept = keep_round(runner, role, directory, record)
     if pause is not None:
         pause = {**pause, "kept": str(kept.relative_to(runner.root))}
@@ -354,4 +437,124 @@ def stop_round(runner, brain, role, directory, code, log, session, inputs, timeo
                        f"{kept.relative_to(runner.root)}, and the next round resumes it")
 
 
-__all__ = ["LimitReached", "hit", "notify", "stopped", "wait_for"]
+# Scope (P5-T10) ------------------------------------------------------------------------------------
+
+def changed_paths(before, after, prefix=""):
+    """The paths whose content, mode or kind differ between two inventories, with ``prefix``: each file,
+    and a folder (with a trailing /) only when no changed path lies below it."""
+    diff = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    named = []
+    for path in diff:
+        if (after.get(path) or before.get(path))[0] is not None:
+            named.append(prefix + path)
+        elif not any(other.startswith(path + "/") for other in diff):
+            named.append(prefix + path + "/")
+    return named
+
+
+def tree(path):
+    """A folder's inventory, or {} when the round removed it."""
+    path = Path(path)
+    return inventory(path) if path.is_dir() and not path.is_symlink() else {}
+
+
+def area_changes(before, path, prefix):
+    """The refused paths of an out-of-scope area (seed/, kit/, known-good/): each changed path, or the
+    area once (``prefix``) when the round removed or replaced it, or left a linked or unsafe path in it
+    that cannot be read as a tree. Never raises for what the round wrote there."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_dir():
+        return [prefix] if before or path.is_symlink() or path.exists() else []
+    try:
+        return changed_paths(before, inventory(path), prefix)
+    except (BuilderError, OSError):  # a linked, unsafe or unreadable path
+        return [prefix]
+
+
+def extra_entries(workspace, allowed):
+    """A round's top-level entries beside its ``allowed`` areas, named as refused paths (a folder once,
+    with a trailing /)."""
+    return [entry.name + "/" if entry.is_dir() and not entry.is_symlink() else entry.name
+            for entry in sorted(Path(workspace).iterdir(), key=lambda item: item.name) if entry.name not in allowed]
+
+
+def keep_refused(runner, role, workspace, names):
+    """Copy what a round left at each refused path (``names``, relative to its workspace; a deletion leaves
+    nothing to copy) into a new folder under the run's kept rounds, for the owner. Returns that folder
+    relative to the run, or None when nothing was refused."""
+    from .runner import copy_file
+    if not names:
+        return None
+    folder = runner.control / ROUNDS / REFUSED / f"{role}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{uuid4().hex[:6]}"
+    folder.mkdir(mode=0o700, parents=True)
+    workspace, kept, skipped = Path(workspace), 0, []
+    for name in names:
+        source = workspace / name.rstrip("/")
+        parts = source.relative_to(workspace).parts
+        if any((workspace.joinpath(*parts[:index])).is_symlink() for index in range(1, len(parts) + 1)):
+            skipped.append(f"{name} (a link, never followed)")
+            continue  # never read through a link the round made
+        if not source.exists():
+            continue
+        if source.is_file():
+            files = [source]
+        else:
+            files = []
+            for folder_path, folders, names_here in os.walk(source, followlinks=False):
+                folders[:] = sorted(item for item in folders if not Path(folder_path, item).is_symlink())
+                files += [Path(folder_path, item) for item in sorted(names_here)
+                          if Path(folder_path, item).is_file() and not Path(folder_path, item).is_symlink()]
+        if source.is_dir():
+            (folder / name.rstrip("/")).mkdir(parents=True, exist_ok=True)
+        for path in files:
+            relative = path.relative_to(workspace).as_posix()
+            try:
+                size = path.stat().st_size
+            except OSError:
+                skipped.append(relative)
+                continue
+            if size > REFUSED_FILE_LIMIT or kept + size > REFUSED_LIMIT:
+                skipped.append(relative)
+                continue
+            target = folder / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                copy_file(path, target)
+            except OSError:  # an unreadable file is named, never the end of the round
+                skipped.append(relative)
+                continue
+            kept += size
+    if skipped:
+        (folder / "not-kept.txt").write_text("Not kept (refused, not copied: too large, unreadable or a link):\n" + "\n".join(skipped) + "\n",
+                                             encoding="utf-8")
+    return folder.relative_to(runner.root).as_posix()
+
+
+def staged_copy(original, draft, staged, before, after, scope):
+    """Build ``staged``: a copy of ``original`` (inventory ``before``) with only the changes of ``draft``
+    (inventory ``after``) at paths ``scope`` accepts. Returns the inventory ``staged`` must have."""
+    from .runner import copy_file, copy_tree
+    copy_tree(original, staged)
+    diff = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path) and scope(path))
+    for path in reversed(diff):  # children before their folder
+        if path in before and (path not in after or (before[path][0] is None) != (after[path][0] is None)):
+            target = staged / path
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target)
+            else:
+                target.unlink(missing_ok=True)
+    for path in diff:  # a folder before its children
+        if path not in after:
+            continue
+        if after[path][0] is None:
+            (staged / path).mkdir(exist_ok=True)
+        else:
+            copy_file(Path(draft) / path, staged / path)
+    for path in reversed(diff):
+        if path in after:
+            os.chmod(staged / path, after[path][1])
+    return {**{path: record for path, record in before.items() if not scope(path)},
+            **{path: record for path, record in after.items() if scope(path)}}
+
+
+__all__ = ["LimitReached", "guard", "hit", "notify", "stopped", "wait_for"]

@@ -596,6 +596,26 @@ def seed_proposals(bundle):
     return manifest(name)["decisions"]
 
 
+def draft_depth(plan):
+    """The depth review will derive for a draft plan (P5-T10, finding 87: QA was never told it), read
+    from plan/intake.json's mode and plan/planning.json's impacts as ``validate_planning`` reads them:
+    full for a build or any material impact, focused for a cross-layer change, else skip. None when
+    planning.json is missing or does not declare every impact yet."""
+    def data(name):
+        try:
+            value = json.loads((Path(plan) / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
+    impact = (data("planning.json") or {}).get("impact")
+    if not (isinstance(impact, dict) and set(impact) == set(IMPACTS)
+            and all(type(value) is bool for value in impact.values())):
+        return None
+    if any(impact[key] for key in IMPACTS[:-1]) or (data("intake.json") or {}).get("mode") == "build":
+        return "full"
+    return "focused" if impact["cross_layer"] else "skip"
+
+
 def validate_planning(root, contract, bundle, *, estimating=False):
     plans = bundle["plan"]
     require("planning.json" in plans, "New runs require plan/planning.json with impact and routing rationale")
@@ -822,8 +842,10 @@ def citable_files(bundle):
 
 
 def review_plan(runner, report=None, *, external_attested=False, brain=None, launcher=None, trust_host=False,
-                review_timeout=PLAN_REVIEW_TIMEOUT, review_max_turns=20):
-    """Independent critique of the exact plan packet: an attested report or a launched reviewer brain."""
+                review_timeout=PLAN_REVIEW_TIMEOUT, review_max_turns=20, ignore_limits=False, guard=True):
+    """Independent critique of the exact plan packet: an attested report or a launched reviewer brain.
+    A launched critique is checked by the reserve guard before it starts and spends a critique attempt
+    (P5-T10; ``guard``, and ``ignore_limits`` the owner's override)."""
     from .brains import command as brain_command
     from .brains import launch, parse_result, reply_path
     from .contracts import review_bundle
@@ -844,6 +866,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
     require(history.get(digest, 0) < 3, "Plan critique attempt limit reached; revise the plan or escalate to the owner")
     report_launched = report is None
     attested = None
+    limit_notes = []
     if report is not None:
         require(external_attested, "Attest that a separate independent reviewer authored this report")
         # Human-only (P2-T2): a person vouches for the report before it spends a critique attempt.
@@ -856,6 +879,10 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
     else:
         require(brain, "Choose a separate reviewer brain or supply an independent report")
         brain_command(brain, "reviewer", launcher, trust_host, max_turns=review_max_turns)
+        if guard:
+            from .pause import guard as reserve_guard
+            limit_notes = reserve_guard(brain, "reviewer", "review-plan", f"The plan critique (brain {brain.name})",
+                                        ignore_limits=ignore_limits)
     history[digest] = history.get(digest, 0) + 1
     atomic_json(history_path, history)
     if report is None:
@@ -956,5 +983,8 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
     if attested:
         from .approvals import keep, run_store
         keep(run_store(runner.root), attested)
-    return {**result, "status": "reviewed" if report["verdict"] == "approve" else "blocked",
+    done = {**result, "status": "reviewed" if report["verdict"] == "approve" else "blocked",
             "awaiting_decision": awaiting(runner.root)}
+    if limit_notes:
+        done["limit_notes"] = limit_notes
+    return done
