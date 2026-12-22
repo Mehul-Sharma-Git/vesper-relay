@@ -121,7 +121,7 @@ Depends on: P5-T9 · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.md
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T13: The planning loop: Vesper plans, asks and stops before implementation
-Depends on: P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
+Depends on: P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25, P5-T26 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
 
 - [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
 - [ ] Read `docs/plan/00-context.md`, then task P5-T13 and every file under its "Read first"
@@ -297,7 +297,7 @@ Depends on: P2-T2, P4-T6, P4-T7, P4-T8, P4-T11 · Size: L · Spec: `docs/plan/ph
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-G: Phase 5 gate
-Depends on: P4-G, P5-T1..T5, P5-T7..T25 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, "Phase gate (P5-G)"
+Depends on: P4-G, P5-T1..T5, P5-T7..T26 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, "Phase gate (P5-G)"
 
 - [ ] Run `/phase-gate`: the stage smokes phase 5 changed, one end-to-end run of a one-screen brief, the owner's judgements (P5-T23's rules)
 

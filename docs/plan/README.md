@@ -297,7 +297,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
 | P5-T25 | The critique traces each promise to the gate that checks it (finding 111; owner, 21 Dec 2026) | P5-T22a | M | todo |
 | P5-T26 | A review that returns no usable report is launched once more (finding 118; owner, 22 Dec 2026) | P5-T9 | S | todo |
-| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25 | L | todo |
+| P5-T13 | The planning loop: Vesper plans, asks and stops before implementation | P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25, P5-T26 | L | todo |
 | P5-T1 | Local connector (MCP server) | P2-T2, P4-G, P5-T11, P5-T13 | M | todo |
 | P5-T14 | The owner's page: plan, questions, risks and progress in one browser page | P5-T2, P5-T13, P5-T16 | M | todo |
 | P5-T15 | Tell the owner when Vesper waits (Mac and phone notifications) | P4-G, P5-T13 | S | todo |
