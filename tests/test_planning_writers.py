@@ -334,7 +334,9 @@ class ScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(BuilderError, "kept"):
             draft_checks(self.runner, self.brain(), None, True, timeout=60)
         rounds = self.runner.control / "rounds" / "qa"
-        first = json.loads((rounds / "round.json").read_text())["problems"]
+        before = json.loads((rounds / "round.json").read_text())
+        self.assertEqual("checks", before["reason"])
+        first = before["problems"]
         self.assertTrue(first)
         with self.assertRaisesRegex(BuilderError, "the call fixing Vesper's checks failed"):
             draft_checks(self.runner, self.brain(), None, True, timeout=60)
