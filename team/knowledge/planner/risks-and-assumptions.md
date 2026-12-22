@@ -65,7 +65,8 @@ Only the top-left cell deserves the owner's time now.
 ## Risks the owner accepts
 
 Some risks are cheaper to live with. Only the owner can accept one: by approving the plan with the
-risk shown on the sheet, or, for a critique's blocker, with `vesper decide`. A line in `decisions.md` is not acceptance, and neither is silence.
+risk shown on the sheet, or, for a critique's blocker, with `vesper decide`. A line in `decisions.md`
+is not acceptance, and neither is silence.
 
 Put each in plain words with three parts:
 

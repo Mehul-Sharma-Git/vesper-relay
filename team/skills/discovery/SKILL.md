@@ -53,8 +53,8 @@ recommendation open in the decision log. Raise personal data, cookies,
 accessibility and content rights early (`privacy-and-compliance.md`).
 
 Stop when you can tell the journey without inventing a step, the last round
-(at `full` depth, the last two) changed nothing, and every owner decision is
-answered or shown as open.
+(at `full` depth, the last two; at `skip` depth one round is enough) changed
+nothing, and every owner decision is answered or shown as open.
 
 Replace “make filters work” with “with active and archived records present,
 selecting Archived shows only archived records; clearing the filter returns
