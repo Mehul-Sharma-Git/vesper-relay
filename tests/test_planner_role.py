@@ -7,10 +7,16 @@ decision record. plan/planning.json lists them as `decisions`: each with an id, 
 (ADR-NNNN, or "open") and the jobs that depend on it. `approve` refuses while a decision a job
 depends on is open, and the plan sheet shows each one. The plan critique checks the discovery
 checklist.
+
+The role is the product manager (P5-T12): its id stays `planner`; it has a knowledge pack
+(team/knowledge/planner/) and three more core skills, and says what it owns and hands over.
 """
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -22,6 +28,7 @@ import test_planning
 import test_tech_lead
 import test_vesper
 
+from builder import knowledge, team
 from builder.brains import ADAPTERS, Brain
 from builder.contracts import BuilderError
 from builder.team import PROFILES, catalog, profile, render
@@ -31,6 +38,37 @@ TEAM = ROOT / "team"
 SKILL = TEAM / "skills" / "owner-decisions" / "SKILL.md"
 FIXTURE = test_tech_lead.FIXTURE
 # P4-T14: the framework is always the owner's, and the API style and libraries joined the kinds.
+# P5-T12: the product manager's core skills, in the order the brain reads them.
+PLANNER_SKILLS = ("discovery", "owner-decisions", "product-brief", "acceptance-criteria", "scope-and-slicing")
+PACK = {
+    # file: words its content must cover (the P5-T12 table), compared in lower case
+    "problem-framing.md": ("problem statement", "success measure", "non-goals", "build, buy or don't build",
+                           "press release", "faq", "jobs to be done", "trigger", "hiring criteria"),
+    "discovery-interview.md": ("2–3", "5–8", "10–15", "past behaviour", "hypothetical", "one example person",
+                               "follow-up", "edge case", "when to stop"),
+    "question-design.md": ("plain words", "why it matters", "two to four", "limits", "date", "recommendation first",
+                           "consequence", "leading", "silent default", "owner decision", "fact", "preference",
+                           "confirmation", "at most three", "recommended set"),
+    "product-brief.md": ("plan/product.md", "user and journey", "scope", "excluded", "content", "delivery target",
+                         "success measures", "open questions", "carried over", "example: an app", "example: a site"),
+    "acceptance-criteria.md": ("precondition", "action", "observable result", "who checks", "given", "when", "then",
+                               "invest", "backbone", "walking skeleton", "slices", "empty", "loading", "partial",
+                               "error", "retry", "offline", "permissions", "limits", "two actors", "time zone",
+                               "hostile content", "accessibility", "gate"),
+    "scope-and-slicing.md": ("smallest slice", "observable outcome", "appetite", "variable scope", "rabbit hole",
+                             "no-go", "moscow", "rice", "kano", "without cutting quality", "phases",
+                             "400 changed lines"),
+    "metrics.md": ("observe", "leading", "lagging", "guardrail", "heart", "north-star", "single checkable outcome"),
+    "risks-and-assumptions.md": ("value", "usability", "feasibility", "viability", "pre-mortem", "assumption log",
+                                 "how it is confirmed", "assumption map", "plain words", "accept"),
+    "product-types.md": ("landing page", "local business", "content site", "crud web app", "dashboard",
+                         "internal tool", "saas with sign-in", "api or service", "git change", "capabilities.md",
+                         "traps"),
+    "privacy-and-compliance.md": ("personal data", "where it lives", "cookies", "analytics", "consent",
+                                  "wcag 2.2 aa", "commercial", "licence", "fonts", "not legal advice"),
+    "anti-patterns.md": ("solution first", "no journey", "cannot be checked", "routine questions",
+                         "silent default", "hidden risk", "gold-plating", "scope that grew", "keeps patching"),
+}
 KINDS = ("stack", "framework", "API style", "libraries", "database", "hosting", "auth", "deployment")
 
 
@@ -73,11 +111,12 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(catalog()[role]["core_skills"], ["critical-thinking", *core])
 
     def test_owner_decisions_loads_for_the_planner_and_the_tech_lead(self):
-        for role, first in (("planner", "discovery"), ("technical-lead", "interface-coordination")):
+        for role, core in (("planner", PLANNER_SKILLS),
+                           ("technical-lead", ("interface-coordination", "owner-decisions"))):
             with self.subTest(role=role):
-                self.assertEqual(PROFILES[role][1], (first, "owner-decisions"))
+                self.assertEqual(PROFILES[role][1], core)
                 skills = profile(role)["skills"]
-                self.assertEqual(list(skills), ["critical-thinking", first, "owner-decisions"])
+                self.assertEqual(list(skills), ["critical-thinking", *core])
                 self.assertIn("## Skill: owner-decisions", render(profile(role)))
                 self.assertIn("owner-decisions", flat(TEAM / "roles" / f"{role}.md"))
 
@@ -103,7 +142,8 @@ class RoleTextTests(unittest.TestCase):
 
     def test_discovery_follows_the_planning_depth(self):
         skill = flat(TEAM / "skills" / "discovery" / "SKILL.md")
-        for words in ("skip", "2–3 questions", "full", "10–15", "language and stack", "owner-decisions"):
+        for words in ("skip", "2–3 questions", "focused", "5–8", "full", "10–15", "language and stack",
+                      "owner-decisions", "at most three"):
             with self.subTest(words=words):
                 self.assertIn(words, skill)
 
@@ -113,6 +153,114 @@ class RoleTextTests(unittest.TestCase):
                       "owner-decisions", "At `focused` depth `decisions` is optional"):
             with self.subTest(words=words):
                 self.assertIn(words, guide)
+
+
+class ProductManagerTests(unittest.TestCase):
+    """P5-T12: the planner is Vesper's product manager, with a pack and three more skills."""
+
+    def test_the_role_is_the_product_manager_and_keeps_its_id(self):
+        text = (TEAM / "roles" / "planner.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Product manager (planner)\n"))
+        self.assertEqual(profile("planner")["role"], "planner")
+        self.assertEqual(profile("planner")["access"], "consult")  # still never a job's role
+
+    def test_the_role_names_what_it_owns_and_what_it_hands_to_each_role(self):
+        text = (TEAM / "roles" / "planner.md").read_text(encoding="utf-8")
+        owns = " ".join(text.split("## What you own", 1)[1].split("\n## ", 1)[0].split())
+        for words in ("conversation with the owner", "problem", "product brief", "scope", "exclusions",
+                      "acceptance criteria", "failure paths", "decision log", "recommended set", "phases",
+                      "job list"):
+            with self.subTest(owns=words):
+                self.assertIn(words, owns)
+        table = text.split("## Working with the other roles", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(table, r"\| Role \| You hand over \| You wait for \| You never decide \|")
+        rows = {row.split("|")[1].strip(): [cell.strip() for cell in row.split("|")[2:-1]]
+                for row in table.splitlines() if row.startswith("| ")}
+        for role in ("Owner", "Tech lead", "Designer", "QA", "Engineers", "Reviewer"):
+            with self.subTest(role=role):
+                self.assertEqual(len(rows[role]), 3)
+                self.assertTrue(all(len(cell) > 15 for cell in rows[role]), rows[role])
+
+    def test_nothing_lets_the_planner_answer_for_the_owner(self):
+        files = [TEAM / "roles" / "planner.md", *(TEAM / "skills" / name / "SKILL.md" for name in PLANNER_SKILLS),
+                 *(TEAM / "knowledge" / "planner").glob("*.md")]
+        self.assertIn("never answer for the owner", flat(files[0]))
+        self.assertIn("Never take silence as a choice", flat(files[0]))
+        for path in files:
+            with self.subTest(path=path.name):
+                self.assertNotRegex(flat(path).lower(), r"if the owner (?:does not|doesn't|has not|never) "
+                                                        r"(?:answer|reply|respond)\w*, (?:use|take|assume|pick|choose)")
+
+    def test_each_new_skill_names_the_pack_files_it_uses(self):
+        for skill, files in (("discovery", ("discovery-interview.md", "problem-framing.md", "product-types.md")),
+                             ("owner-decisions", ("question-design.md",)),
+                             ("product-brief", ("product-brief.md", "metrics.md", "plan/product.md",
+                                                "plan/decisions.md")),
+                             ("acceptance-criteria", ("acceptance-criteria.md", "failure_paths", "QA")),
+                             ("scope-and-slicing", ("scope-and-slicing.md", "400 changed lines", "tech lead"))):
+            text = (TEAM / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertRegex(text, rf"\A---\nname: {skill}\ndescription: Use when .+\n---\n")
+            for name in files:
+                with self.subTest(skill=skill, name=name):
+                    self.assertIn(name, text)
+
+    def test_the_pack_and_skills_name_only_files_that_exist(self):
+        packs = {name for role in (TEAM / "knowledge").iterdir() if role.is_dir()
+                 for name in (path.name for path in role.glob("*.md"))}
+        plan = {"product.md", "design.md", "architecture.md", "decisions.md", "acceptance.md", "api-contract.md",
+                "SKILL.md"}
+        for path in (*(TEAM / "knowledge" / "planner").glob("*.md"),
+                     *(TEAM / "skills" / name / "SKILL.md" for name in PLANNER_SKILLS)):
+            named = set(re.findall(r"`(?:[\w./-]+/)?([a-z][\w-]*\.md)`", path.read_text(encoding="utf-8")))
+            with self.subTest(path=str(path.relative_to(TEAM))):
+                self.assertEqual(named - packs - plan, set())
+
+    def test_the_pack_has_every_planned_file_with_sources_and_date(self):
+        files = knowledge.pack("planner")
+        self.assertEqual(set(files), set(PACK))
+        for name, text in files.items():
+            meta, body = knowledge.front_matter(text, name)
+            with self.subTest(file=name):
+                self.assertGreaterEqual(meta["last_checked"].isoformat(), "2026-12-22")
+                self.assertIn("our own words", meta["licence"].lower())
+                if any("gov.uk/" in source for source in meta["sources"]):
+                    self.assertIn("Open Government Licence", meta["licence"])
+                words = " ".join(body.lower().split())
+                for topic in PACK[name]:
+                    self.assertIn(topic, words)
+
+    def test_each_anti_pattern_says_how_to_spot_it_in_a_plan(self):
+        body = knowledge.front_matter(knowledge.pack("planner")["anti-patterns.md"], "anti-patterns.md")[1]
+        entries = re.split(r"^## (?=PP-\d{2} )", body, flags=re.MULTILINE)[1:]
+        self.assertGreaterEqual(len(entries), 9)
+        self.assertEqual(len({entry[:5] for entry in entries}), len(entries))
+        for entry in entries:
+            with self.subTest(entry=entry.splitlines()[0]):
+                for label in ("Spot it in a plan:", "Do instead:"):
+                    found = re.search(rf"^{label} (.+?)(?=\n\n|\Z)", entry, re.MULTILINE | re.DOTALL)
+                    self.assertTrue(found and len(found.group(1)) > 40, label)
+
+    def test_kb_search_finds_the_interview_and_the_criteria(self):
+        def files(query):
+            result = subprocess.run([sys.executable, "-B", str(ROOT / "vesper.py"), "kb", "search", "--role",
+                                     "planner", query], capture_output=True, text=True, check=True)
+            return [item["file"] for item in json.loads(result.stdout)["passages"]]
+        self.assertLessEqual({"product-types.md", "discovery-interview.md"}, set(files("landing page questions")))
+        self.assertIn("acceptance-criteria.md", files("acceptance criteria"))
+
+    def test_the_revision_covers_the_pack_and_every_core_skill(self):
+        with tempfile.TemporaryDirectory() as temp:
+            copy = Path(temp) / "team"
+            shutil.copytree(TEAM, copy)
+            with mock.patch.object(team, "ROOT", copy):
+                before = team.profile("planner")["revision"]
+                self.assertEqual(before, profile("planner")["revision"])
+                seen = {before}
+                for path in (copy / "knowledge" / "planner" / "metrics.md",
+                             *(copy / "skills" / name / "SKILL.md" for name in PLANNER_SKILLS)):
+                    path.write_text(path.read_text(encoding="utf-8") + "\nOne more line.\n", encoding="utf-8")
+                    seen.add(team.profile("planner")["revision"])
+                self.assertEqual(len(seen), 2 + len(PLANNER_SKILLS))
 
 
 class DecisionTests(unittest.TestCase):
