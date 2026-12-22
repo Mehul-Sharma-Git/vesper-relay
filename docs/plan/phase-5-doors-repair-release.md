@@ -371,6 +371,43 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   plan, and the clean plan's critique gives a verdict with a trace Vesper accepts), its
   result in the PR (README, "Each task's own smoke"). If it misses, it runs once more; a second miss leaves the task `doing` and goes to the owner with both reports.
 
+## P5-T26 — A review that returns no usable report is launched once more
+
+- **Owner, 22 Dec 2026 (after P5-T10's smokes):** one reviewer's malformed output should cost one
+  relaunch of that reviewer, not the job.
+- **Why (finding 118):** in P5-T10's `worker-frontend` smoke, J_PAGE attempt 1 passed its gates and four
+  of the five code reviewers approved, but the readability reviewer ended
+  `error_max_structured_output_retries` (Claude Code could not fit its report to the review schema in five
+  tries) and exited 1. `review_session` fails any non-zero exit (`require(code == 0, ...)`), so the run
+  stopped ("Reviewer (readability lens) exited 1. Tested candidate remains pending.") and the owner had to
+  run it again. P4-T13 already relaunches a review that timed out with no reply (finding 71); a reviewer
+  that answered with no usable report is the same kind of transient miss.
+- **Read first:** `builder/runner.py` (`review_candidate`, `launch_review`, `review_session`,
+  `ReviewTimedOut`, `replied`, `reply_path`), `builder/review_gate.py` (`parse_result`,
+  `validate_report`), `builder/pause.py` (`hit`), `builder/brains/claude_code.py` (how a result reports
+  an error), P4-T13's section in `phase-4-better-websites.md`, findings 71 and 118.
+- **Change:**
+  1. **One relaunch for a call with no usable report.** In `run` (where P4-T13's retry applies), a review
+     call (the designer's review, a lens or the whole review) that ends without a usable report is launched
+     once more in a fresh read-only copy with the same limits, as a timed-out review is today. "No usable
+     report": a non-zero exit that is neither a plan-limit stop (P5-T9's pause) nor a timeout, or exit 0
+     with no reply file, or a reply that does not parse as the report or fails `validate_report`.
+  2. **One relaunch per call, whatever the cause.** A timeout and a malformed report share the single
+     relaunch; the second failure leaves the candidate pending as today, its message naming both causes.
+     Neither call is one of the job's attempts; the note goes on the attempt's warnings as P4-T13's does.
+  3. **What is never relaunched:** a reviewer that changed its read-only copy, a linked or oversized reply
+     (both fail closed as today), and a plan-limit stop (a pause, P5-T9).
+- **Do not:** relaunch outside `run` (a direct `review` keeps failing at once, as P4-T13 does); change
+  `review-plan`'s critique accounting (a refused launched critique still spends one); relax
+  `validate_report` or the read-only copy check; add a third-party import.
+- **Acceptance:** unit tests (a stand-in reviewer): a call that exits 1 with an error result and no report
+  is launched once more and its second, valid report is used; a reply that fails `validate_report` is
+  relaunched once; a second failure leaves the candidate pending with both causes in the message; a
+  timeout then a malformed report spends one relaunch, not two; a reviewer that modified its copy, a
+  linked reply and a limit stop are not relaunched; a direct `review` is not relaunched. Live: `vesper
+  smoke review --fixture pocket-todo` and `vesper smoke worker-frontend` on the final commit, results in
+  the PR (README, "Each task's own smoke").
+
 ## Planning inside Vesper (P5-T12, P5-T13)
 
 **Owner, 12 Dec 2026 (during P4-G):** the planner becomes an agent inside Vesper, a product manager

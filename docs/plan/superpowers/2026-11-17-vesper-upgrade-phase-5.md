@@ -109,6 +109,17 @@ Depends on: P5-T22a · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.
 - [ ] Run the README step-6 commands, the critique smoke on the top model and the task's own acceptance commands; paste results in the PR
 - [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
+## Task P5-T26: A review that returns no usable report is launched once more
+Depends on: P5-T9 · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T26
+
+- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [ ] Read `docs/plan/00-context.md`, then task P5-T26 and every file under its "Read first"
+- [ ] Create branch `plan/p5-t26`
+- [ ] Write the failing tests listed under "Acceptance" and watch them fail
+- [ ] Implement "Change"; respect "Do not"
+- [ ] Run the README step-6 commands, the review and worker-frontend smokes and the task's own acceptance commands; paste results in the PR
+- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+
 ## Task P5-T13: The planning loop: Vesper plans, asks and stops before implementation
 Depends on: P5-T10, P5-T11, P5-T12, P5-T22b, P5-T25 · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T13
 

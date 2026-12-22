@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -295,6 +296,30 @@ class SessionTests(Base):
                 "evidence": dict.fromkeys(review_gate.AREAS, "Read it."), "findings": []}
         with self.runner.lock():
             self.assertEqual(self.runner.review_candidate(data, external_attested=True)["outcome"], "accepted")
+
+    def test_a_limit_stop_is_dated_by_the_runs_clock(self):
+        # Review note on #138: inside `run` an exploratory session's limit stop is dated by the run's
+        # clock (Runner.run_clock), as the worker's and the review's are, not by the wall clock.
+        from builder import pause
+        self.approve()
+        self.submit()
+        self.stand_in(spec([finding()]))
+        when = datetime(2026, 12, 21, 12, tzinfo=UTC)
+        seen = []
+        real = pause.hit
+
+        def hit(brain, code, log, what, now=None, **rest):
+            seen.append(now)
+            return real(brain, code, log, what, now, **rest)
+
+        self.runner.run_clock = lambda: when
+        with mock.patch("builder.pause.hit", side_effect=hit):
+            self.explore()
+        self.assertEqual(seen, [when])
+        self.runner.run_clock = None
+        with mock.patch("builder.pause.hit", side_effect=hit):
+            self.explore()
+        self.assertNotEqual(seen[-1], when)  # outside `run`, the wall clock
 
     def sessions(self):
         attempt = self.runner.state()["active"]
