@@ -313,6 +313,7 @@ class SessionTests(Base):
             return real(brain, code, log, what, now, **rest)
 
         self.runner.run_clock = lambda: when
+        self.addCleanup(setattr, self.runner, "run_clock", None)
         with mock.patch("builder.pause.hit", side_effect=hit):
             self.explore()
         self.assertEqual(seen, [when])

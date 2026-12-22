@@ -393,14 +393,16 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      once more in a fresh read-only copy with the same limits, as a timed-out review is today. "No usable
      report": a call that is not a plan-limit stop (P5-T9's pause) and ends with a non-zero exit (a timeout
      included, with or without a reply), with no reply file, or with a reply that does not parse as the
-     report or fails `validate_report`. A usable report is never relaunched. `validate_report` runs in
+     report or fails `validate_report`. A usable report (a zero exit and a reply that parses and passes
+     `validate_report`) is never relaunched. `validate_report` runs in
      `review_candidate` today, after `launch_review` returns, so it moves inside the relaunch's scope.
   2. **One relaunch per call, whatever the cause.** A timeout and a malformed report share the single
      relaunch; the second failure leaves the candidate pending as today, its message naming both causes.
      Neither call is one of the job's attempts; the note goes on the attempt's warnings as P4-T13's does.
-  3. **What is never relaunched:** a reviewer that changed its read-only copy, a linked or oversized reply
-     (both fail closed as today), and a plan-limit stop (a pause, P5-T9). The read-only copy check, which
-     today runs only after a zero exit, runs first, whatever the exit.
+  3. **What is never relaunched:** a reviewer that changed its read-only copy, a linked reply or a reply
+     file over the 256,000-byte limit (both fail closed as today), and a plan-limit stop (a pause, P5-T9).
+     The read-only copy check, which today runs only after a zero exit, runs before the limit-stop check
+     and the relaunch decision, whatever the exit (a limit stop that changed its copy fails closed).
   4. **The first call's reply is kept.** Before the relaunch, the failed call's reply (if any) is copied
      beside the attempt's review logs and named in the warning, so a blocker it raised is not lost with the
      session's temporary folder.
