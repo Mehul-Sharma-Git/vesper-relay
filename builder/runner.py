@@ -453,6 +453,10 @@ class Runner:
         self.control = root / ".builder"
         self.state_file = self.control / "state.json"
 
+    def now(self):
+        """The time a limit stop is dated at: the run's clock while ``run`` is going, else now."""
+        return datetime.now(UTC)
+
     @contextmanager
     def lock(self):
         require(self.root.is_dir() and (self.root / "plan").is_dir(), "Initialize a project first")
@@ -1339,7 +1343,7 @@ class Runner:
             label = review_label(lens)
             # P5-T9: a review stopped on a plan limit is no verdict; the candidate stays pending.
             from .pause import hit
-            stop = hit(brain, code, log, label, job=attempt["job"])
+            stop = hit(brain, code, log, label, self.now(), job=attempt["job"])
             if stop:
                 raise LimitReached(stop)
             # P4-T13: only a call that hit its limit and wrote nothing is a timeout to retry.
@@ -1684,6 +1688,7 @@ class Runner:
 
         def now():
             return clock() if clock else datetime.now(UTC)
+        self.now = now  # a review stopped on a limit is dated by the run's clock too
 
         if state["active"] and open_decisions(state["active"]):
             return {**self.status(), **({"limit_notes": notes} if notes else {})}
