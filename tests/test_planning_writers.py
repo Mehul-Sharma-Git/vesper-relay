@@ -333,9 +333,15 @@ class ScopeTests(unittest.TestCase):
                                "fail_later": True})
         with self.assertRaisesRegex(BuilderError, "kept"):
             draft_checks(self.runner, self.brain(), None, True, timeout=60)
+        rounds = self.runner.control / "rounds" / "qa"
+        first = json.loads((rounds / "round.json").read_text())["problems"]
+        self.assertTrue(first)
         with self.assertRaisesRegex(BuilderError, "the call fixing Vesper's checks failed"):
             draft_checks(self.runner, self.brain(), None, True, timeout=60)
-        self.assertTrue((self.runner.control / "rounds" / "qa" / "workspace" / "checks" / "notes.md").is_file())
+        self.assertTrue((rounds / "workspace" / "checks" / "notes.md").is_file())
+        kept = json.loads((rounds / "round.json").read_text())
+        self.assertEqual("checks", kept["reason"])
+        self.assertEqual(first, kept["problems"])  # the original problem survives the failed fix call
 
     def test_the_task_text_names_the_read_only_plan_files(self):
         self.assertIn("plan/design.md", design.DRAFT_TASK)
