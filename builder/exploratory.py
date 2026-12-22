@@ -334,7 +334,7 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
                  if keep_report(work / "report", folder) else "")
         # P5-T9: a session stopped on a plan limit is a pause, not a failed session.
         from .pause import LimitReached, hit
-        stop = hit(brain, code, log, f"The exploratory session on {job['id']}", job=job["id"])
+        stop = hit(brain, code, log, f"The exploratory session on {job['id']}", runner.now(), job=job["id"])
         if stop:
             raise LimitReached({**stop, "message": stop["message"] + where})
         require(code == 0, f"QA brain {brain.name} exited {code}{where}\n{said[-3500:]}")

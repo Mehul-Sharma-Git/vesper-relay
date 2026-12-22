@@ -452,6 +452,11 @@ class Runner:
         self.root = root
         self.control = root / ".builder"
         self.state_file = self.control / "state.json"
+        self.run_clock = None
+
+    def now(self):
+        """The time a limit stop is dated at: ``run``'s clock while it runs (a test's fake one), else now."""
+        return self.run_clock() if self.run_clock else datetime.now(UTC)
 
     @contextmanager
     def lock(self):
@@ -1339,7 +1344,7 @@ class Runner:
             label = review_label(lens)
             # P5-T9: a review stopped on a plan limit is no verdict; the candidate stays pending.
             from .pause import hit
-            stop = hit(brain, code, log, label, job=attempt["job"])
+            stop = hit(brain, code, log, label, self.now(), job=attempt["job"])
             if stop:
                 raise LimitReached(stop)
             # P4-T13: only a call that hit its limit and wrote nothing is a timeout to retry.
@@ -1600,15 +1605,20 @@ class Runner:
         ``waiting_for_owner`` names and ``notify`` (a macOS notification) announces."""
         from . import pause as limits
         review_limits(review_timeout, review_max_turns)
-        with kept_awake():
-            while True:
-                result = self.run_jobs(selection, launcher, trust_host=trust_host, review_timeout=review_timeout,
-                                       review_max_turns=review_max_turns, start_after=start_after, clock=clock,
-                                       sleep=sleep, reserve=reserve, explore=explore, ignore_limits=ignore_limits)
-                start_after = None
-                if not (wait and result.get("status") == "paused_for_limits"):
-                    break
-                limits.wait_for(result["pause"], clock=clock, sleep=sleep)
+        self.run_clock = clock  # a review or exploratory session stopped on a limit is dated by it too
+        try:
+            with kept_awake():
+                while True:
+                    result = self.run_jobs(selection, launcher, trust_host=trust_host,
+                                           review_timeout=review_timeout, review_max_turns=review_max_turns,
+                                           start_after=start_after, clock=clock, sleep=sleep, reserve=reserve,
+                                           explore=explore, ignore_limits=ignore_limits)
+                    start_after = None
+                    if not (wait and result.get("status") == "paused_for_limits"):
+                        break
+                    limits.wait_for(result["pause"], clock=clock, sleep=sleep)
+        finally:
+            self.run_clock = None
         step = owner_step(result) if wait else None
         if step:
             result["waiting_for_owner"] = step
