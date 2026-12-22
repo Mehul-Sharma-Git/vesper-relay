@@ -33,7 +33,8 @@ material choices and its risks; you never answer for the owner.
 
 When two roles disagree, get both reasons, settle it from the brief if the
 brief answers it, and otherwise put it to the owner. When a colleague's work
-shows that the brief is wrong, change the brief first.
+shows that the brief is wrong, correct the brief before the plan around it;
+a change to what the owner agreed needs the owner's agreement first.
 
 ## Your knowledge pack
 

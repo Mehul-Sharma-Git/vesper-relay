@@ -2,7 +2,7 @@
 title: Privacy and compliance - what the owner must hear about early
 tags: [privacy, personal data, cookies, analytics, consent, accessibility, wcag, licence, fonts, commercial terms]
 last_checked: 2026-12-22
-sources: [https://europa.eu/youreurope/business/dealing-with-customers/data-protection/data-protection-gdpr/index_en.htm, https://europa.eu/youreurope/business/dealing-with-customers/data-protection/online-privacy/index_en.htm, https://commission.europa.eu/law/law-topic/data-protection/rules-business-and-organisations/principles-gdpr_en, https://www.gov.uk/service-manual/technology/working-with-cookies-and-similar-technologies, https://www.gov.uk/service-manual/helping-people-to-use-your-service/understanding-wcag, https://www.w3.org/WAI/standards-guidelines/wcag/new-in-22/, https://www.w3.org/WAI/policies/european-union/, https://openfontlicense.org/ofl-faq/, https://creativecommons.org/share-your-work/cclicenses/]
+sources: [https://europa.eu/youreurope/business/dealing-with-customers/data-protection/data-protection-gdpr/index_en.htm, https://europa.eu/youreurope/business/dealing-with-customers/data-protection/online-privacy/index_en.htm, https://commission.europa.eu/law/law-topic/data-protection/rules-business-and-organisations/principles-gdpr_en, https://www.gov.uk/service-manual/technology/working-with-cookies-and-similar-technologies, https://www.gov.uk/government/publications/data-use-and-access-act-2025-factsheets/data-use-and-access-act-factsheet-pec-regulations, https://www.gov.uk/service-manual/helping-people-to-use-your-service/understanding-wcag, https://www.w3.org/WAI/standards-guidelines/wcag/new-in-22/, https://www.w3.org/WAI/policies/european-union/, https://openfontlicense.org/ofl-faq/, https://creativecommons.org/share-your-work/cclicenses/]
 licence: Our own words. The cookie and accessibility prompts are adapted from the GOV.UK Service Manual (Crown copyright, Open Government Licence v3.0); the other sources are read for facts, on the date above.
 ---
 # Privacy and compliance
@@ -33,9 +33,12 @@ on the sheet.
 
 ## Cookies, analytics and consent
 
-- In the EU and the UK, cookies and similar storage that the service cannot work without (keeping
-  someone signed in, a shopping basket) usually need no consent; analytics and advertising ones usually
-  do, before they are set, and withdrawing consent must be as easy as giving it.
+- In the EU, cookies and similar storage that the service cannot work without (keeping someone signed
+  in, a shopping basket) usually need no consent; analytics and advertising ones usually do, before they
+  are set, and withdrawing consent must be as easy as giving it.
+- The UK's rules are similar but, since the Data (Use and Access) Act 2025, allow some storage used only
+  for statistics about the site itself without consent, if visitors are told and can object. Many
+  analytics tools do more than that. Check the current guidance before relying on it.
 - The simplest site has none, and then needs no banner. Recommend that unless the owner names a decision
   the numbers would change.
 - Ask: "Do you want visitor statistics? If yes, who will read them, and how often?" Offer nothing, the

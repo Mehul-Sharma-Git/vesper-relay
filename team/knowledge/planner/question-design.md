@@ -61,7 +61,8 @@ page is not a question at all: look it up.
 
 - No answer means the question is still open, and the plan sheet shows it as open. Do not write "we
   will assume X unless you object".
-- "You decide" is an answer: the owner accepts the recommendation. Record it in their words.
+- "You decide" is an answer only to a recommendation the owner was shown: they accept it, and you
+  record it in their words. When the line had no recommendation, it stays open: make one, or ask again.
 - An answer that contradicts an earlier one is a new question: show both and ask which holds.
 
 ## Example: before and after

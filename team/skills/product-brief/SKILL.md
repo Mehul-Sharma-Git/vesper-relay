@@ -32,7 +32,7 @@ asking you. Use the template and the filled examples in `product-brief.md`
 | Escalate if | The events that bring the owner back: a new cost, new personal data, a wider scope |
 
 A line here is a record, not a confirmation. The owner accepts a risk only by approving the plan
-that shows it.
+that shows it, or with `vesper decide` for a critique's blocker.
 
 ## Before you hand it over
 

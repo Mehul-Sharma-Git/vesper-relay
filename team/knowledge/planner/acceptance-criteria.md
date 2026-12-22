@@ -100,6 +100,7 @@ happen here.
 - A row you decide not to cover is a proposed risk: `accept` with its reason, in plain words, for the
   owner. Leaving it out without saying so is hiding it.
 - You bring the scenario and the result. QA brings the assertion and proves the gate can fail. If QA
-  says no gate can observe it, change the promise or put the risk to the owner; never soften the gate.
+  says no gate can observe it, change the promise with the owner's agreement or put the risk to the
+  owner; never soften the gate.
 - Go deepest where harm is largest (lost work, wrong person, money, a repeated action). Twelve rows on
   one critical action are worth more than one row on twelve trivial ones.

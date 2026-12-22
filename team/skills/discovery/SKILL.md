@@ -52,8 +52,9 @@ or later action that changes eligibility. Keep an unconfirmed
 recommendation open in the decision log. Raise personal data, cookies,
 accessibility and content rights early (`privacy-and-compliance.md`).
 
-Stop when you can tell the journey without inventing a step, two rounds have
-changed nothing, and every owner decision is answered or shown as open.
+Stop when you can tell the journey without inventing a step, the last round
+(at `full` depth, the last two) changed nothing, and every owner decision is
+answered or shown as open.
 
 Replace “make filters work” with “with active and archived records present,
 selecting Archived shows only archived records; clearing the filter returns

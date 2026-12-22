@@ -92,7 +92,8 @@ Each answer becomes a scenario in `acceptance-criteria.md`'s taxonomy, not a new
 Stop the interview when all of these are true:
 
 - You can tell the example person's journey from trigger to result without inventing a step.
-- Two rounds in a row changed no scope, no decision and no failure path.
+- The last round changed no scope, no decision and no failure path (at `full` depth, the last two; at
+  `skip` depth the single round is enough).
 - Every decision that is the owner's is answered or on the recommended set, still open.
 - What you still do not know is in the assumption log, with how and when it is confirmed.
 

@@ -59,7 +59,7 @@ One of them is enough. The output is a recommendation with its reason, and the o
 Compare with what people do today, not with the ideal. In this order, cut:
 
 1. whole variants (one kind of shift, one language, one list order);
-2. settings (pick one behaviour and state it as a decision);
+2. settings (propose one behaviour instead of a choice);
 3. automation of a rare step (the manager edits a file once a month);
 4. reach (fewer devices or roles, if the owner agrees that those people wait).
 
