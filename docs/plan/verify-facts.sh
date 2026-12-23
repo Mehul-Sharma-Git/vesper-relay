@@ -230,6 +230,16 @@ for manifest in smoke.fixtures():
     ok = ok and state['digest'] == manifest['resolved']['record']['digest'] and state['confirmation']['confirmer'] in ('tty', 'macos-dialog')
 sys.exit(0 if ok and set(JOB_STAGES) == {'worker-components', 'worker-frontend', 'worker-backend', 'review', 'explore', 'export-ci'}
          and set(JOB_STAGES) <= set(smoke.STAGES) and set(smoke.LATER) == {'planner'} else 1)"
+check "vesper continue and plan readings (P5-T11): builder/steps.py names each next step with whose it is (next_step) and does only Vesper's own (advance, DO); the status-line hook (builder/statusline.py, offered by vesper setup) records only five_hour and seven_day into the ledger (source: statusline), read per limit by the guard and never calibrating; the estimate has a schedule in windows and days" "P5-T1, P5-T13, P5-T19" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder import statusline, steps, usage
+row = {'kind': 'reading', 'account': 'claude', 'source': 'statusline', 'session': 9, 'week': 9, 'at': usage.now(), 'resets': {'session': usage.now()}}
+sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'nobody'}
+         and set(steps.DO) == {'draft-design', 'draft-checks', 'review', 'prove-checks', 'review-plan', 'run', 'explore', 'review-candidate', 'export'}
+         and {name for name, _ in statusline.WINDOWS.values()} == {'five_hour', 'seven_day'}
+         and usage.last_reading([row], 'claude', 'session') is row and usage.last_reading([row], 'claude') is None
+         and usage.schedule({'claude': {'calibrated': True, 'session': [400, 450], 'week': [1, 2]}}, 25, None)['days'] == [2, 3] else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

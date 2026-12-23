@@ -12,6 +12,7 @@ from builder.pause import LimitReached
 from builder.providers import check_launcher
 from builder.runner import Runner
 from builder.sandbox import BACKENDS, backend
+from builder.steps import remember_export
 
 
 def review_limit_options(parser):
@@ -203,6 +204,7 @@ def main():
                                               reason=args.reason)
                 elif args.command == "export":
                     result = engine.export(args.destination.resolve())
+                    remember_export(engine, result)  # `vesper continue` then knows it is delivered (P5-T11)
                 elif args.command == "run":
                     selection = Selection(worker=chosen(args), reviewer=chosen(args, reviewer=True))
                     launcher, trust_host = resolve_boundary(args)

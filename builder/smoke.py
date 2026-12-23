@@ -433,9 +433,8 @@ def guard(rows, brain, tokens, *, reserve, now, stage, ignore_limits=False):
         LIMITS,
         last_reading,
         next_reset,
-        parse_time,
         reading_base,
-        weighted_tokens,
+        tokens_since,
     )
     threshold = 100 - reserve
     if brain is None:
@@ -453,8 +452,7 @@ def guard(rows, brain, tokens, *, reserve, now, stage, ignore_limits=False):
             continue
         rate, own = projected_by[limit]["rate"], projected_by[limit]["points"]
         base, start = reading_base(reading, limit, rows, account, now)
-        since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
-                    and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
+        since = tokens_since(rows, account, reading, start)
         used = rate * since / 1000
         projected = base + used + own
         if projected <= threshold:

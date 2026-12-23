@@ -253,6 +253,10 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   own is estimated from all the account's runs, with a note that marked readings around
   its runs will calibrate it.
   An account with no marked pair says "uncalibrated" and shows tokens and time only.
+  A `schedule` line says the whole plan as five-hour windows and days at your reserve, for
+  example "about 6 five-hour windows over 2 to 3 days": the fewer days with windows around the
+  clock, the more with two windows a day, and longer when the plan needs more than one week's
+  allowance.
   `approve` keeps the estimate the plan was approved on, and
   `vesper --project PATH usage check` compares it, per account and limit, with the
   run's observed rise after approval (the sum of its marked pairs since `approve`;
@@ -299,8 +303,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   verdict: the candidate stays pending and the next `run` reviews it. A kept session is
   never resumed if the plan's digest changed: that attempt ends as interrupted and the job
   starts afresh. `run --wait` sleeps until the reset plus two minutes, keeping the Mac awake,
-  and continues. With no reset time, it waits until you record a fresh reading
-  (`vesper usage record`). It stops at the first step that needs you (a decision, a blocked
+  and continues. With no reset time, it waits for a fresh reading
+  (`vesper usage record`, or the status-line hook below). It stops at the first step that needs you (a decision, a blocked
   job, a finished run), names it in `waiting_for_owner` and, on macOS, posts a notification.
   Before approval, `draft-design` and `draft-checks` work the same way: a round that reaches
   a limit or its `--timeout` keeps its workspace in `.builder/rounds/ROLE/`, and the same
@@ -310,6 +314,36 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   `draft-checks`, `review-plan` and `explore` takes `--wait`. Only Claude Code's limit message
   is recorded so far: a brain on Codex or Gemini CLI fails at a limit as before, and
   `vesper doctor` says so for each brain on it.
+- **Usage readings by themselves.** `vesper setup` offers a status-line hook for your Claude
+  Code, so the reserve check knows your plan usage without you pasting `/usage`. After each
+  answer in an interactive session, Claude Code gives its status line the session and weekly
+  percentages and their reset times; the hook adds them to the usage ledger, at most once a
+  minute, and reads nothing else. The reserve check then uses the newest reading, the hook's or
+  yours from `vesper usage record`, and `--wait` wakes at the reset time it gives. A status line
+  you already have is shown to you first and kept: the hook runs it and passes its output
+  through. Setup installs the hook only when you say yes, in the settings file of the Claude
+  Code config folder in use (`CLAUDE_CONFIG_DIR`, else `~/.claude`), and keeps the file as it was
+  beside it as `settings.json.before-vesper`. Install it for the Claude login whose plan Vesper's workers
+  use: readings of another login would describe another plan. Its readings never calibrate
+  estimates; only marked pairs do. The status line does not run under `claude -p`, so Vesper's
+  own calls add no reading; between two readings Vesper counts them from its ledger. To remove
+  the hook, delete `statusLine` from that settings file, or put your own command (the last
+  argument of the hook's) back. If you move the Vesper checkout, run `vesper setup` again.
+- **Continue.** `vesper --project PATH continue` reads the run and does its next safe step, one
+  each time: a design or QA round, `review`, `prove-checks`, `review-plan`, `run` (resuming a
+  call a limit stopped, with an exploratory session for each frontend candidate at focused and
+  full depth), `explore`, `review-candidate` or `export`. It prints one `Did:` line per step, and
+  then the next step and whose it is. When the next step is yours (answer the recommended set,
+  pick a design direction, approve, decide a finding, grant a retry, apply a patch, say where to
+  export) or the planner's, which your assistant does (write the plan after `start`, revise it,
+  write the note for a design round), it does nothing, prints the commands and stops. It never
+  approves, decides or picks for you. When a critique blocks the plan it names both ways on: the
+  planner revises the plan, or you decide a blocker with `decide F_ID --fix` or `--accept-risk`.
+  Run it as often as you like: a step is not done twice for the same plan or candidate. A new site
+  is exported only to the folder you give with `--to DIR`. `--wait` sleeps out a plan limit and
+  finishes the step, then posts a notification when the next step is yours; without it a limit
+  ends the command with exit code 3. `--ignore-limits`, the brain, sandbox and review-limit options
+  work as on the commands it runs, and `--json` prints the result for tools.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and

@@ -24,6 +24,9 @@ calibrates from the owner's own runs:
 - a call stopped on a plan limit (P5-T9) adds a reading of 100 % for that limit (``source: limit``,
   with the reset the pause waits for: the CLI's time, else the guard's predicted ``next_reset``): the
   guard reads it as full until that reset, then counts the window from zero, and only for that limit;
+- the status-line hook (P5-T11, ``builder/statusline.py``) adds readings of its own (``source:
+  statusline``) with each window's reset time: the guard uses the newest reading of any kind, and
+  these never calibrate or split a marked pair;
 - ``vesper --project RUN usage check`` compares a run's observed rise after approval with the
   estimate ``approve`` kept (P2-T9).
 """
@@ -74,7 +77,8 @@ FIELDS = {"call": ("account", "start", "end"), "reading": ("account", "at", "ses
 def well_formed(item):
     fields = FIELDS.get(item.get("kind")) if isinstance(item, dict) else None
     return bool(fields) and all(item.get(name) is not None for name in fields) and (
-        item["kind"] != "reading" or all(isinstance(item[name], (int, float)) for name in LIMITS))
+        item["kind"] != "reading" or all(isinstance(item[name], (int, float)) for name in LIMITS)) and (
+        item.get("source") != "statusline" or isinstance(item.get("resets"), dict))
 
 
 def entries(path=None):
@@ -174,7 +178,8 @@ def readings_of(rows, account):
 def marked_pairs(rows, account):
     """(before, after) for each marked pair: a ``before`` reading followed directly, with no other
     reading of the account between, by the same run's ``after`` reading."""
-    # A limit hit's reading (P5-T9) is not an observation the owner took: it never splits a pair.
+    # A limit hit's reading (P5-T9) or the status line's (P5-T11) is not one the owner took: it never
+    # splits a pair.
     readings = readings_for(rows, account)
     return [(before, after) for before, after in itertools.pairwise(readings)
             if before.get("mark") == "before" and after.get("mark") == "after"
@@ -355,7 +360,42 @@ def estimate(contract, bundle, rows, *, brains, reserve=25, explore=False):
         if "session" in entry:
             usable = max(1, 100 - reserve)
             entry["sessions_needed"] = max(1, math.ceil(entry["session"][1] / usable))
+    result["schedule"] = schedule(result["accounts"], reserve, result["wall_time_seconds"])
     return result
+
+
+WINDOWS_A_DAY = (4, 2)  # five-hour windows a day can hold: around the clock, or in the owner's working day
+
+
+def schedule(accounts, reserve, seconds):
+    """The whole plan as five-hour windows and days at the owner's reserve (P5-T11), each low–high, or
+    None when no account is calibrated. Windows come from the busiest account's session % and from the
+    wall time; days from the windows at ``WINDOWS_A_DAY``, and from the weeks its weekly % spans."""
+    known = {name: entry for name, entry in accounts.items() if entry.get("calibrated") and "session" in entry}
+    if not known:
+        return None
+    usable = max(1, 100 - reserve)
+    windows, days = [], []
+    for end in (0, 1):
+        needed = max(1, *(math.ceil(entry["session"][end] / usable) for entry in known.values()))
+        if seconds:
+            needed = max(needed, math.ceil(seconds[end] / WINDOWS["session"].total_seconds()))
+        weeks = max(1, *(math.ceil(entry["week"][end] / usable) for entry in known.values() if "week" in entry), 1)
+        windows.append(needed)
+        days.append(max(math.ceil(needed / WINDOWS_A_DAY[end]), 7 * (weeks - 1) + 1))
+    return {"windows": windows, "days": days,
+            "uncalibrated": sorted(name for name in accounts if name not in known and name != "unassigned")}
+
+
+def schedule_text(plan, reserve):
+    def band(pair):
+        return str(pair[1]) if pair[0] == pair[1] else f"{pair[0]} to {pair[1]}"
+    windows, days = plan["windows"], plan["days"]
+    text = (f"about {band(windows)} five-hour window{'' if windows[1] == 1 else 's'} "
+            + ("within a day" if days[1] == 1 else f"over {band(days)} days") + f", keeping your {reserve}% reserve")
+    if plan["uncalibrated"]:
+        text += f" (not counting {', '.join(plan['uncalibrated'])}: uncalibrated)"
+    return text
 
 
 def minutes(seconds):
@@ -368,6 +408,8 @@ def render(result):
     lines = [f"Estimate: {result['jobs']} job{'' if result['jobs'] == 1 else 's'}, {low}–{high} AI calls"]
     time = result.get("wall_time_seconds")
     lines.append("  wall time: " + (f"{minutes(time[0])}–{minutes(time[1])}" if time else "unknown (no earlier calls)"))
+    if result.get("schedule"):
+        lines.append("  schedule: " + schedule_text(result["schedule"], result["reserve_percent"]))
     for account, entry in sorted(result["accounts"].items()):
         tokens = entry.get("tokens")
         size = f"{tokens[0]:,}–{tokens[1]:,} tokens" if tokens else "tokens unknown"
@@ -434,10 +476,15 @@ def parse_time(text):
 
 def readings_for(rows, account, limit=None):
     """An account's readings in time order, as seen for one limit: a limit hit's reading (P5-T9) counts
-    only for the limit it names, never for the other (whose value it merely carries); with no limit,
-    only the readings the owner took."""
-    return sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account
-                   and (row.get("source") != "limit" or (limit is not None and row.get("limit") == limit))),
+    only for the limit it names, never for the other (whose value it merely carries), and a status-line
+    reading (P5-T11) only for the windows it gave; with no limit, only the readings the owner took."""
+    def counts(row):
+        if row.get("source") == "limit":
+            return limit is not None and row.get("limit") == limit
+        if row.get("source") == "statusline":
+            return limit in row["resets"]
+        return True
+    return sorted((row for row in rows if row.get("kind") == "reading" and row["account"] == account and counts(row)),
                   key=lambda row: parse_time(row["at"]))
 
 
@@ -447,7 +494,9 @@ def last_reading(rows, account, limit=None):
 
 
 def hit_reset(reading, limit):
-    """The reset time a recorded limit hit gave for `limit` (P5-T9), or None."""
+    """The reset time a recorded limit hit (P5-T9) or status-line reading (P5-T11) gave for `limit`, or None."""
+    if reading and reading.get("source") == "statusline" and reading["resets"].get(limit):
+        return parse_time(reading["resets"][limit])
     if reading and reading.get("source") == "limit" and reading.get("limit") == limit and reading.get("resets_at"):
         return parse_time(reading["resets_at"])
     return None
@@ -504,6 +553,14 @@ def reading_base(reading, limit, rows, account, now):
     if reset_since:
         return 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
     return reading[limit], reading["at"]
+
+
+def tokens_since(rows, account, reading, start):
+    """The weighted tokens logged on `account` from ``start`` (``reading_base``'s). A status-line reading
+    (P5-T11) can fall inside a running call, so a call that ended after it counts too, in full."""
+    edge = "end" if reading.get("source") == "statusline" else "start"
+    return sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
+               and row.get("account") == account and parse_time(row[edge]) >= parse_time(start))
 
 
 def wait_until(hhmm, *, clock=None, sleep=None):
@@ -647,8 +704,7 @@ def check_calls(name, subject, calls, rows, *, reserve, now, ignore_limits=False
                 continue
             # A window that certainly reset after the reading starts again from 0 at the reset.
             base, start = reading_base(reading, limit, rows, account, now)
-            since = sum(weighted_tokens(row) or 0 for row in rows if row.get("kind") == "call"
-                        and row.get("account") == account and parse_time(row["start"]) >= parse_time(start))
+            since = tokens_since(rows, account, reading, start)
             used = entry["rate"][limit] * since / 1000
             projected = base + used + entry[limit]
             if projected > threshold and entry[limit] > threshold and base + used < threshold:

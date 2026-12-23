@@ -49,6 +49,7 @@ from builder.seeds import draft_decisions
 from builder.seeds import manifest as seed_manifest
 from builder.seeds import names as seed_names
 from builder.seeds import place as place_seed
+from builder.steps import remember_round
 from builder.team import catalog, profile, render
 
 ROOT = Path(__file__).resolve().parent
@@ -308,6 +309,34 @@ def waited(call, args):
     return result
 
 
+def continue_command(args):
+    """`vesper continue` (P5-T11): one step of Vesper's own, or whose step is next. With --wait a step a
+    plan limit stopped is resumed after the reset, and the owner is told when the next step is theirs."""
+    from contextlib import nullcontext
+    from functools import cache
+
+    from builder import pause, steps
+    from builder.process import kept_awake
+    require(args.project, "Pass --project PATH before the command")
+    runner = Runner(args.project.resolve())
+    boundary = cache(lambda: resolve_boundary(args))  # asked only by a step that needs a sandbox
+    selection = Selection(worker=chosen(args), reviewer=chosen(args, reviewer=True))
+    did = []
+    with runner.lock(), kept_awake() if args.wait else nullcontext():
+        while True:
+            result = steps.advance(runner, selection, boundary, to=args.to, ignore_limits=args.ignore_limits,
+                                   review_timeout=args.review_timeout, review_max_turns=args.review_max_turns)
+            did += [result["did"]] if result["did"] else []
+            if not (args.wait and result.get("paused")):
+                break
+            pause.wait_for(result["paused"])
+    if args.wait and result["next"]["whose"] == "owner":
+        pause.notify("The next step is yours: " + result["next"]["say"])
+    print(json.dumps({**result, "did": did}, indent=2, ensure_ascii=False) if args.json else
+          steps.render(did, result["next"]))
+    return 3 if result.get("paused") else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="Path to a Vesper run")
@@ -357,6 +386,16 @@ def main():
                            help="The designer's wall-time limit, 1 to 1800 seconds (default %(default)s)")
     wait_option(designing)
     ignore_limits_option(designing)
+    going = commands.add_parser("continue", help="Do the run's next safe step, or say whose step is next and what "
+                                "to do (P5-T11); safe to run any number of times")
+    going.add_argument("--to", type=Path, metavar="DIR", help="Where to export the finished app (only you choose it)")
+    going.add_argument("--json", action="store_true", help="Print what was done and the next step as JSON for tools")
+    brain_options(going, reviewer=True)
+    boundary_options(going)
+    review_limit_options(going)
+    going.set_defaults(review_timeout=None, review_max_turns=None)  # each step's own default
+    wait_option(going)
+    ignore_limits_option(going)
     from builder.smoke import LATER, STAGES
     smoking = commands.add_parser("smoke", help="Run one stage of the process on a frozen fixture with the "
                                   "configured brain, and report pass or fail against its budget (P5-T22)")
@@ -520,6 +559,7 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
+                remember_round(runner, "qa", task=args.task, timeout=args.timeout, known_good=args.known_good)
                 result = waited(lambda: draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
                                                      known_good=args.known_good, task=args.task,
                                                      ignore_limits=args.ignore_limits), args)
@@ -531,9 +571,12 @@ def main():
                 selection = Selection(worker=chosen(args))
                 brain = selection.worker("designer")
                 launcher, trust_host = resolve_boundary(args)
+                remember_round(runner, "designer", task=args.task, timeout=args.timeout)
                 result = waited(lambda: draft_design(runner, brain, launcher, trust_host, timeout=args.timeout,
                                                      task=args.task, servers=servers_for("designer", selection.values()),
                                                      ignore_limits=args.ignore_limits), args)
+        elif args.command == "continue":
+            return continue_command(args)
         elif args.command == "smoke":
             result = smoke_command(args)
             print(json.dumps(result, indent=2))

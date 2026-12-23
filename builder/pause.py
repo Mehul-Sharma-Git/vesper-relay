@@ -14,7 +14,7 @@ the kept workspace, its diff against the start and the last summary. Either way 
 checks, dependency check and independent review run on what the call finally hands off.
 
 ``wait_for`` sleeps until the reset plus ``WAIT_MARGIN`` (``--wait``), or with no reset time until a
-fresh plan reading arrives; it never retries a call in a loop.
+fresh plan reading arrives (yours, or the status line's, P5-T11); it never retries a call in a loop.
 """
 import difflib
 import json
@@ -187,9 +187,13 @@ def wait_for(pause, clock=None, sleep=None):
     print(f"vesper: the {account} limit's reset time is unknown; waiting for a fresh plan reading "
           f"(vesper usage record --account {account} --session N --week N)", file=sys.stderr, flush=True)
     while True:
-        fresh = [row for row in usage.entries() if row.get("kind") == "reading" and row.get("account") == account
-                 and row.get("source") != "limit" and usage.parse_time(row["at"]) > since]
+        fresh = [row for row in usage.readings_for(usage.entries(), account, pause.get("limit"))
+                 if row.get("source") != "limit" and usage.parse_time(row["at"]) > since]
         if fresh:
+            # P5-T11: a status-line reading of a window still full says when it resets.
+            told = usage.hit_reset(fresh[-1], pause.get("limit")) if fresh[-1].get(pause.get("limit"), 0) >= 100 else None
+            if told and told > clock():
+                return wait_for({**pause, "resets_at": told.isoformat()}, clock, sleep)
             return clock()
         sleep(READING_POLL)
 

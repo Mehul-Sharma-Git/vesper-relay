@@ -61,7 +61,12 @@ It asks:
    Secrets go into your Keychain or `~/.config/vesper/secrets.env` (readable only by you),
    never into the config file.
 4. **Plan-usage reserve:** how much of your AI plan Vesper must leave for you (default 25%).
-5. **How you approve things:** a macOS dialog (default), or a terminal prompt **(v1.0, P2-T2)**.
+5. **Plan readings from Claude Code's status line** (only when Claude Code is one of your AIs):
+   a hook that records your session and weekly percentages and their reset times, at most once
+   a minute while you use Claude Code, so you never paste `/usage`. It reads nothing else. A status
+   line you already have is shown and kept. The default answer is no. Say yes in the Claude login
+   whose plan Vesper's workers use (setup follows `CLAUDE_CONFIG_DIR`); run setup again to add it later.
+6. **How you approve things:** a macOS dialog (default), or a terminal prompt **(v1.0, P2-T2)**.
 
 It writes `~/.config/vesper/config.toml` and finishes by running `vesper doctor`.
 
@@ -107,5 +112,6 @@ like Render and Vercel can't run Vesper's sandbox. A separate guide will cover t
 | --- | --- | --- |
 | "Cannot connect to the Docker daemon" | Docker Desktop or Colima not running | Open Docker Desktop, or `colima start` |
 | Automatic run fails at login | Sandbox token missing or expired | Run that AI's login step from section 4 again |
-| A run pauses with `paused_for_limits` | Your plan reserve would be crossed | Wait for the reset time shown, then `run` again |
+| A run pauses with `paused_for_limits` | Your plan reserve would be crossed | Wait for the reset time shown, then `vesper --project RUN continue` (or add `--wait`) |
+| You don't know what comes next | | `vesper --project RUN continue` does the next safe step, or says whose step it is and what to run |
 | `doctor` says an AI CLI's flags changed | The CLI updated | Update Vesper; if still failing, Vesper's repair loop opens a fix for you to merge |
