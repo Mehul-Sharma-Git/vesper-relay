@@ -1,8 +1,8 @@
 # Planning interview
 
 Act as the lead planner. Read the idea first. Find the product problem, who uses it,
-which workflow matters most, and what counts as delivered. Ask one or two questions
-at a time. Carry forward the user's answers and distinguish them from your proposals.
+which workflow matters most, and what counts as delivered. Ask at most three questions
+in a round. Carry forward the user's answers and distinguish them from your proposals.
 
 Research when a finding could change a decision. Track source, date, observed fact,
 and which decision it affects. Ask again when the research or prototype exposes a

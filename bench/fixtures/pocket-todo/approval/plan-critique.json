@@ -1,216 +1,171 @@
 {
-  "packet_digest": "decc4e934d0c23f59438b6337660378ecc4c480bb46410d2564188ca96d1ff6e",
+  "packet_digest": "47d58f7187567adb6168a649234a24e88766846bc5569ab0f01e2ef525b7a015",
   "reviewer_revision": "cf637d267845fa68e6fd0b1a693f9c5e62dad6346501e821024e14062e13b752",
-  "provider": "reviewer",
+  "provider": "top",
   "report": {
     "phase": "plan",
-    "packet_digest": "decc4e934d0c23f59438b6337660378ecc4c480bb46410d2564188ca96d1ff6e",
-    "reviewer": "reviewer-b10762e5aeac4a8899785c68ddfd0d6e",
-    "verdict": "approve",
-    "summary": "No blockers found. The plan is complete and consistent with the owner's recorded decisions. ADR-0004 explicitly supersedes ADR-0001 and records the owner's 11 Dec answer (\"accept both sets and the defaults\"), with options shown for every line. ADR-0002 and ADR-0003 carry over. seed/docs/adr/ does not exist, so no earlier record is contradicted. design.json records the owner's choice of 'notebook' on 10 Dec. Every requirement (R1–R3, R5–R9) has a gate. Every reachability item (A1–A14) and concurrency item (C1–C10) either has a gate whose failure_paths row names a plausible wrong implementation, or is marked accept. Every planning.json decision cites an accepted record, and the approved packages match seed/package.json minus the declined form libraries. Advisories below cover: each risk the plan proposes for acceptance (the owner must confirm these at approval); stale or inconsistent text in plan/QA artifacts (fonts mitigation, G_BROWSER dark-mode limit, ADR status, the chmod rule missing from architecture.md, 400-vs-403 in api-contract.md); unpinned details (journal_mode/synchronous, dev-proxy changeOrigin); and job size and estimate quality. I did not run G_API, G_BROWSER or the design gates. Everything here comes from reading the artifacts.",
+    "packet_digest": "47d58f7187567adb6168a649234a24e88766846bc5569ab0f01e2ef525b7a015",
+    "reviewer": "reviewer-1f6511c470a94cf2bdcf9dc8cf498754",
+    "verdict": "request_changes",
+    "summary": "Verdict: one blocker, plus advisories. The plan is thorough. The owner made and recorded every decision: ADR-0004 supersedes ADR-0001, ADR-0002 and ADR-0003 carry over, and seed/docs/adr does not exist, so no earlier record is silently contradicted. The planning.json decisions cover every seed package, and the declined form packages are named for removal. The threat model, reachability list (A1-A14), concurrency list (C1-C10) and the 70-row failure-path matrix are backed by real assertions in checks/api.py and checks/browser.py. I read them directly: foreign_databases, static_default_and_lock, defaults, owner_only, and served_app in light and dark. The blocker [inferred from product.md and architecture.md Launch]: the delivery text tells the owner to run 'the built binary' from the export folder, but the --static default is ../dist resolved against the working directory. Run from the folder root, that is a path outside the export, so the app answers 404 while every gate passes, because G_API only tests a server started from inside server/. The advisories are risks for the owner to accept (A9, A11-A14, C5, C6, the missing full-depth QA extras, and the net/http corrections in acceptance.md), plus spec gaps: the failed-read state, WAL and backups, doubled JSON fields, job size, the Go tool pins, and stale QA docs. Limits: I ran no gates. G_API's results are QA's claims against a stand-in server; G_BROWSER and the design gates have not been run end to end (test-strategy.md, Limits).",
     "evidence": {
-      "requirements": "Read plan/idea.md, plan/product.md, plan/decisions.md, plan/intake.json and plan/contract.json requirements R1–R9 with their checks. Read planning.json problem (why, success, non_goals), assumptions, risks, threat_model and decisions. Read plan/design.json choice/status ('Owner chose notebook ... 10 Dec 2026'). Read plan/design.md Controls/States. Read ADR-0001..0004 [verified by reading the files]. Ran `find seed -path '*adr*'`: no seed/docs/adr exists [verified].",
-      "architecture": "Read plan/architecture.md end to end: options memo, components, Launch, Data (application_id, goose version rules, umask, BEGIN IMMEDIATE), Server (MaxBytesReader, RawMessage, os.Root), Frontend (captured rev, refetchOnFocus off), the A1–A14 and C1–C10 tables, and CI. Read plan/api-contract.md (API table, Browser safety). Compared with planning.json reachability/concurrency/components/phases and contract.json jobs J_COMPONENTS/J_API/J_UI (goals, paths, depends_on, checks). Compared seed/package.json, seed/vite.config.ts (proxy to :8080 with prefix strip, which J_UI must change), seed/playwright.config.ts (vite preview, fullyParallel), seed/.storybook/preview.ts (forces light), seed/src/main.tsx (followColorScheme) and seed/.github/workflows/ci.yml.",
-      "checks": "Read all 70 failure_paths rows in planning.json and plan/acceptance.md, including Corrections 1–5. Read checks/test-strategy.md and plan/qa-handoff.md. Grepped checks/browser.py: lines 992–1016 run the served app in light AND dark and assert no seed /signup link. Grepped checks/api.py: symlink fixtures (309–310), chmod 0o644 restart (898), application_id 0x50544F44 (979), static_default_and_lock (1000), port-8742 BLOCKED guard (935). Read checks/design-gates/config.json, README.md and browser.ts lines 19–23 and 57–76: mocks are served at /__vesper/mocks/ and ../fonts resolves to the package fonts/. There is no mocks/fonts/ folder, and checks/design-gates/mocks/notebook.css still imports ../fonts/fonts.css. None of the gates were executed by me."
+      "requirements": "Read: plan/idea.md, plan/product.md (Delivery target: 'Run from the folder ... (or the built binary)'), plan/decisions.md (D1-D8, delegated defaults, threat model), plan/contract.json (R1-R3, R5-R9, all checks, jobs J_COMPONENTS/J_API/J_UI with paths and goals), plan/design.md (controls, two-device behaviour, States: only write failures are specified), plan/design/components.json (dependency add/keep/do_not_add).",
+      "architecture": "Read: plan/architecture.md (Launch: --static default ../dist 'resolved against the working directory'; Data: application_id, goose, umask, BEGIN IMMEDIATE, journal mode not set; Server; Frontend; Reachability A1-A14; Concurrency C1-C10; CI), plan/api-contract.md, plan/adr/0001-0004, and every section of plan/planning.json (problem, assumptions, risks, stack, threat_model, reachability, concurrency, failure_paths, options, components, phases, decisions, estimate). Checked seed/package.json against the decision packages: every seed package is approved or declined. seed/docs/adr does not exist.",
+      "checks": "Read: checks/test-strategy.md, plan/acceptance.md (Corrections 1-5, matrix), plan/qa-handoff.md, checks/api.py (server() starts with cwd = the db's folder or the given cwd; static_default_and_lock runs only with cwd=server/; foreign_databases; malformed bodies, with no duplicate-key or unknown-field case), checks/browser.py (served_app checks light and dark; offline/500 cover writes only), checks/_broken/{G_API,G_BROWSER,APP_E2E,GO_TEST}/note.md. No gate was executed by me."
     },
     "findings": [
       {
+        "severity": "blocking",
+        "category": "correctness",
+        "path": "plan/architecture.md",
+        "scenario": "The owner follows product.md's Delivery target, 'Run from the folder: pnpm build, then go -C server run ... (or the built binary)'. They build the binary (for example go -C server build -o pocket-todo ./cmd/pocket-todo) and start ./server/pocket-todo --db ~/pocket-todo.sqlite3 from the export folder's root, or start the binary from anywhere other than server/.",
+        "consequence": "--static defaults to ../dist resolved against the working directory (architecture.md, Launch), so from the root it points at the folder above the export. Launch says 'A missing folder serves the API alone and answers 404 for app paths', so http://localhost:8742 and the phone's address answer 404 and the owner has no app. No gate catches this: checks/api.py static_default_and_lock only starts the server with cwd=top/'server', and every other G_API and G_BROWSER start passes --static explicitly. README.md (J_UI) can document this path while every gate passes. Repro (reasoned from the spec, confidence medium): from the repo root, `go -C server build -o pocket-todo ./cmd/pocket-todo && ./server/pocket-todo --db /tmp/t.sqlite3`, then GET http://127.0.0.1:8742/ returns 404 under the stated rule.",
+        "evidence": "plan/architecture.md Launch ('--static ... resolved against the working directory, default ../dist'); plan/product.md Delivery target ('Run from the folder ... (or the built binary)'); checks/api.py static_default_and_lock (only cwd=server/).",
+        "recommendation": "Choose one rule and gate it. Either resolve the default relative to the executable or module, with a fallback for go run's temporary binary, or make the README's exact binary command include --static ./dist and have product.md say so. Add a G_API case that starts the built binary from the repository root with no --static and expects GET / to return 200 with index.html, or the documented refusal."
+      },
+      {
         "severity": "advisory",
-        "category": "data",
-        "path": "plan/architecture.md:C5",
-        "scenario": "Device A renames 'Work' to 'Job'. Device B still shows 'Work' and renames it to 'Office', or unticks a todo A just ticked.",
-        "consequence": "A's change is overwritten with no message. plan/idea.md says 'Using it on two devices at once must never silently lose or undo a change', so this acceptance narrows the owner's literal brief.",
-        "evidence": "planning.json concurrency C5 accept: 'Last write wins ... only a name or a tick is overwritten'. idea.md: 'must never silently lose or undo a change'. decisions.md Open/risks lists C5 for the owner to accept.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that concurrent renames and done/not-done ticks from two devices are last write wins, with no notice, which departs from 'never silently ... undo a change' in idea.md. Otherwise, extend the rev guard to PATCH."
+        "category": "correctness",
+        "path": "plan/design.md",
+        "scenario": "The laptop sleeps or Wi-Fi drops. The phone then switches list, or the reload after a 409 or 404 fails, so GET /api/lists or GET /api/todos gets no reply or a 5xx.",
+        "consequence": "design.md States covers only failed writes. A plausible build renders `data ?? []` and shows the 'Nothing here yet' empty state. The owner then believes the todos are gone and may re-add them, which creates duplicates. G_BROWSER's offline and 500 probes route POST only (browser.py lines 296-297 and 960-965), so this passes every gate.",
+        "evidence": "plan/design.md States; checks/browser.py offline() and the abort/500 loop act on writes only.",
+        "recommendation": "Specify a failed-read state (wording, keep the last data, a retry affordance) and add a G_BROWSER row that aborts GET /api/todos after a list switch and asserts no empty-state text plus a 'Couldn't reach the laptop' status."
       },
       {
         "severity": "advisory",
         "category": "data",
-        "path": "plan/architecture.md:C6",
-        "scenario": "The response to an Add is lost after the server saved it, and the owner presses Add again.",
-        "consequence": "A duplicate todo is created. It is visible and deletable.",
-        "evidence": "planning.json concurrency C6 accept.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts possible visible duplicate todos after a lost response followed by a manual retry (there are no idempotency keys)."
+        "path": "plan/architecture.md",
+        "scenario": "An engineer picks journal_mode=WAL (the plan does not set the journal mode). The owner backs up by copying ~/pocket-todo.sqlite3 while the server runs or after it was killed. ADR-0002 says backups are the owner's copy of the file.",
+        "consequence": "Committed changes still in the -wal file are missing from the copy, so a restore silently loses recent todos. No gate or README requirement covers this.",
+        "evidence": "plan/architecture.md Data (busy timeout, foreign_keys, _txlock, no journal_mode); plan/adr/0002-database.md Consequences ('Backups are the owner's copy of the database file').",
+        "recommendation": "Accepted risk: owner must confirm that backups are a plain file copy, or better, fix the journal mode (rollback/DELETE) or require a WAL checkpoint on shutdown. Have the README say to stop the server, or use sqlite3 .backup, before copying."
       },
       {
         "severity": "advisory",
         "category": "security",
-        "path": "plan/architecture.md:A9",
-        "scenario": "The server is started with --addr 0.0.0.0:8742, and any guest device on the home Wi-Fi opens http://<laptop IP>:8742.",
-        "consequence": "That device can read, change and delete every list and todo. There is no login.",
-        "evidence": "planning.json reachability A9 accept: 'No login in v1 (D3); loopback is the default'.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that every device on the home Wi-Fi has full access whenever the server listens on 0.0.0.0."
+        "path": "plan/planning.json:A9",
+        "scenario": "The server runs with --addr 0.0.0.0:8742 for the phone, and any device on the home Wi-Fi (a guest phone, a compromised IoT device) sends requests with no Origin header.",
+        "consequence": "Full read, write and delete of every list and todo, with no login.",
+        "evidence": "plan/planning.json reachability A9 accept; plan/decisions.md Open / risks; ADR-0004 Auth line.",
+        "recommendation": "Accepted risk: owner must confirm that every device on the home Wi-Fi can read, change and delete all todos whenever the server listens on 0.0.0.0 (no login in v1; loopback stays the default)."
       },
       {
         "severity": "advisory",
         "category": "security",
-        "path": "plan/architecture.md:A11",
-        "scenario": "Another macOS user account, or any local program, sends requests to 127.0.0.1:8742 while the server runs.",
-        "consequence": "It has full read and write access through the API. The A10 file-mode protection (mode 600) therefore protects the database only while the server is stopped. The threat model lists 'other accounts reading the database file' as defended but trusts 'accounts on the laptop that use the loopback port', which defeats that defence at runtime.",
-        "evidence": "planning.json threat_model trusted[2] versus in_scope[3]. Reachability A10 and A11.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that local programs and other local accounts get full access through the loopback port, so A10 protects only the file at rest. State that limit next to A10."
+        "path": "plan/planning.json:A11",
+        "scenario": "Any local program or other account on the Mac calls http://127.0.0.1:8742/api/... directly.",
+        "consequence": "It can do everything the owner can. The owner-only database file (A10) does not protect data reached through the API.",
+        "evidence": "plan/planning.json reachability A11 accept; plan/decisions.md threat model (Trusted / Outside).",
+        "recommendation": "Accepted risk: owner must confirm that local programs and accounts on the laptop can use the loopback API with full access."
       },
       {
         "severity": "advisory",
         "category": "security",
-        "path": "plan/architecture.md:A12",
-        "scenario": "Someone on the home network sniffs plain-HTTP traffic between the phone and the laptop, or floods the port.",
-        "consequence": "Todo contents can be read in transit, and the app can be slowed down.",
-        "evidence": "planning.json reachability A12 accept and threat_model out_of_scope.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that there is no TLS and no rate limiting on the home network in v1."
+        "path": "plan/planning.json:A12",
+        "scenario": "Someone on the home network sniffs the plain-HTTP traffic between the phone and the laptop, or floods the port.",
+        "consequence": "Todo titles and list names can be read in transit, and the app can be slowed or made unavailable.",
+        "evidence": "plan/planning.json reachability A12 accept; plan/architecture.md A12.",
+        "recommendation": "Accepted risk: owner must confirm no TLS and no rate limiting in v1, so traffic is readable on the home network."
       },
       {
         "severity": "advisory",
         "category": "security",
-        "path": "plan/architecture.md:A13",
-        "scenario": "Another web app the owner ran earlier on localhost:8742 left a service worker or cached files on that origin.",
-        "consequence": "Its code could run on Pocket Todo's origin with full API access.",
-        "evidence": "planning.json reachability A13 accept. Mitigation is only the dedicated port 8742.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that a leftover service worker from a different app on the same origin is undefended."
+        "path": "plan/planning.json:A13",
+        "scenario": "Another web app the owner earlier served on http://localhost:8742 (or the same IP and port) left a service worker or cached files.",
+        "consequence": "That code runs on Pocket Todo's origin and can read and change todos through the same-origin API, passing the Origin check.",
+        "evidence": "plan/planning.json reachability A13 accept (mitigated only by the uncommon default port 8742).",
+        "recommendation": "Accepted risk: owner must confirm that earlier content on the same origin is out of scope. Optionally send Clear-Site-Data or check for service workers on first run."
       },
       {
         "severity": "advisory",
         "category": "security",
         "path": "plan/planning.json:A14",
-        "scenario": "A transitive npm or Go dependency (for example under goose, modernc.org/libc or Storybook) is compromised.",
-        "consequence": "Malicious code runs at build time or in the browser. The runner's dependency check covers only direct packages, and GO_VULN and Trivy detect only known CVEs.",
-        "evidence": "planning.json reachability A14 accept text.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that transitive packages are not vetted beyond committed lockfiles and known-vulnerability scans."
+        "scenario": "A transitive npm or Go dependency (for example under modernc.org/libc, goose, Radix or Storybook) is compromised.",
+        "consequence": "Code runs at build time or in the browser bundle. The runner's dependency check covers direct packages only, and GO_VULN and Trivy report known vulnerabilities, not malicious code.",
+        "evidence": "plan/planning.json reachability A14 accept text.",
+        "recommendation": "Accepted risk: owner must confirm that transitive packages are trusted on the strength of lockfiles plus known-vulnerability scans only."
+      },
+      {
+        "severity": "advisory",
+        "category": "data",
+        "path": "plan/planning.json:C5",
+        "scenario": "Two devices rename the same list, or tick and untick the same todo, around the same time.",
+        "consequence": "The earlier change is overwritten with no message, and each device shows the stale value until it reloads.",
+        "evidence": "plan/planning.json concurrency C5 accept; plan/product.md Scope.",
+        "recommendation": "Accepted risk: owner must confirm last-write-wins for renames and done state, with silent overwrite of the other device's change."
+      },
+      {
+        "severity": "advisory",
+        "category": "data",
+        "path": "plan/planning.json:C6",
+        "scenario": "An Add's response is lost after the server saved it, and the owner presses Add again.",
+        "consequence": "A duplicate todo is created. It is visible and deletable.",
+        "evidence": "plan/planning.json concurrency C6 accept.",
+        "recommendation": "Accepted risk: owner must confirm that duplicate todos from manual retries after lost responses are acceptable (no idempotency key)."
       },
       {
         "severity": "advisory",
         "category": "security",
-        "path": "plan/acceptance.md:12-33",
-        "scenario": "A request with no Host header, two Host headers or Host a@127.0.0.1, or a malformed request line or an oversized header.",
-        "consequence": "Go's parser answers 400 instead of the contract's 403, without the CSP, X-Frame-Options or nosniff headers. api-contract.md still says 403 for these.",
-        "evidence": "acceptance.md 'Corrections for the owner (Go's net/http)' items 1–2. api-contract.md Browser safety: 'Anything else gets 403: no or an empty Host, two Host headers ... a@127.0.0.1'.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts 400 without security headers on replies Go's parser writes itself. Update api-contract.md to match the correction so the canonical contract and the gate agree."
+        "path": "plan/acceptance.md",
+        "scenario": "Corrections 1-3: replies Go's parser writes itself (a bad request line, a header over 1 MB) carry no CSP, X-Frame-Options or nosniff; a missing Host, two Hosts or 'a@127.0.0.1' get 400 rather than the contract's 403; chunked bodies are accepted.",
+        "consequence": "These change the previously approved contract. Approving the plan accepts them, and api-contract.md still says 'Every response ... carries' the headers and that these cases get 403.",
+        "evidence": "plan/acceptance.md 'Corrections for the owner (Go's net/http)' items 1-3; plan/api-contract.md Browser safety.",
+        "recommendation": "Accepted risk: owner must confirm that parser-generated error replies go without security headers and that 400 counts as the refusal for these three Host cases. Also amend api-contract.md so the canonical contract matches."
       },
       {
         "severity": "advisory",
         "category": "other",
-        "path": "plan/planning.json:risks",
-        "scenario": "The plan is full depth, but QA delivered focused-depth checks: no Firefox or WebKit, no load test, no baseline security scan, no Core Web Vitals, no mutation testing.",
-        "consequence": "Safari-specific breakage on the owner's iPhone, a performance regression, or weak unit tests can pass every gate. G_BROWSER runs only Chromium, while the owner's phone may use WebKit.",
-        "evidence": "planning.json risks entry 'The full-depth QA extras are missing ... Proposed for the owner to accept'. checks/test-strategy.md 'Limits of this draft: Depth'.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts Chromium-only journeys and no load, security-scan, Web Vitals or mutation checks. At minimum, consider a WebKit project in G_BROWSER, since the phone is likely an iPhone."
-      },
-      {
-        "severity": "advisory",
-        "category": "data",
-        "path": "plan/adr/0002-database.md",
-        "scenario": "The laptop disk fails, or the owner deletes or overwrites ~/pocket-todo.sqlite3.",
-        "consequence": "Every todo is lost. There is no backup or export.",
-        "evidence": "ADR-0002 Consequences: 'Backups are the owner's copy of the database file.' No backup appears in planning.json risks.",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that there is no automatic backup and owns copying the database file. The README should say to copy it, plus any -wal file, while the server is stopped."
-      },
-      {
-        "severity": "advisory",
-        "category": "data",
-        "path": "plan/decisions.md",
-        "scenario": "On the phone, the owner mis-taps 'Delete <title>' on a todo.",
-        "consequence": "The todo is deleted immediately, with no confirmation and no undo. 'Deleting a todo needs no confirmation' is a planner-delegated default, not a recorded owner answer.",
-        "evidence": "decisions.md 'Delegated defaults (planner)': 'Deleting a todo needs no confirmation; deleting a list does.'",
-        "recommendation": "Accepted risk: owner must confirm. The owner accepts that a single tap permanently deletes a todo with no undo."
-      },
-      {
-        "severity": "advisory",
-        "category": "data",
-        "path": "plan/architecture.md",
-        "scenario": "An engineer copies a common modernc DSN such as journal_mode(WAL)&synchronous(NORMAL), or OFF for speed. The laptop then loses power or the OS crashes right after a write.",
-        "consequence": "The last committed writes can be lost after G_API's restart test has already passed, because a process restart does not exercise power loss. In WAL mode a backup that copies only the .sqlite3 file also misses recent data.",
-        "evidence": "architecture.md Data names busy_timeout, foreign_keys and _txlock=immediate in the DSN but neither journal_mode nor synchronous. No gate asserts either.",
-        "recommendation": "Pin the two pragmas in architecture.md (for example rollback journal with synchronous=FULL, or WAL with synchronous=FULL) and have GO_TEST or G_API read them back."
-      },
-      {
-        "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/architecture.md",
-        "scenario": "An engineer follows architecture.md Data, which says only syscall.Umask(0o077), and then restarts on an existing database with mode 644.",
-        "consequence": "G_API fails ('the server makes the existing file owner-only'), which spends one of J_API's two attempts on a rule the plan never states.",
-        "evidence": "architecture.md Data: only the umask sentence. acceptance.md row A10 'restart on the database with its mode set to 644 ... the server makes the existing file owner-only'. api.py:898 db.chmod(0o644).",
-        "recommendation": "Add to architecture.md Data: chmod the database and any journal files to 0600 at start."
+        "path": "plan/planning.json",
+        "scenario": "The risks entry 'The full-depth QA extras are missing: Firefox and WebKit runs, a load test, a baseline security scan, Core Web Vitals and record-only mutation testing'. The owner's phone may be an iPhone (Safari/WebKit), and native <dialog> showModal plus the CSP behaviour are gated only in Chromium.",
+        "consequence": "A WebKit-only break of the delete dialog, the menu or the layout on the owner's phone passes every gate.",
+        "evidence": "plan/planning.json risks (QA extras proposed for acceptance); checks/test-strategy.md Limits ('Not added for full').",
+        "recommendation": "Accepted risk: owner must confirm Chromium-only journeys, with no load test, security scan, Web Vitals or mutation testing. Consider at least a WebKit run of the phone journey."
       },
       {
         "severity": "advisory",
         "category": "correctness",
-        "path": "plan/architecture.md",
-        "scenario": "J_UI sets the Vite dev proxy for /api with changeOrigin: true, which is a common copy-paste.",
-        "consequence": "In `pnpm dev`, writes go out with Host 127.0.0.1:8742 and Origin http://localhost:5173, and the server answers 403. Development writes break. No gate exercises the dev server.",
-        "evidence": "architecture.md Frontend: 'the Vite dev proxy forwards /api to http://127.0.0.1:8742 without stripping the prefix'. changeOrigin is not specified. seed/vite.config.ts currently targets :8080 with a prefix rewrite.",
-        "recommendation": "Specify changeOrigin false (Host stays localhost:5173, matching Origin), or document the expected Host/Origin pair for development."
+        "path": "plan/api-contract.md",
+        "scenario": "A body with a duplicated key ({\"done\": true, \"done\": false}, {\"name\":\"A\",\"name\":\"B\"}) or an unknown field ({\"name\":\"A\",\"inbox\":1}).",
+        "consequence": "architecture.md says 'an unknown or doubled field changes nothing', which can be read as 'refuse with 400' or as 'ignore it'. The contract is silent and checks/api.py has no such case, so two engineers will resolve this differently and both pass.",
+        "evidence": "plan/architecture.md Server; plan/api-contract.md wrong-input list; checks/api.py malformed bodies (no duplicate-key case).",
+        "recommendation": "State the rule in api-contract.md (recommended: 400 for duplicate keys, ignore unknown fields) and add a G_API row."
       },
       {
         "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/planning.json:risks",
-        "scenario": "A future maintainer reads the fonts mitigation.",
-        "consequence": "It claims 'QA copied plan/design/fonts into checks/design-gates/mocks/fonts and pointed notebook.css at it', which is false. There is no mocks/fonts/, and mocks/notebook.css still imports ../fonts/fonts.css. Fonts actually load because browser.ts serves the package at /__vesper/, so ../fonts resolves to checks/design-gates/fonts/. test-strategy.md repeats the false claim.",
-        "evidence": "checks/design-gates/mocks/notebook.css:7 '@import url(\"../fonts/fonts.css\")'. checks/design-gates/browser.ts:19-23. File list has checks/design-gates/fonts/ but no mocks/fonts/.",
-        "recommendation": "Correct the mitigation text in planning.json and test-strategy.md to describe the /__vesper/ mapping."
+        "category": "design",
+        "path": "plan/contract.json",
+        "scenario": "The discovery checklist calls for jobs of about 400 changed lines. J_API alone covers the server, migrations, identity checks, the lock, middleware, the static handler, OpenAPI, Go tests and CI, and J_COMPONENTS and J_UI are similarly broad, each with a 1800 s timeout and 2 attempts.",
+        "consequence": "The jobs will likely run to thousands of lines each, raising the risk of timeouts and making review harder. The estimate already projects up to 21 sessions.",
+        "evidence": "plan/contract.json jobs (3 jobs, timeout 1800); plan/planning.json estimate ('18-35 AI calls ... 21 sessions needed, confidence low').",
+        "recommendation": "Split J_API (store and migrations, HTTP and middleware, static handler and CI) and J_UI (data layer, pages, two-device handling), or record why 3 large jobs are acceptable. Show the owner the estimate's session cost."
+      },
+      {
+        "severity": "advisory",
+        "category": "other",
+        "path": "plan/adr/0004-recommended-set.md",
+        "scenario": "J_API's CI pins staticcheck, golangci-lint and govulncheck, plus actions/setup-go and a Trivy action. None of these is on a decision line, and one engineer might add them as go.mod tool directives.",
+        "consequence": "With tool directives, the runner's dependency check would refuse unapproved modules in go.mod. With go install in CI, the tools sit outside the owner-approved set without being recorded.",
+        "evidence": "plan/architecture.md CI; plan/planning.json decisions (the tooling line lists npm packages only).",
+        "recommendation": "Say explicitly that the Go gate tools are installed in CI with `go install pkg@version` and are not module dependencies, or add them to the tooling decision."
       },
       {
         "severity": "advisory",
         "category": "maintainability",
         "path": "checks/test-strategy.md",
-        "scenario": "A reader trusts the 'Limits' section.",
-        "consequence": "It says 'G_BROWSER runs light mode only', but browser.py:992-1016 checks the served app in light and dark and asserts the colours differ. The risk table in the same file says light and dark. The contradiction can lead someone to drop or duplicate dark coverage.",
-        "evidence": "test-strategy.md Limits bullet versus checks/browser.py lines 996-1016.",
-        "recommendation": "Remove or correct the stale limit."
-      },
-      {
-        "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/adr/0001-stack.md",
-        "scenario": "A later run reads the ADRs to learn the current stack.",
-        "consequence": "ADR-0001 still says 'Status: accepted' even though ADR-0004 supersedes it. ADR-0002 and ADR-0003 still name Python's sqlite3 and server.py.",
-        "evidence": "ADR-0001 header 'Status: accepted'. ADR-0004 'Supersedes: ADR-0001'. ADR-0002 table 'Python's sqlite3'. ADR-0003 'the laptop runs server.py'.",
-        "recommendation": "Mark ADR-0001 'Superseded by ADR-0004', and add a one-line note to ADR-0002 and ADR-0003 that the answers apply to the Go server."
+        "scenario": "Limits says 'G_BROWSER runs light mode only', but browser.py served_app checks light and dark. acceptance.md says C8 is a proposed risk with no row, but C8 has rows and gates (G_API, GO_TEST).",
+        "consequence": "Stale QA statements mislead the reviewer and the owner about what is gated.",
+        "evidence": "checks/test-strategy.md Limits; checks/browser.py lines 990-1016; plan/acceptance.md intro ('A9, A11-A14, C5, C6, C8 have no row').",
+        "recommendation": "Update both statements to match the gates."
       },
       {
         "severity": "advisory",
         "category": "other",
-        "path": "plan/planning.json:assumptions",
-        "scenario": "The owner's Mac has an older Go, Node or pnpm than the sandbox's Go 1.27, Node 26 and pnpm 12.",
-        "consequence": "`pnpm build` or `go run` fails on first use, or go.mod's toolchain directive silently downloads a toolchain. The assumption's confirmation ('GO_TEST and APP_BUILD run in the sandbox image') checks the sandbox, not the owner's laptop.",
-        "evidence": "planning.json assumptions[0] confirm/when.",
-        "recommendation": "Ask the owner for `go version`, `node -v` and `pnpm -v` on the Mac before approval, or make the README's first step a version check."
-      },
-      {
-        "severity": "advisory",
-        "category": "other",
-        "path": "plan/planning.json:assumptions",
-        "scenario": "The owner starts the server with `go -C server run ... --addr 0.0.0.0:8742` on macOS with the application firewall on.",
-        "consequence": "Each `go run` builds a differently hashed temporary binary, so macOS may ask to allow incoming connections on every start, or block the phone until allowed. Only a phone test after export confirms access.",
-        "evidence": "planning.json assumptions[1] 'when: First use after export'. product.md offers `go run` or the built binary.",
-        "recommendation": "Have the README recommend `go -C server build -o pocket-todo` and running that binary for phone use, with the firewall step spelled out."
-      },
-      {
-        "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/contract.json:J_API",
-        "scenario": "J_API must deliver the full server: flags and lock, migrations and identity check, all routes, the type-checked decoder, middleware, the os.Root static handler, OpenAPI, Go tests, and CI changes.",
-        "consequence": "This is far beyond the checklist's ~400 changed lines per job (J_UI is similar). With max_attempts 2 against a 70-row G_API, one failed area can sink the whole job, and the review diff becomes hard to read.",
-        "evidence": "contract.json J_API goal and paths. architecture.md Launch/Data/Server. The discovery checklist asks for jobs of about 400 changed lines.",
-        "recommendation": "Split J_API, for example into store+migrations+launch, then API+browser-safety, then static+CI. Split J_UI into routes/data layer, then two-device states."
-      },
-      {
-        "severity": "advisory",
-        "category": "other",
-        "path": "plan/planning.json:estimate",
-        "scenario": "The owner reads the estimate to decide whether to approve.",
-        "consequence": "'wall time 4 min–6694 min', 'session 0.0–1548.5%' and '21 sessions needed' at low confidence give no usable budget for a decision.",
-        "evidence": "planning.json estimate.summary.",
-        "recommendation": "Present a calibrated central figure, or say plainly that the estimate is not meaningful yet, so the owner approves knowing that."
-      },
-      {
-        "severity": "advisory",
-        "category": "design",
-        "path": "plan/contract.json:J_COMPONENTS",
-        "scenario": "J_COMPONENTS builds a component that injects a <style> element, or leaves Storybook forced to light.",
-        "consequence": "DESIGN_STORIES runs no CSP and passes dark-run axe on light renders, so J_COMPONENTS passes. The defect surfaces only in J_UI's G_BROWSER or DESIGN_FIDELITY and forces rework across jobs.",
-        "evidence": "planning.json assumptions[3] says J_COMPONENTS's stories 'render under the same policy', but no J_COMPONENTS gate applies a CSP. The risk 'Storybook renders only light' is checked only by DESIGN_FIDELITY, which is a J_UI gate.",
-        "recommendation": "Add a cheap J_COMPONENTS check: a Storybook build served with the app's CSP that fails on any <style> element, plus a dark-class assertion on one story."
+        "path": "plan/planning.json",
+        "scenario": "The Mac is the only runtime, but GO_DARWIN only cross-compiles. flock, umask, file modes and the loopback-only bind are exercised at runtime only on Linux (api.py's 127.0.0.2 check is described as Linux-only).",
+        "consequence": "A behaviour that differs on macOS is not observed before export, for example the lock or the file modes.",
+        "evidence": "plan/planning.json assumptions (Mac confirmed, GO_DARWIN); plan/contract.json GO_DARWIN; plan/acceptance.md A1 row.",
+        "recommendation": "Add an assumption with a confirmation step: the owner runs the export's start command once on the Mac and checks the file modes and the second-server refusal, or run the CI Go tests on macos-latest."
       }
     ]
   },

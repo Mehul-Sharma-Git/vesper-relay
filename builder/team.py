@@ -17,10 +17,13 @@ CONSULT_TOOLS = ("read", "search")
 # self-critique. They are part of each role's revision, so a frozen run keeps the version it had.
 SHARED_SKILLS = ("critical-thinking",)
 # Each role: (access, its core skills, optional skills, tools). The first core skill is the role's
-# default; P4-T6 gives the planner and the tech lead a second, owner-decisions. A role whose core
+# default; P4-T6 gives the planner and the tech lead owner-decisions as well, and P5-T12 gives the
+# planner, Vesper's product manager, three more. A role whose core
 # is one skill keeps the revision it had before core skills became a tuple.
 PROFILES = {
-    "planner": ("consult", ("discovery", "owner-decisions"), (), CONSULT_TOOLS),
+    # The product manager (P5-T12): the id stays "planner", so frozen runs keep their names.
+    "planner": ("consult", ("discovery", "owner-decisions", "product-brief", "acceptance-criteria",
+                            "scope-and-slicing"), (), CONSULT_TOOLS),
     "designer": ("consult", ("interaction-design",), ("webgl-motion",), CONSULT_TOOLS),
     "frontend": ("write", ("frontend-delivery",), ("react", "webgl-motion", "vite-app", "astro-site",
                                                    "storybook-components", "web-performance"), WRITER_TOOLS),

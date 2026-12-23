@@ -41,8 +41,10 @@ database provider, which Vesper never defaults), the line says so and asks.
 
 ## Run a decision as a sheet
 
-1. **Ask the questions that matter** for this kind of decision (below), one or two
-   at a time. Carry the owner's earlier answers forward instead of asking again.
+1. **Ask the questions that matter** for this kind of decision (below), at most three in a
+   round. Word each one as the planner's `question-design.md` says: plain words, why it
+   matters, the recommendation first, the consequence of each option, no leading wording.
+   Carry the owner's earlier answers forward instead of asking again.
 2. **Build two to four real options.** Take each option's limits from the knowledge
    packs (`vesper kb search "free postgres"`; the tech lead's `hosting.md` and
    `capabilities.md`, or `/knowledge/technical-lead/` in the sandbox). Check each pack's
@@ -53,7 +55,9 @@ database provider, which Vesper never defaults), the line says so and asks.
    option; leave it out or say why it is listed.
 3. **Recommend one, with its reason** tied to the owner's answers, on its own line:
    `Recommendation: Neon Free, because the data must outlive a redeploy and a slow
-   first request is acceptable.` Say what the owner gives up by taking it.
+   first request is acceptable.` Say what the owner gives up by taking it. "You decide" is the
+   owner accepting the recommendation they were shown: record it in their words. A line with no
+   recommendation stays open.
 4. **Record the answer** as a decision record in `plan/adr/NNNN-short-title.md`
    (`decision-record.md` in the tech lead's pack): the options table exactly as shown,
    the recommendation, and under `## Decision` the owner's words, for example "The

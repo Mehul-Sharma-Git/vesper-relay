@@ -2,7 +2,8 @@
 
 Frozen inputs for `vesper smoke STAGE`: one stage of Vesper's process, run with a real brain
 on a fixed input, judged by the program with a budget. Taken from P4-G's runs (Pocket Todo,
-`todo-r2`, and Crumb & Co., the bakery landing page, `bakery-r2`, both approved on 15 Dec 2026).
+`todo-r2`, and Crumb & Co., the bakery landing page, `bakery-r2`, both approved on 15 Dec 2026 and,
+after P5-T12's planner pack moved their digests, again on 23 Dec 2026).
 
 ```
 <project>/run/                the frozen run: plan/, checks/, seed/ and .vesper.json as approved
@@ -15,9 +16,10 @@ on a fixed input, judged by the program with a budget. Taken from P4-G's runs (P
 
 The stages after approval (P5-T22b: `worker-components`, `worker-frontend`, `worker-backend`,
 `review`, `explore`, `export-ci`) run on an approved run, and a smoke never approves. So each
-project carries the owner's own approval of its run from P4-G (15 Dec 2026): `approval.json`
+project carries the owner's own latest approval of its run (23 Dec 2026): `approval.json`
 holds the approved digest, the owner's confirmation (macOS dialog), the risks accepted with it,
-the check proof and the estimate, and lists the jobs accepted after it with their snapshot
+the check proof and the estimate, and lists the jobs accepted in P4-G (after the approval of
+15 Dec 2026; the plan's jobs did not change) with their snapshot
 digests; `plan-critique.json` is the critique the approval covers (part of the digest). A smoke
 copies the run, puts the critique in place and starts from that approval only when the copy gives
 exactly the approved digest, and each accepted snapshot its recorded digest (owner, 20 Dec 2026).

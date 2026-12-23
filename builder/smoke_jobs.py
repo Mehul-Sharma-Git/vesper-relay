@@ -1,7 +1,7 @@
 """Stage smokes on an approved run (P5-T22b): the three worker stages, review, explore and export-ci.
 
 These stages run after approval, and a smoke never approves. Each project's fixture carries the
-owner's own approval of its frozen run instead (P4-G, 15 Dec 2026): ``<project>/approval/approval.json``
+owner's own approval of its frozen run instead (latest: 23 Dec 2026): ``<project>/approval/approval.json``
 (the digest, the human confirmation, the risks accepted with it) and the plan critique it covers.
 A smoke starts from a copy of that record only while the run's inputs give exactly the approved
 digest; when a role, a gate or the plan changes the digest, it refuses, and the fixture needs a fresh
