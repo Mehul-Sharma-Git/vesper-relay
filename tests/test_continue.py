@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
@@ -442,7 +443,10 @@ class PausedRunTests(test_limit_pause.LimitRunBase, Steps):
         self.assertEqual(first["paused"]["reason"], "limit_hit")
         self.assertEqual(first["next"]["step"], "run")
         attempt = self.runner.state()["active"]["id"]
-        # Still ahead of the reset: nothing is launched.
+        # Still ahead of the reset (set here: the stand-in's "3:45pm" depends on the clock): nothing is launched.
+        state = self.runner.state()
+        state["active"]["paused"]["pause"]["resets_at"] = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+        self.runner.save(state)
         calls = len(self.calls())
         self.assertIn("paused", self.advance())
         self.assertEqual(len(self.calls()), calls)
