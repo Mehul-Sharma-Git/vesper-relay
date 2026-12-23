@@ -906,9 +906,27 @@ controlled change, a delivery manager, retrospectives and facilities checks.
   through the human confirmer (P2-T2, `mcp-elicitation` or `macos-dialog`), and the
   elicitation shows the action's plain-language approval sheet (P2-T2 item 4). Long runs return
   immediately with a run ID; `status` polls.
+- **Check first: does the approval reach the owner away from the Mac? (owner, 23 Dec 2026)** The
+  `macos-dialog` confirmer needs someone at the Mac, so an owner who drives Vesper from a phone can do
+  everything except approve. Before building the `mcp-elicitation` confirmer, run a short spike with a
+  throwaway MCP server and a harmless question, and record the results, with the app versions and the
+  date, in appendix B:
+  1. Does the elicitation appear, whole and readable, in the owner's own Claude app at the Mac, and on
+     the owner's phone when it drives the same session through Remote Control? What happens when nobody
+     answers?
+  2. Can anything but the owner answer it: the model, a hook, a setting or a permission mode that
+     accepts prompts by itself?
+
+  If the owner sees it and only the owner can answer it, build the confirmer; if it also reaches the
+  phone, `docs/SETUP.md` says how to approve from there. If the owner does not see it, or something else
+  can answer it, stop and ask the owner before building the confirmer: they accepted elicitation as
+  theirs on the understanding that only they can answer it (`00-context.md`, "Approvals stay with the
+  owner's own apps"). If the owner ends up with no way to approve from the phone, put passkey approval
+  to them as the first remote approval decision after phase 5. The owner takes part in the spike: they
+  hold the phone.
 - **Do not:** expose any tool that confirms an approval, applies a patch or accepts a risk
   without the human confirmer; expose raw file writes.
-- **Acceptance:** `answer_questions` records an answer only from the owner's elicitation response (a stand-in client that answers without one is refused); a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
+- **Acceptance:** appendix B records the elicitation spike's answers to both questions; `answer_questions` records an answer only from the owner's elicitation response (a stand-in client that answers without one is refused); a JSON-RPC test client lists tools and completes a stand-in run; `run_next`
   returns what `vesper continue` did or the step it stopped at, and continues a run paused for
   limits after its reset (P5-T9); approval
   tools refuse without a confirmer result; an elicitation carries the action's approval
