@@ -4,7 +4,8 @@ It detects the OS and the AI CLIs on this machine, asks which brain does the wor
 enough; a different reviewer is optional), checks the sandbox engine and offers its install
 and start commands, builds the sandbox image, walks through the sandbox login of each brain
 in use (secrets go to the macOS Keychain or the private secrets file, never the config), asks
-for the plan-usage reserve, writes the personal config, and finishes with `vesper doctor`.
+for the plan-usage reserve, writes the personal config, offers the status-line hook that records
+Claude's plan usage (P5-T11), and finishes with `vesper doctor`.
 Each brain runs its adapter's default model (the AI's top model; for Codex its fast everyday
 model, owner 5 Dec 2026) unless the config names another (P4-T12); the wizard says
 which, and the config shows it as a comment.
@@ -214,6 +215,34 @@ def write_config(ask, say, path, text):
     return True
 
 
+def offer_statusline(ask, say, probe):
+    """Offer the status-line hook (P5-T11): shown first with what it reads and any status line already
+    there, installed only on a yes. Nothing is offered where Claude Code has no config folder."""
+    from . import statusline
+    configured = probe.environ.get("CLAUDE_CONFIG_DIR")
+    folder = Path(configured).expanduser() if configured else probe.home() / ".claude"
+    if not folder.is_dir():
+        return
+    settings = folder / "settings.json"
+    try:
+        plan = statusline.plan_install(settings, probe.state().resolve() / "usage.jsonl")
+        if plan["installed"]:
+            say(f"Claude Code's status line already records plan usage for Vesper ({settings}).")
+            return
+        say("Vesper can read your Claude plan usage by itself instead of asking you to paste it: a status-line "
+            f"hook in {settings} records the session and weekly percentages and reset times, nothing else, at "
+            "most once a minute while you use Claude Code.")
+        if plan["previous"]:
+            say(f"Your status line stays: the hook runs it and shows its output. It is now: {plan['previous']}")
+        if not confirm(ask, "Install the status line hook?", False):
+            return
+        statusline.install(plan)
+    except (BuilderError, OSError) as exc:
+        say(f"The status-line hook was not installed: {exc}")
+        return
+    say(f"Installed in {settings}." + (f" The file as it was is kept as {plan['backup'].name}." if plan["backup"] else ""))
+
+
 def setup(*, ask, say, hidden, probe=None, config=None, call=True):
     """Run the wizard; return the exit status of the closing `vesper doctor` (0 when it passes)."""
     probe = probe or Probe()
@@ -232,6 +261,8 @@ def setup(*, ask, say, hidden, probe=None, config=None, call=True):
     reserve = pick_reserve(ask, say)
     path, _ = personal_path(config, probe.environ)
     write_config(ask, say, path, config_text(main, reviewer, backend, reserve))
+    if "claude-code" in (main, reviewer):
+        offer_statusline(ask, say, probe)
     say("Running vesper doctor...")
     report = doctor(config=path, call=call, probe=probe)
     say(render(report))

@@ -90,13 +90,13 @@ Depends on: P4-G · Size: L · Spec: `docs/plan/phase-5-doors-repair-release.md`
 ## Task P5-T11: `vesper continue` and automatic usage readings
 Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T11
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P5-T11 and every file under its "Read first"
-- [ ] Create branch `plan/p5-t11`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P5-T11 and every file under its "Read first"
+- [x] Create branch `plan/p5-t11`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T25: The critique traces each promise to the gate that checks it
 Depends on: P5-T22a · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T25

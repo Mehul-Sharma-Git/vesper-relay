@@ -383,6 +383,19 @@ class CommandTests(unittest.TestCase):
         sheet = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project",
                                 str(project), "review"], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
         self.assertIn("Estimate", sheet.stdout)
+        self.assertNotIn("schedule:", sheet.stdout)  # nothing calibrated yet
+
+    def test_the_plan_sheet_shows_a_calibrated_estimate_as_windows_and_days(self):
+        project = self.plan_only()
+        path = Path(self.env["VESPER_STATE_DIR"]) / "usage.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(row) + "\n" for row in synthetic(6)))
+        config = Path(self.env["HOME"]) / ".config" / "vesper" / "config.toml"
+        config.write_text(config.read_text() + '[brains.strong]\nuse = "claude-code"\n[roles]\nfrontend = "strong"\n')
+        sheet = subprocess.run([sys.executable, "-B", str(test_vesper.ROOT / "vesper.py"), "--project", str(project),
+                                "review"], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
+        self.assertRegex(sheet.stdout, r"schedule: about .*five-hour windows? (within a day|over .* days), keeping "
+                                       r"your 25% reserve", sheet.stderr)
 
     def plan_only(self):
         from test_planning import narrow

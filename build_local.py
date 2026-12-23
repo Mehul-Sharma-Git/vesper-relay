@@ -12,13 +12,16 @@ from builder.pause import LimitReached
 from builder.providers import check_launcher
 from builder.runner import Runner
 from builder.sandbox import BACKENDS, backend
+from builder.steps import remember_export
 
 
-def review_limit_options(parser):
-    parser.add_argument("--review-timeout", type=int, default=180, metavar="SECONDS",
-                        help="Reviewer wall-time limit, 1 to 1800 seconds (default %(default)s)")
-    parser.add_argument("--review-max-turns", type=int, default=20, metavar="N",
-                        help="Reviewer agent turn limit, 1 to 100 (default 20)")
+def review_limit_options(parser, own=True):
+    """The reviewer's limits; without ``own`` (`continue`) no default: each step it runs has its own."""
+    parser.add_argument("--review-timeout", type=int, default=180 if own else None, metavar="SECONDS",
+                        help="Reviewer wall-time limit, 1 to 1800 seconds (default "
+                        + ("%(default)s)" if own else "each step's own)"))
+    parser.add_argument("--review-max-turns", type=int, default=20 if own else None, metavar="N",
+                        help="Reviewer agent turn limit, 1 to 100 (default " + ("20)" if own else "each step's own)"))
 
 
 def brain_options(parser, reviewer=False, group=None):
@@ -203,6 +206,7 @@ def main():
                                               reason=args.reason)
                 elif args.command == "export":
                     result = engine.export(args.destination.resolve())
+                    remember_export(engine, result)  # `vesper continue` then knows it is delivered (P5-T11)
                 elif args.command == "run":
                     selection = Selection(worker=chosen(args), reviewer=chosen(args, reviewer=True))
                     launcher, trust_host = resolve_boundary(args)
