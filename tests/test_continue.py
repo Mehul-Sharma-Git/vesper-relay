@@ -21,7 +21,7 @@ import test_planning_writers
 
 from builder import design, planning, qa, steps
 from builder.brains import Selection
-from builder.contracts import fingerprint, inventory
+from builder.contracts import BuilderError, fingerprint, inventory
 from builder.pause import LimitReached, inputs_of, round_folder
 
 LIMIT = {"reason": "limit_hit", "account": "claude", "limit": "session", "at": "2026-12-23T08:00:00+00:00",
@@ -287,6 +287,14 @@ class PlanStepTests(unittest.TestCase, Steps):
                                  seen["qa"])
                 self.assertEqual(steps.round_inputs(self.runner, "designer", {"task": task}), seen["designer"])
 
+    def test_a_round_the_guard_did_not_start_keeps_the_kept_rounds_options(self):
+        self.runner.control.mkdir()
+        steps.remember_round(self.runner, "qa", task="First note", timeout=700)
+        for reason, task in (("reserve", "First note"), ("limit_hit", "Second note")):
+            with self.assertRaises(LimitReached), steps.round_started(self.runner, "qa", task="Second note"):
+                raise LimitReached({**LIMIT, "reason": reason})
+            self.assertEqual(steps.round_options(self.runner, "qa")["task"], task)
+
     def test_a_round_kept_over_an_older_plan_is_not_resumed(self):
         test_planning.narrow(self.root)
         self.runner.control.mkdir()
@@ -446,6 +454,9 @@ class PausedRunTests(test_limit_pause.LimitRunBase, Steps):
         self.assertEqual(self.runner.state()["attempts"][0]["id"], attempt)
         found = result["next"]
         self.assertEqual((found["whose"], found["step"]), ("owner", "apply"), result)
+        self.assertIn("--to is for a new app", self.next(to=self.root / "out")["say"])
+        with mock.patch("builder.git_bridge.change", side_effect=BuilderError("Verified snapshot has no Git file changes")):
+            self.whose("nobody", "done")
         digest = found["commands"][-1].split()[-1]
         command = lambda *args, **more: self.cli("--project", self.runner.root, *args, **more)
         command("apply", "--digest", digest)

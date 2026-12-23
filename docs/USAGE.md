@@ -319,7 +319,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   answer in an interactive session, Claude Code gives its status line the session and weekly
   percentages and their reset times; the hook adds them to the usage ledger, at most once a
   minute, and reads nothing else. The reserve check then uses the newest reading, the hook's or
-  yours from `vesper usage record`, and `--wait` wakes at the reset time it gives. A status line
+  yours from `vesper usage record` (an idle session that redraws old figures adds none), and `--wait` wakes at the reset time it gives. A status line
   you already have is shown to you first and kept: the hook runs it and passes its output
   through. Setup installs the hook only when you say yes, in the settings file of the Claude
   Code config folder in use (`CLAUDE_CONFIG_DIR`, else `~/.claude`), and keeps the file as it was

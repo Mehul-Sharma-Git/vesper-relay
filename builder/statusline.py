@@ -7,11 +7,12 @@ session on stdin; for a plan login it holds ``rate_limits``: each window's ``use
     python -I -B builder/statusline.py LEDGER [PREVIOUS COMMAND]
 
 It reads the two rate-limit windows and nothing else, adds one reading to the usage ledger (at most one
-a minute, and an unchanged one every ten), then runs the status line that was there before with the same
+a minute), then runs the status line that was there before with the same
 stdin, whose output and exit code pass through. A failure to record never disturbs the status line.
 
-Each session shows the figures of its own last answer, so an idle session can redraw an older window or
-a lower figure than one already recorded: those are not readings. The status line runs only in an
+Each session shows the figures of its own last answer, so an idle session can redraw old ones at any
+time. A reading taken as of now would hide the calls Vesper made since, so figures count as of when they
+were first seen, and are no reading when they are not newer than what the hook or the ledger knows. The status line runs only in an
 interactive session, never under ``claude -p`` (spike, 23 Dec 2026), so Vesper's own calls add none.
 """
 import contextlib
@@ -28,7 +29,6 @@ SCRIPT = Path(__file__).resolve()
 FLAGS = ["-I", "-B"]
 WINDOWS = {"session": ("five_hour", timedelta(hours=5)), "week": ("seven_day", timedelta(days=7))}
 INTERVAL = timedelta(minutes=1)
-UNCHANGED = timedelta(minutes=10)
 JITTER = timedelta(minutes=5)  # two reset times this close name the same window
 
 
@@ -57,22 +57,47 @@ def observed(data, now):
 
 
 def remembered(text):
-    """(time, {limit: (percent, reset)}) of the last reading this hook recorded, or (None, {})."""
+    """The hook's memory: the newest figures any session showed (``limits``: {limit: (percent, reset)}),
+    when they were first ``seen``, when a reading was last ``written``, and whether they still ``wait``."""
     try:
         data = json.loads(text)
-        return datetime.fromisoformat(data["at"]), {limit: (value[0], datetime.fromisoformat(value[1]))
-                                                    for limit, value in data["limits"].items() if number(value[0])}
+        return {"limits": {limit: (value[0], datetime.fromisoformat(value[1]))
+                           for limit, value in data["limits"].items() if number(value[0])},
+                "seen": datetime.fromisoformat(data["seen"]), "waits": bool(data["waits"]),
+                "written": datetime.fromisoformat(data["written"]) if data["written"] else None}
     except (ValueError, KeyError, TypeError, AttributeError, IndexError):
-        return None, {}
+        return {"limits": {}, "seen": None, "waits": False, "written": None}
 
 
-def older(new, last):
-    """True when ``new`` is from before ``last``: an earlier window, or less used in the same one."""
-    return new[1] < last[1] - JITTER or (new[1] <= last[1] + JITTER and new[0] < last[0])
+def compare(new, last):
+    """-1 when ``new`` (percent, reset) is from before ``last``: an earlier window, or less used in the same
+    one; 1 when it is from after it; 0 for the same figure of the same window, which says nothing new."""
+    if abs(new[1] - last[1]) > JITTER:
+        return 1 if new[1] > last[1] else -1
+    return (new[0] > last[0]) - (new[0] < last[0])
+
+
+def compare_ledger(new, limit, rows):
+    """``compare`` with the ledger's newest reading of ``limit``, whoever took it. One with no reset time is
+    of the same window unless it was taken before that window can have begun."""
+    from builder import usage
+    last = usage.last_reading(rows, "claude", limit)
+    if last is None:
+        return 1
+    reset = usage.told_reset(usage.readings_for(rows, "claude", limit), last, limit)
+    if reset is None and usage.parse_time(last["at"]) < new[1] - WINDOWS[limit][1]:
+        return 1
+    return compare(new, (last[limit], reset or new[1]))
+
+
+def fresh(orders):
+    """Figures are a reading when no window's is older than what is known and one is newer."""
+    return min(orders) >= 0 and max(orders) > 0
 
 
 def record(text, ledger, now=None):
-    """Add the reading in one status-line input to ``ledger``; True when it did."""
+    """Add the reading in one status-line input to ``ledger``, as of when its figures were first seen; True
+    when it did."""
     now = now or datetime.now(UTC)
     try:
         found = observed(json.loads(text), now)
@@ -84,30 +109,40 @@ def record(text, ledger, now=None):
     ledger.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     descriptor = os.open(ledger.with_name(ledger.name + ".statusline"), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(descriptor, "r+", encoding="utf-8") as stamp:
-        try:
-            fcntl.flock(stamp, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return False  # another session is recording right now
-        at, last = remembered(stamp.read())
-        since = now - at if at else None
-        if since is not None and timedelta(0) <= since < INTERVAL:
+        fcntl.flock(stamp, fcntl.LOCK_EX)  # held for a moment: two sessions can redraw at once
+        state = remembered(stamp.read())
+        known = state["limits"]
+        orders = [compare(value, known[limit]) if limit in known else 1 for limit, value in found.items()]
+        if fresh(orders):
+            state.update(limits={**known, **found}, seen=now, waits=True)
+        elif min(orders) < 0 or not state["waits"]:
             return False
-        if any(limit in last and older(value, last[limit]) for limit, value in found.items()):
-            return False
-        if since is not None and timedelta(0) <= since < UNCHANGED and all(
-                last.get(limit) == value for limit, value in found.items()):
-            return False
-        known = {**last, **found}
-        from builder.usage import append
-        append({"kind": "reading", "account": "claude", "source": "statusline",
-                # A window the input leaves out carries its last value, which nothing reads for that limit.
-                **{limit: known[limit][0] if limit in known else 0 for limit in WINDOWS},
-                "at": now.astimezone(UTC).isoformat(timespec="seconds"),
-                "resets": {limit: reset.isoformat(timespec="seconds") for limit, (_, reset) in found.items()}}, ledger)
+        due = state["written"] is None or not timedelta(0) <= now - state["written"] < INTERVAL
+        added = due and add(found, state, ledger)
+        if due:
+            state["waits"] = False
+        if added:
+            state["written"] = now
         stamp.seek(0)
         stamp.truncate()
-        json.dump({"at": now.isoformat(), "limits": {limit: [value, reset.isoformat()]
-                                                     for limit, (value, reset) in known.items()}}, stamp)
+        json.dump({"limits": {limit: [value, reset.isoformat()] for limit, (value, reset) in state["limits"].items()},
+                   "seen": state["seen"].isoformat(), "waits": state["waits"],
+                   "written": state["written"].isoformat() if state["written"] else None}, stamp)
+    return added
+
+
+def add(found, state, ledger):
+    """Append the reading unless the ledger already holds a newer or equal one; True when it did."""
+    from builder import usage
+    rows = usage.entries(ledger)
+    if not fresh([compare_ledger(value, limit, rows) for limit, value in found.items()]):
+        return False
+    known = state["limits"]
+    usage.append({"kind": "reading", "account": "claude", "source": "statusline",
+                  # A window the input leaves out carries its last value, which nothing reads for that limit.
+                  **{limit: known[limit][0] if limit in known else 0 for limit in WINDOWS},
+                  "at": state["seen"].astimezone(UTC).isoformat(timespec="seconds"),
+                  "resets": {limit: reset.isoformat(timespec="seconds") for limit, (_, reset) in found.items()}}, ledger)
     return True
 
 

@@ -85,11 +85,38 @@ class RecordTests(HookBase):
         self.assertFalse(self.record(status(session=24), now=NOW + timedelta(seconds=59)))
         self.assertTrue(self.record(status(session=24), now=NOW + timedelta(seconds=60)))
         self.assertEqual([row["session"] for row in self.rows()], [23.5, 24])
+        self.assertFalse(self.record(status(session=25), now=NOW + timedelta(seconds=90)))
 
-    def test_an_unchanged_value_is_recorded_again_only_after_ten_minutes(self):
+    def test_figures_already_seen_are_never_a_newer_reading(self):
+        # An idle session redraws the figures of its last answer: as of now they would hide every call since.
         self.record(status())
-        self.assertFalse(self.record(status(), now=NOW + timedelta(minutes=9)))
-        self.assertTrue(self.record(status(), now=NOW + timedelta(minutes=10)))
+        for minutes in (2, 10, 59, 170):
+            self.assertFalse(self.record(status(), now=NOW + timedelta(minutes=minutes)))
+        self.assertEqual(len(self.rows()), 1)
+        # Figures first seen inside the minute are recorded later as of when they were first seen.
+        seen = NOW + timedelta(seconds=20)
+        self.assertFalse(self.record(status(session=30), now=seen))
+        self.assertFalse(self.record(status(session=25), now=NOW + timedelta(minutes=2)))  # another, older session
+        self.assertTrue(self.record(status(session=30), now=NOW + timedelta(minutes=45)))
+        self.assertEqual((self.rows()[-1]["session"], self.rows()[-1]["at"]), (30, seen.isoformat(timespec="seconds")))
+
+    def test_figures_older_than_the_ledgers_newest_reading_of_the_window_are_not_recorded(self):
+        at = lambda minutes: (NOW + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        for name, row in (
+                ("a limit hit", {"session": 100, "week": 41, "source": "limit", "limit": "session",
+                                 "resets_at": SESSION_RESET.isoformat()}),
+                ("a hit with no reset", {"session": 100, "week": 41, "source": "limit", "limit": "session",
+                                         "resets_at": None}),
+                ("the owner's reading", {"session": 60, "week": 41})):
+            with self.subTest(name=name):
+                self.ledger = self.root / name / "usage.jsonl"
+                usage.append({"kind": "reading", "account": "claude", "at": at(0), **row}, self.ledger)
+                self.assertFalse(self.record(status(session=55, week=42), now=NOW + timedelta(minutes=5)))
+                self.assertEqual(len(self.rows()), 1)
+                # The next window's figures are a reading.
+                later = SESSION_RESET + timedelta(minutes=10)
+                self.assertTrue(self.record(status(session=3, week=42, session_reset=later + timedelta(hours=5)),
+                                            now=later))
 
     def test_an_idle_sessions_older_figures_are_not_a_reading(self):
         # Each Claude Code session shows the figures of its own last answer; an idle one can redraw later.
@@ -293,6 +320,24 @@ class GuardTests(unittest.TestCase):
         self.reading(74.0, reset=timedelta(minutes=30))
         self.assertIsNotNone(self.check())
         self.assertIsNone(self.check(self.now + timedelta(minutes=31)))
+
+    def test_a_rounded_owner_reading_after_the_hooks_is_no_reset(self):
+        # Review round 1 of PR #142: 60.5 then a typed 60 read as a new window, which hid the calls of the real one.
+        def when(minutes):
+            return (self.now + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        rows = [row for row in usage.entries() if row.get("mark") or row["kind"] == "call"]
+        rows.append({"kind": "reading", "account": "claude", "source": "statusline", "session": 60.5, "week": 30,
+                     "at": when(1), "resets": {"session": when(120), "week": when(4000)}})
+        rows.append({"kind": "reading", "account": "claude", "session": 60, "week": 30, "at": when(2)})
+        self.assertEqual(usage.next_reset(rows, "claude", "session", self.now + timedelta(minutes=3)),
+                         datetime.fromisoformat(when(120)))
+        rows += [{"kind": "call", "run": "r", "job": "J", "role": "backend", "account": "claude", "model": None,
+                  "start": when(125 + 14 * number), "end": when(130 + 14 * number), "tokens": 13000}
+                 for number in range(11)]
+        pause = usage.check_calls("J", "J", [("worker", self.brain, 1)], rows, reserve=25,
+                                  now=self.now + timedelta(minutes=304))[0]
+        self.assertIsNotNone(pause)
+        self.assertEqual(pause["last_reading"], 0)
 
     def test_a_call_still_running_at_the_reading_is_counted(self):
         # The hook reads while Vesper works; a call that ends after the reading used more since.

@@ -14,6 +14,7 @@ at most, never an owner step.
 import json
 import shlex
 import sys
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -51,10 +52,25 @@ def remember(runner, **values):
 
 def remember_round(runner, role, *, task=None, timeout=None, known_good=None):
     """The options a designer's or QA round starts with, so a round a limit stopped can be resumed with
-    the same note (its inputs include it). The `draft-design` and `draft-checks` commands call it too."""
+    the same note (its inputs include it)."""
     rounds = memory(runner).get("rounds")
     options = {"task": task, "timeout": timeout, "known_good": str(Path(known_good).resolve()) if known_good else None}
     remember(runner, rounds={**(rounds if isinstance(rounds, dict) else {}), role: options})
+
+
+@contextmanager
+def round_started(runner, role, **options):
+    """Remember a round's options while it runs. A round the reserve guard did not start leaves those of a
+    round kept earlier as they were."""
+    from .pause import LimitReached
+    before = memory(runner).get("rounds")
+    remember_round(runner, role, **options)
+    try:
+        yield
+    except LimitReached as exc:
+        if exc.pause.get("reason") == "reserve":
+            remember(runner, rounds=before)
+        raise
 
 
 def round_options(runner, role):
@@ -253,7 +269,7 @@ def review_step(runner):
                     *([command(runner, "estimate")] if "estimate" in reason else []))
     packet = packet_digest(bundle)
     if memory(runner).get("reviewed") != packet:
-        return step("vesper", "review", "Check the whole plan and print its digest (review).")
+        return step("vesper", "review", "Check the whole plan (review).")
     depth = bundle.get("planning", {}).get("depth")
     critiqued = depth in ("full", "focused")
     if critiqued or any(item["id"] == "DESIGN_ANTIPATTERNS" for item in contract["checks"]):
@@ -357,7 +373,10 @@ def delivery_step(runner, to):
     state = runner.state()
     meta = (state["bundle"].get("intake") or {}).get("repository")
     if meta:
-        return patch_step(runner, state, meta)
+        found = patch_step(runner, state, meta)
+        if to is not None:
+            found["say"] += " --to is for a new app; a repository gets the patch instead."
+        return found
     made = [item["destination"] for item in items(memory(runner).get("exports"))
             if item.get("snapshot") == state["snapshot_id"] and Path(item.get("destination", "")).is_dir()]
     if to is None and made:
@@ -372,7 +391,12 @@ def delivery_step(runner, to):
 def patch_step(runner, state, meta):
     from .approvals import records, repository_store
     from .git_bridge import change
-    _, review = change(runner, state, meta)
+    try:
+        _, review = change(runner, state, meta)
+    except BuilderError as exc:
+        if "no Git file changes" not in str(exc):
+            raise
+        return step("nobody", "done", f"The run is complete and changed no file of {meta['path']}.")
     repair = "repair" in state["bundle"]
     action, name = ("commit-repair", "repair-commit") if repair else ("apply-patch", "apply")
     if any(item.get("action") == action and item.get("subject") == str(Path(meta["path"]))
@@ -419,11 +443,10 @@ def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
     good = options.get("known_good")
     options = {"task": options.get("task") if resumed else None, "timeout": options.get("timeout") or timeout,
                "known_good": good if good and Path(good).is_dir() else None}
-    remember_round(runner, role, **options)
-    if role == "designer":
-        options.pop("known_good")
     launcher, trust_host = boundary()
-    result = call(runner, brain, launcher, trust_host, ignore_limits=ignore_limits, **options, **extra)
+    given = options if role == "qa" else {key: options[key] for key in ("task", "timeout")}
+    with round_started(runner, role, **options):
+        result = call(runner, brain, launcher, trust_host, ignore_limits=ignore_limits, **given, **extra)
     remember(runner, **{"designed" if role == "designer" else "checked": drafts(runner)})
     changed = result["changed"]
     return (f"{name}{' (resumed)' if resumed else ''}: "
@@ -547,4 +570,4 @@ def render(did, found):
     return "\n".join([*lines, *("  " + line for line in found["commands"])])
 
 
-__all__ = ["advance", "next_step", "remember_export", "remember_round", "render"]
+__all__ = ["advance", "next_step", "remember_export", "remember_round", "render", "round_started"]

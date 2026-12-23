@@ -49,7 +49,7 @@ from builder.seeds import draft_decisions
 from builder.seeds import manifest as seed_manifest
 from builder.seeds import names as seed_names
 from builder.seeds import place as place_seed
-from builder.steps import remember_round
+from builder.steps import round_started
 from builder.team import catalog, profile, render
 
 ROOT = Path(__file__).resolve().parent
@@ -559,10 +559,10 @@ def main():
             with runner.lock():
                 brain = Selection(worker=chosen(args)).worker("qa")
                 launcher, trust_host = resolve_boundary(args)
-                remember_round(runner, "qa", task=args.task, timeout=args.timeout, known_good=args.known_good)
-                result = waited(lambda: draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
-                                                     known_good=args.known_good, task=args.task,
-                                                     ignore_limits=args.ignore_limits), args)
+                with round_started(runner, "qa", task=args.task, timeout=args.timeout, known_good=args.known_good):
+                    result = waited(lambda: draft_checks(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                                         known_good=args.known_good, task=args.task,
+                                                         ignore_limits=args.ignore_limits), args)
         elif args.command == "draft-design":
             from builder.design import draft_design
             require(args.project, "Pass --project PATH before the command")
@@ -571,10 +571,11 @@ def main():
                 selection = Selection(worker=chosen(args))
                 brain = selection.worker("designer")
                 launcher, trust_host = resolve_boundary(args)
-                remember_round(runner, "designer", task=args.task, timeout=args.timeout)
-                result = waited(lambda: draft_design(runner, brain, launcher, trust_host, timeout=args.timeout,
-                                                     task=args.task, servers=servers_for("designer", selection.values()),
-                                                     ignore_limits=args.ignore_limits), args)
+                with round_started(runner, "designer", task=args.task, timeout=args.timeout):
+                    result = waited(lambda: draft_design(runner, brain, launcher, trust_host, timeout=args.timeout,
+                                                         task=args.task,
+                                                         servers=servers_for("designer", selection.values()),
+                                                         ignore_limits=args.ignore_limits), args)
         elif args.command == "continue":
             return continue_command(args)
         elif args.command == "smoke":
