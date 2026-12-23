@@ -321,19 +321,20 @@ def continue_command(args):
     runner = Runner(args.project.resolve())
     boundary = cache(lambda: resolve_boundary(args))  # asked only by a step that needs a sandbox
     selection = Selection(worker=chosen(args), reviewer=chosen(args, reviewer=True))
-    did = []
+    did, notes = [], []
     with runner.lock(), kept_awake() if args.wait else nullcontext():
         while True:
             result = steps.advance(runner, selection, boundary, to=args.to, ignore_limits=args.ignore_limits,
                                    review_timeout=args.review_timeout, review_max_turns=args.review_max_turns)
             did += [result["did"]] if result["did"] else []
+            notes += result.get("limit_notes", [])
             if not (args.wait and result.get("paused")):
                 break
             pause.wait_for(result["paused"])
     if args.wait and result["next"]["whose"] == "owner":
         pause.notify("The next step is yours: " + result["next"]["say"])
-    print(json.dumps({**result, "did": did}, indent=2, ensure_ascii=False) if args.json else
-          steps.render(did, result["next"]))
+    print(json.dumps({**result, "did": did, "limit_notes": notes}, indent=2, ensure_ascii=False) if args.json else
+          steps.render(did, result["next"], notes))
     return 3 if result.get("paused") else 0
 
 

@@ -1,6 +1,6 @@
 """`vesper continue` (P5-T11): read a run's state and do its next safe step, or say whose step is next.
 
-``next_step`` only reads. It names the step and whose it is: Vesper's own (``vesper``), the owner's
+``next_step`` starts nothing and changes no plan, check or approval. It names the step and whose it is: Vesper's own (``vesper``), the owner's
 (``owner``: a decision, a pick, an approval, where to export), the planner's (``planner``, which the host
 assistant does: write or revise the plan, write a round's note), the host assistant's own (``assistant``: a
 manual attempt it is working on) or nobody's. ``advance`` does one step when it is Vesper's and stops at
@@ -144,8 +144,8 @@ def kept_step(runner):
         try:
             if inputs == round_inputs(runner, role, round_options(runner, role)):
                 if kept.get("reason") == "checks" and memory(runner).get("refused") == [role, inputs]:
-                    return step("planner", "round-refused", f"Vesper's checks refused the {role}'s files again after a "
-                                "resumed round. Revise the plan or give another note (either starts a new round), or run "
+                    return step("planner", "round-refused", f"Resuming the {role}'s kept round did not fix what Vesper's "
+                                "checks refused. Revise the plan or give another note (either starts a new round), or run "
                                 f"{name} with the same note to resume it once more. Refused:\n{kept.get('problems') or ''}",
                                 command(runner, name, '--task "..."'))
                 return step("vesper", name, f"Resume the {role}'s kept round ({name}).")
@@ -269,7 +269,7 @@ def checks_step(runner):
 def review_step(runner):
     """The plan is written: review, proof, critique, the critique's blockers, the owner's approval."""
     from .decisions import plan_findings, undecided_plan_blockers
-    from .qa import approval_proof, current_proof, packet_digest
+    from .qa import approval_proof, current_proof, packet_digest, variants
     try:
         contract, bundle = review_bundle(runner.root, include_critique=False)
     except UNREADABLE as exc:
@@ -287,6 +287,11 @@ def review_step(runner):
         except UNREADABLE:
             proof = None  # its evidence changed: prove again
         if proof is None:
+            try:
+                variants(contract, bundle["checks"])
+            except BuilderError as exc:  # prove-checks would refuse it every time
+                return step("planner", "revise-checks", f"Revise the checks: {exc}",
+                            command(runner, "draft-checks", '--task "..."'))
             return step("vesper", "prove-checks", "Prove each check fails against its broken variant (prove-checks).")
         try:
             approval_proof(runner, bundle)
@@ -423,7 +428,8 @@ def patch_step(runner, state, meta):
 def advance(runner, selection, boundary, *, to=None, ignore_limits=False, review_timeout=None, review_max_turns=None):
     """Do the next step when it is Vesper's, under the runner's lock. ``boundary`` gives (launcher,
     trust_host) and is asked only when a step needs one. Returns ``did`` (one line, None when nothing was
-    done), ``next`` and, when a plan limit stopped the step, ``paused``."""
+    done), ``next``, the reserve guard's ``limit_notes`` when it gave any (each limit the step may cross) and,
+    when a plan limit stopped the step, ``paused``."""
     from .pause import LimitReached
     found = next_step(runner, to)
     if found["whose"] != "vesper":
@@ -431,13 +437,15 @@ def advance(runner, selection, boundary, *, to=None, ignore_limits=False, review
     options = {"ignore_limits": ignore_limits, "limits": {key: value for key, value in (
         ("review_timeout", review_timeout), ("review_max_turns", review_max_turns)) if value is not None}}
     try:
-        did = DO[found["step"]](runner, selection, boundary, to=to, **options)
+        done = DO[found["step"]](runner, selection, boundary, to=to, **options)
     except LimitReached as exc:
         return {"did": f"{found['step']} paused: {exc}", "next": next_step(runner, to), "paused": exc.pause}
-    result = {"did": did, "next": next_step(runner, to)}
-    if isinstance(did, dict):  # `run` returns its pause
-        result.update(did)
-    return result
+    return {**(done if isinstance(done, dict) else {"did": done}), "next": next_step(runner, to)}
+
+
+def noted(did, notes, **more):
+    """A step's line with the reserve guard's notes on it."""
+    return {"did": did, **({"limit_notes": list(notes)} if notes else {}), **more}
 
 
 def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
@@ -446,8 +454,8 @@ def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
     from .pause import LimitReached, round_folder
     name, timeout = ROUNDS[role]
     options = round_options(runner, role)
-    kept = data_file(round_folder(runner, role) / "round.json")
-    fixing, kept = kept.get("reason") == "checks", kept.get("inputs")
+    record = data_file(round_folder(runner, role) / "round.json")
+    fixing, kept = record.get("reason") == "checks", record.get("inputs")
     try:
         resumed = isinstance(kept, str) and kept == round_inputs(runner, role, options)
     except (BuilderError, OSError):
@@ -463,16 +471,17 @@ def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
     except LimitReached:
         raise
     except BuilderError:
-        if resumed and fixing:
-            remember(runner, refused=[role, kept])  # resumed for its problems once: the next one is the planner's
+        # Resumed for its problems once, and kept anew (so the call did run): the next one is the planner's.
+        if resumed and fixing and data_file(round_folder(runner, role) / "round.json") != record:
+            remember(runner, refused=[role, kept])
         raise
     remember(runner, **{"designed" if role == "designer" else "checked": drafts(runner)})
     changed = result["changed"]
-    return (f"{name}{' (resumed)' if resumed else ''}: "
-            + (f"changed {len(changed)} file{'' if len(changed) == 1 else 's'} ({', '.join(changed[:4])}"
-               + (", ..." if len(changed) > 4 else "") + ")" if changed else "changed nothing")
-            + (f"; refused {', '.join(result['refused'])}, kept in {result['refused_kept']}" if result.get("refused")
-               else ""))
+    did = f"changed {len(changed)} file{'' if len(changed) == 1 else 's'} ({', '.join(changed[:4])}" if changed else "changed nothing"
+    did += (", ..." if len(changed) > 4 else "") + (")" if changed else "")
+    if result.get("refused"):
+        did += f"; refused {', '.join(result['refused'])}, kept in {result['refused_kept']}"
+    return noted(f"{name}{' (resumed)' if resumed else ''}: {did}", result.get("limit_notes"))
 
 
 def do_design(runner, selection, boundary, *, ignore_limits, **_):
@@ -517,7 +526,8 @@ def do_critique(runner, selection, boundary, *, ignore_limits, limits, **_):
                                   ignore_limits=ignore_limits, **limits)
     findings = result["report"]["findings"]
     blocking = sum(item["severity"] == "blocking" for item in findings)
-    return f"review-plan: {result['report']['verdict']}, {blocking} blocking of {len(findings)} findings"
+    return noted(f"review-plan: {result['report']['verdict']}, {blocking} blocking of {len(findings)} findings",
+                 result.get("limit_notes"))
 
 
 def do_run(runner, selection, boundary, *, ignore_limits, limits, **_):
@@ -528,16 +538,17 @@ def do_run(runner, selection, boundary, *, ignore_limits, limits, **_):
         pause = result["pause"]
         why = pause.get("message") or (f"the {pause['account']} {pause['limit']} usage would reach {pause['projected']}% "
                                        f"(limit {pause['threshold']}% with your reserve); {pause['resume']}")
-        return {"did": f"run paused (jobs done: {done}): {why}", "paused": pause}
+        return noted(f"run paused (jobs done: {done}): {why}", result.get("limit_notes"), paused=pause)
     learn(runner, result)
-    return f"run: {result['status']} (jobs done: {done})"
+    return noted(f"run: {result['status']} (jobs done: {done})", result.get("limit_notes"))
 
 
 def do_explore(runner, selection, boundary, *, ignore_limits, **_):
     from .pause import guard
     brain = selection.worker("qa")
     launcher, trust_host = boundary()
-    guard(brain, "worker", "explore", f"The exploratory session (brain {brain.name})", ignore_limits=ignore_limits)
+    notes = guard(brain, "worker", "explore", f"The exploratory session (brain {brain.name})",
+                  ignore_limits=ignore_limits)
     state = runner.state()
     attempt = state["active"]
     before = len(attempt.get("exploratory") or [])
@@ -545,8 +556,8 @@ def do_explore(runner, selection, boundary, *, ignore_limits, **_):
     remember(runner, explored=attempt["id"])
     sessions = runner.state()["active"].get("exploratory") or []
     if len(sessions) == before:
-        return f"explore: job {attempt['job']}'s session did not finish; its review goes on"
-    return f"explore: job {attempt['job']}'s candidate, {len(sessions[-1]['findings'])} findings"
+        return noted(f"explore: job {attempt['job']}'s session did not finish; its review goes on", notes)
+    return noted(f"explore: job {attempt['job']}'s candidate, {len(sessions[-1]['findings'])} findings", notes)
 
 
 def do_review_candidate(runner, selection, boundary, *, limits, **_):
@@ -582,9 +593,9 @@ DO = {"draft-design": do_design, "draft-checks": do_checks, "review": do_review,
       "export": do_export}
 
 
-def render(did, found):
-    """What `continue` did, one line per step, and the next step with whose it is."""
-    lines = [f"Did: {line}" for line in did]
+def render(did, found, notes=()):
+    """What `continue` did, one line per step, the limits it may cross, and the next step with whose it is."""
+    lines = [f"Did: {line}" for line in did] + [f"Limit: {note}" for note in notes]
     lines.append(f"Next ({WHOSE[found['whose']]}): {found['say']}")
     return "\n".join([*lines, *("  " + line for line in found["commands"])])
 

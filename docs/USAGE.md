@@ -343,7 +343,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   whose files Vesper's checks refuse is resumed once before it is the planner's. A new site is exported only to the folder you give with `--to DIR`. `--wait` sleeps out a plan limit and
   finishes the step, then posts a notification when the next step is yours; without it a limit
   ends the command with exit code 3. `--ignore-limits`, the brain, sandbox and review-limit options
-  work as on the commands it runs, and `--json` prints the result for tools.
+  work as on the commands it runs, a `Limit:` line names each plan limit a step may cross, and
+  `--json` prints the result for tools.
 - **Learn.** Verified Vesper runs record typed local signals automatically.
   Use `vesper learn` to see proposals and each review lens's precision
   (`reviewer_precision`: confirmed ÷ (confirmed + dismissed) over your runs), and

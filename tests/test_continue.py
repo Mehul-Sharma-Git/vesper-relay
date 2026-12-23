@@ -209,6 +209,38 @@ class PlanStepTests(unittest.TestCase, Steps):
         self.advance()
         self.assertIn("G", self.stops("planner", "revise-checks")["say"])
 
+    def test_a_broken_variant_of_no_check_is_the_planners(self):
+        # Review round 4 of PR #142: `review` passes it and prove-checks refuses it, at every continue.
+        self.focused()
+        stray = self.root / "checks" / qa.BROKEN / "NOPE"
+        stray.mkdir(parents=True)
+        (stray / "note.md").write_text("What it breaks")
+        self.advance()
+        self.assertIn("NOPE", self.stops("planner", "revise-checks")["say"])
+
+    # Notes of the reserve guard ----------------------------------------------------------------------
+
+    def test_each_rounds_and_the_critiques_limit_notes_are_in_the_result(self):
+        # Review round 4 of PR #142: the owner's override notes each limit it would cross (00-context.md).
+        self.focused()
+        script = self.root / "checks/gate.py"
+        text = script.read_text()
+        script.unlink()
+
+        def draft(*args, **kwargs):
+            script.write_text(text)
+            return {"changed": ["checks/gate.py"], "next": "", "limit_notes": ["over the 75% your reserve leaves"]}
+        self.fake(qa, "draft_checks", draft)
+        self.assertEqual(self.advance(ignore_limits=True)["limit_notes"], ["over the 75% your reserve leaves"])
+        self.assertNotIn("limit_notes", self.advance())  # review has none
+        self.advance()
+        real = planning.review_plan
+        self.fake(planning, "review_plan", lambda runner, **_: {
+            **real(runner, report=self.report(), external_attested=True), "limit_notes": ["may reach the limit"]})
+        result = self.advance()
+        self.assertIn("review-plan", result["did"])
+        self.assertEqual(result["limit_notes"], ["may reach the limit"])
+
     def test_a_critiques_blockers_name_both_ways_on(self):
         self.focused()
         self.critique("request_changes")
@@ -304,15 +336,19 @@ class PlanStepTests(unittest.TestCase, Steps):
         self.kept("qa", inputs_of(self.runner, ("plan", "checks", "seed")))
         path = round_folder(self.runner, "qa") / "round.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), "reason": "checks", "problems": "G has no script"}))
-        stops = [LimitReached({**LIMIT, "reason": "reserve"}), BuilderError("the files were refused again")]
+        stops = [LimitReached({**LIMIT, "reason": "reserve"}), BuilderError("the brain is not installed"),
+                 BuilderError("the files were refused again")]
 
         def stop(*args, **kwargs):
+            if len(stops) == 1:  # the call ran, so the round is kept anew
+                path.write_text(json.dumps({**json.loads(path.read_text()), "at": "later"}))
             raise stops.pop(0)
         self.fake(qa, "draft_checks", stop)
         self.assertIn("paused", self.advance())
-        self.whose("vesper", "draft-checks")  # the guard started nothing, so the one resume is still to come
-        with self.assertRaises(BuilderError):
-            self.advance()
+        for _ in range(2):  # neither the guard's pause nor a brain that never started was the one resume
+            self.whose("vesper", "draft-checks")
+            with self.assertRaises(BuilderError):
+                self.advance()
         found = self.stops("planner", "round-refused")
         self.assertIn("G has no script", found["say"])
         self.assertIn("draft-checks", self.text(found))
@@ -423,6 +459,20 @@ class RunStepTests(test_exploratory.Base, Steps):
         result = self.advance()
         self.assertEqual(result["paused"], pause)
         self.assertIn("run again after 11:00", result["did"])
+
+    def test_the_limit_notes_of_run_and_explore_are_in_the_result(self):
+        self.approve()
+        pause = {**LIMIT}
+        for more in ({}, {"status": "paused_for_limits", "pause": pause}):
+            with mock.patch.object(type(self.runner), "run", lambda runner, *a, _more=more, **k: {
+                    **runner.status(), "limit_notes": ["J may reach the limit"], **_more}):
+                self.assertEqual(self.advance(ignore_limits=True)["limit_notes"], ["J may reach the limit"])
+        self.submit()
+        self.stand_in(test_exploratory.spec([]))
+        with mock.patch("builder.pause.guard", return_value=["explore may reach the limit"]):
+            result = self.advance()
+        self.assertIn("explore", result["did"])
+        self.assertEqual(result["limit_notes"], ["explore may reach the limit"])
 
     def test_a_manual_attempt_is_the_assistants_to_submit(self):
         self.approve()
@@ -572,7 +622,7 @@ class WaitTests(unittest.TestCase, Steps):
             if len(turns) == 1:
                 raise LimitReached(LIMIT)
             (self.root / "checks/gate.py").write_text("assert True")
-            return {"changed": ["checks/gate.py"], "next": ""}
+            return {"changed": ["checks/gate.py"], "next": "", "limit_notes": ["draft-checks may reach the limit"]}
         self.fake(qa, "draft_checks", draft)
         waited, told = [], []
         argv = ["vesper", "--project", str(self.root), "continue", "--wait", "--brain", "claude-code", "--trust-host"]
@@ -587,6 +637,21 @@ class WaitTests(unittest.TestCase, Steps):
         self.assertEqual(len(told), 1)  # reviewed: the approval is the owner's
         said = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
         self.assertIn("Next (the owner's)", said)
+        self.assertIn("Limit: draft-checks may reach the limit", said)
+
+    def test_json_output_has_the_limit_notes_too(self):
+        import vesper
+        test_planning.narrow(self.root)
+        (self.root / "checks/gate.py").unlink()
+        self.fake(qa, "draft_checks", lambda *a, **k: {"changed": [], "next": "", "limit_notes": ["may reach the limit"]})
+        config = Path(self.temp.name) / "config.toml"
+        config.write_text("")
+        argv = ["vesper", "--project", str(self.root), "continue", "--json", "--brain", "claude-code", "--trust-host"]
+        for notes in (["may reach the limit"], []):  # the second call's next step is the planner's: nothing ran
+            with mock.patch.dict(os.environ, {"VESPER_CONFIG": str(config)}), mock.patch.object(sys, "argv", argv), \
+                    mock.patch("builtins.print") as printed:
+                self.assertEqual(vesper.main(), 0)
+            self.assertEqual(json.loads(printed.call_args.args[0])["limit_notes"], notes)
 
 
 if __name__ == "__main__":
