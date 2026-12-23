@@ -112,11 +112,22 @@ class PlanStepTests(unittest.TestCase, Steps):
         self.write(data)
         self.assertTrue(any(" estimate" in line for line in self.stops("planner", "revise-plan")["commands"]))
 
-    def test_an_open_decision_a_job_waits_for_is_the_owners(self):
+    def open_decision(self, **changes):
         data = self.focused()
         data["decisions"] = [{"id": "database", "record": "open", "jobs": ["J"], "recommended": "SQLite",
-                              "alternatives": ["Postgres: a server to run"], "packages": []}]
+                              "alternatives": ["Postgres: a server to run"], "packages": [], **changes}]
         self.write(data)
+
+    def test_a_malformed_decision_is_the_planners_before_the_owner_is_asked(self):
+        # Review round 6 of PR #142: an id of 1 ended in a TypeError, and another bad field was put to the owner.
+        for changes, reason in (({"id": 1}, "needs an id"), ({"id": None}, "needs an id"), ({"record": 7}, "record is"),
+                                ({"alternatives": 3}, "alternatives"), ({"jobs": ["NOPE"]}, "NOPE")):
+            with self.subTest(changes=changes):
+                self.open_decision(**changes)
+                self.assertIn(reason, self.stops("planner", "revise-plan")["say"])
+
+    def test_an_open_decision_a_job_waits_for_is_the_owners(self):
+        self.open_decision()
         found = self.stops("owner", "decisions")
         for words in ("database", "SQLite", "Postgres"):
             self.assertIn(words, found["say"])
@@ -152,17 +163,25 @@ class PlanStepTests(unittest.TestCase, Steps):
             with self.subTest(contract=path.read_text()):
                 self.assertIn("Invalid", self.stops("planner", "revise-plan")["say"])
 
-    def test_no_malformed_value_in_the_contract_ends_in_a_traceback(self):
+    def test_no_malformed_value_in_the_contract_or_the_decisions_ends_in_a_traceback(self):
+        self.open_decision()
+        with self.subTest(file="planning.json"):
+            self.sweep("planning.json", ("version", "impact", "decisions"))
         test_planning.narrow(self.root)
+        self.sweep("contract.json")
 
+    def sweep(self, name, tops=None):
+        """`continue` still names a step with any one value of the plan's file replaced by one of another shape."""
         def spots(value, path=()):
             yield path
             for key, item in (value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list)
                               else ()):
                 yield from spots(item, (*path, key))
-        path = self.root / "plan/contract.json"
+        path = self.root / "plan" / name
         good = path.read_text()
         for spot in spots(json.loads(good)):
+            if tops and spot and spot[0] not in tops:
+                continue
             for bad in (None, "x", [{}], {"x": []}):
                 data = {"value": json.loads(good)}
                 *above, last = ("value", *spot)
@@ -172,7 +191,8 @@ class PlanStepTests(unittest.TestCase, Steps):
                 parent[last] = bad
                 path.write_text(json.dumps(data["value"]))
                 with self.subTest(spot=spot, bad=bad):
-                    self.assertIn(self.next()["whose"], ("vesper", "planner"))
+                    self.assertIn(self.next()["whose"], ("vesper", "planner", "owner"))
+        path.write_text(good)
 
     def test_skip_depth_is_reviewed_once_then_waits_for_the_approval(self):
         test_planning.narrow(self.root)
@@ -264,14 +284,21 @@ class PlanStepTests(unittest.TestCase, Steps):
             self.runner.decide("F1", accept=True, reason="One device only")
         self.stops("owner", "approve")
 
-    def test_three_spent_critiques_go_to_the_owner(self):
+    def test_three_spent_critiques_need_a_changed_plan(self):
         self.focused()
         self.critique()
         self.advance()
         self.advance()
         packet = self.runner.review()["packet_digest"]
         (self.root / ".builder/plan-critique-attempts.json").write_text(json.dumps({packet: 3}))
-        self.stops("owner", "critique-spent")
+        # Review round 6 of PR #142: a supplied report is refused here too, so it is never offered as a way on.
+        found = self.stops("planner", "critique-spent")
+        self.assertIn("Revise the plan", found["say"])
+        self.assertNotIn("--report", self.text(found))
+        with self.assertRaisesRegex(BuilderError, "limit reached"), self.runner.lock():
+            planning.review_plan(self.runner, report=self.report(), external_attested=True)
+        (self.root / "plan/design.md").write_text("Another design.")
+        self.whose("vesper", "review")
 
     def test_a_receipt_that_cannot_be_used_is_critiqued_again(self):
         self.focused()

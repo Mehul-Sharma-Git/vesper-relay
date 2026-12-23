@@ -188,14 +188,26 @@ def unwritten_step(runner):
 
 def decision_step(runner):
     """The recommended set (P4-T14): decisions a job depends on that the owner has not answered."""
-    from .planning import decision_lines, waiting_decisions
+    from .planning import decision_lines, decisions_section, waiting_decisions
     manifest = data_file(runner.root / "plan" / "planning.json")
     try:
         waiting = waiting_decisions(manifest)
-        lines = decision_lines(manifest, {}) if waiting else []
     except UNREADABLE:
-        return None  # `review` names what is wrong with the list
-    if not waiting:
+        waiting = None
+    if waiting == {}:
+        return None
+    try:
+        # `review`'s own rules, so the owner is never asked from a list it would refuse. The records of the
+        # answered ones and the seed's proposals are left to `review`.
+        decisions_section([{key: value for key, value in item.items() if key != "seed"} for item in manifest["decisions"]],
+                          {"contract": data_file(runner.root / "plan" / "contract.json"),
+                           "record": lambda number: ("accepted", "")})
+        lines = decision_lines(manifest, {})
+    except BuilderError as exc:
+        return step("planner", "revise-plan", f"Revise the plan: {exc}")
+    except UNREADABLE:
+        return None  # `review` names what is wrong
+    if waiting is None:
         return None
     return step("owner", "decisions", "Answer " + ", ".join(waiting) + ": accept the recommended set in one answer, or "
                 "change any line. The planner then records the answers (plan/adr/ and plan/planning.json).\n"
@@ -312,9 +324,9 @@ def review_step(runner):
         if critique is None:
             spent = data_file(runner.control / "plan-critique-attempts.json").get(packet, 0)
             if isinstance(spent, int) and spent >= CRITIQUES:
-                return step("owner", "critique-spent", f"This plan has used its {CRITIQUES} critiques without a usable "
-                            "report. Have the planner revise the plan, or give an independent reviewer's report.",
-                            command(runner, "review-plan --report FILE --attest-independent"))
+                return step("planner", "critique-spent", f"This plan has used its {CRITIQUES} critiques without a usable "
+                            "report. Tell the owner why they failed. Revise the plan: a changed plan gets its own "
+                            f"{CRITIQUES} critiques.")
             return step("vesper", "review-plan", "An independent reviewer critiques the plan (review-plan).")
         if undecided_plan_blockers(runner.root, critique):
             return blockers_step(runner, plan_findings(runner.root, critique))
