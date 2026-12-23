@@ -319,9 +319,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   answer in an interactive session, Claude Code gives its status line the session and weekly
   percentages and their reset times; the hook adds them to the usage ledger, at most once a
   minute, and reads nothing else. The reserve check then uses the newest reading, the hook's or
-  yours from `vesper usage record` (an idle session that redraws old figures adds none), and `--wait` wakes at the reset time it gives. A status line
-  you already have is shown to you first and kept: the hook runs it and passes its output
-  through. Setup installs the hook only when you say yes, in the settings file of the Claude
+  yours from `vesper usage record` (an idle session that redraws old figures adds none), and
+  `--wait` wakes at the reset time it gives. A status line you already have is shown to you
+  first and kept: the hook runs it and passes its output through. Setup installs the hook only when you say yes, in the settings file of the Claude
   Code config folder in use (`CLAUDE_CONFIG_DIR`, else `~/.claude`), and keeps the file as it was
   beside it as `settings.json.before-vesper`. Install it for the Claude login whose plan Vesper's workers
   use: readings of another login would describe another plan. Its readings never calibrate
@@ -339,8 +339,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   write the note for a design round), it does nothing, prints the commands and stops. It never
   approves, decides or picks for you. When a critique blocks the plan it names both ways on: the
   planner revises the plan, or you decide a blocker with `decide F_ID --fix` or `--accept-risk`.
-  Run it as often as you like: a step is not done twice for the same plan or candidate. A new site
-  is exported only to the folder you give with `--to DIR`. `--wait` sleeps out a plan limit and
+  Run it as often as you like: a step is not done twice for the same plan or candidate, and a round
+  whose files Vesper's checks refuse is resumed once before it is the planner's. A new site is exported only to the folder you give with `--to DIR`. `--wait` sleeps out a plan limit and
   finishes the step, then posts a notification when the next step is yours; without it a limit
   ends the command with exit code 3. `--ignore-limits`, the brain, sandbox and review-limit options
   work as on the commands it runs, and `--json` prints the result for tools.

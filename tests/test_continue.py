@@ -139,6 +139,41 @@ class PlanStepTests(unittest.TestCase, Steps):
         self.contract(lambda data: (data["jobs"][0].update(checks=["G"]), data["requirements"][0].update(checks=["X"])))
         self.assertIn("X", self.whose("vesper", "draft-checks")["say"])
 
+    def test_a_malformed_check_list_is_the_planners_with_reviews_reason(self):
+        # Review round 3 of PR #142: `review` refuses these files with a reason; `continue` ended in a TypeError.
+        test_planning.narrow(self.root)
+        path = self.root / "plan/contract.json"
+        good = path.read_text()
+        for change in (lambda data: data["requirements"][0].update(checks=[{"id": "G"}]),
+                       lambda data: data["jobs"][0].update(checks=[["G"]]),
+                       lambda data: data["checks"][0].update(id=["G"])):
+            path.write_text(good)
+            self.contract(change)
+            with self.subTest(contract=path.read_text()):
+                self.assertIn("Invalid", self.stops("planner", "revise-plan")["say"])
+
+    def test_no_malformed_value_in_the_contract_ends_in_a_traceback(self):
+        test_planning.narrow(self.root)
+
+        def spots(value, path=()):
+            yield path
+            for key, item in (value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list)
+                              else ()):
+                yield from spots(item, (*path, key))
+        path = self.root / "plan/contract.json"
+        good = path.read_text()
+        for spot in spots(json.loads(good)):
+            for bad in (None, "x", [{}], {"x": []}):
+                data = {"value": json.loads(good)}
+                *above, last = ("value", *spot)
+                parent = data
+                for key in above:
+                    parent = parent[key]
+                parent[last] = bad
+                path.write_text(json.dumps(data["value"]))
+                with self.subTest(spot=spot, bad=bad):
+                    self.assertIn(self.next()["whose"], ("vesper", "planner"))
+
     def test_skip_depth_is_reviewed_once_then_waits_for_the_approval(self):
         test_planning.narrow(self.root)
         self.whose("vesper", "review")
@@ -262,6 +297,27 @@ class PlanStepTests(unittest.TestCase, Steps):
         self.advance()
         self.assertEqual((calls[0]["task"].strip(), calls[0]["timeout"], Path(calls[0]["known_good"])),
                          ("Cover retries", 700, good))
+
+    def test_a_round_whose_files_vespers_checks_keep_refusing_is_resumed_once_then_the_planners(self):
+        test_planning.narrow(self.root)
+        self.runner.control.mkdir()
+        self.kept("qa", inputs_of(self.runner, ("plan", "checks", "seed")))
+        path = round_folder(self.runner, "qa") / "round.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "reason": "checks", "problems": "G has no script"}))
+        stops = [LimitReached({**LIMIT, "reason": "reserve"}), BuilderError("the files were refused again")]
+
+        def stop(*args, **kwargs):
+            raise stops.pop(0)
+        self.fake(qa, "draft_checks", stop)
+        self.assertIn("paused", self.advance())
+        self.whose("vesper", "draft-checks")  # the guard started nothing, so the one resume is still to come
+        with self.assertRaises(BuilderError):
+            self.advance()
+        found = self.stops("planner", "round-refused")
+        self.assertIn("G has no script", found["say"])
+        self.assertIn("draft-checks", self.text(found))
+        path.write_text(json.dumps({**json.loads(path.read_text()), "reason": "limit"}))
+        self.whose("vesper", "draft-checks")  # a limit is no refusal
 
     def test_the_kept_round_inputs_are_the_ones_the_writers_use(self):
         # The formulas live in draft_design and draft_checks; `continue` must compute the same ones.

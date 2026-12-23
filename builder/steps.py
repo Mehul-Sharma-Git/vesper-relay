@@ -137,11 +137,17 @@ def kept_step(runner):
     """A designer's or QA round a limit, its time limit or Vesper's checks stopped, over this plan."""
     from .pause import inputs_of, round_folder
     for role, (name, _) in ROUNDS.items():
-        inputs = data_file(round_folder(runner, role) / "round.json").get("inputs")
+        kept = data_file(round_folder(runner, role) / "round.json")
+        inputs = kept.get("inputs")
         if not isinstance(inputs, str):
             continue
         try:
             if inputs == round_inputs(runner, role, round_options(runner, role)):
+                if kept.get("reason") == "checks" and memory(runner).get("refused") == [role, inputs]:
+                    return step("planner", "round-refused", f"Vesper's checks refused the {role}'s files again after a "
+                                "resumed round. Revise the plan or give another note (either starts a new round), or run "
+                                f"{name} with the same note to resume it once more. Refused:\n{kept.get('problems') or ''}",
+                                command(runner, name, '--task "..."'))
                 return step("vesper", name, f"Resume the {role}'s kept round ({name}).")
         except (BuilderError, OSError):
             pass  # the known-good tree it used is gone: only its own command can say what replaces it
@@ -247,7 +253,10 @@ def check_gaps(runner):
 
 
 def checks_step(runner):
-    gaps = check_gaps(runner)
+    try:
+        gaps = check_gaps(runner)
+    except TypeError:
+        return None  # an ID or a check list of the wrong shape: `review` names what is wrong with it
     if not gaps:
         return None
     if memory(runner).get("checked") == drafts(runner):
@@ -434,10 +443,11 @@ def advance(runner, selection, boundary, *, to=None, ignore_limits=False, review
 def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
     """A designer's or QA round: a kept one with the options it started with, else a new one, which keeps
     the known-good tree but never an earlier round's note."""
-    from .pause import round_folder
+    from .pause import LimitReached, round_folder
     name, timeout = ROUNDS[role]
     options = round_options(runner, role)
-    kept = data_file(round_folder(runner, role) / "round.json").get("inputs")
+    kept = data_file(round_folder(runner, role) / "round.json")
+    fixing, kept = kept.get("reason") == "checks", kept.get("inputs")
     try:
         resumed = isinstance(kept, str) and kept == round_inputs(runner, role, options)
     except (BuilderError, OSError):
@@ -447,8 +457,15 @@ def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
                "known_good": good if good and Path(good).is_dir() else None}
     launcher, trust_host = boundary()
     given = options if role == "qa" else {key: options[key] for key in ("task", "timeout")}
-    with round_started(runner, role, **options):
-        result = call(runner, brain, launcher, trust_host, ignore_limits=ignore_limits, **given, **extra)
+    try:
+        with round_started(runner, role, **options):
+            result = call(runner, brain, launcher, trust_host, ignore_limits=ignore_limits, **given, **extra)
+    except LimitReached:
+        raise
+    except BuilderError:
+        if resumed and fixing:
+            remember(runner, refused=[role, kept])  # resumed for its problems once: the next one is the planner's
+        raise
     remember(runner, **{"designed" if role == "designer" else "checked": drafts(runner)})
     changed = result["changed"]
     return (f"{name}{' (resumed)' if resumed else ''}: "

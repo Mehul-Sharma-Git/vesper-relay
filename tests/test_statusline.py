@@ -96,9 +96,35 @@ class RecordTests(HookBase):
         # Figures first seen inside the minute are recorded later as of when they were first seen.
         seen = NOW + timedelta(seconds=20)
         self.assertFalse(self.record(status(session=30), now=seen))
-        self.assertFalse(self.record(status(session=25), now=NOW + timedelta(minutes=2)))  # another, older session
-        self.assertTrue(self.record(status(session=30), now=NOW + timedelta(minutes=45)))
+        # Any session's redraw gives the chance, and an older session's figures are still not the reading.
+        self.assertTrue(self.record(status(session=25), now=NOW + timedelta(minutes=2)))
         self.assertEqual((self.rows()[-1]["session"], self.rows()[-1]["at"]), (30, seen.isoformat(timespec="seconds")))
+        self.assertFalse(self.record(status(session=30), now=NOW + timedelta(minutes=45)))
+
+    def test_a_figure_waiting_out_the_minute_survives_a_redraw_without_its_window(self):
+        # Review round 3 of PR #142: a redraw with only the week dropped the waiting session figure.
+        self.record(status(session=40, week=20))
+        seen = NOW + timedelta(seconds=10)
+        self.assertFalse(self.record(status(session=50, week=20), now=seen))
+        self.assertTrue(self.record(status(session=None, week=20), now=NOW + timedelta(seconds=75)))
+        last = usage.last_reading(self.rows(), "claude", "session")
+        self.assertEqual((last["session"], last["at"]), (50, seen.isoformat(timespec="seconds")))
+        self.assertFalse(self.record(status(session=50, week=20), now=NOW + timedelta(seconds=140)))
+
+    def test_a_lower_week_never_blocks_the_sessions_readings(self):
+        # Review round 3 of PR #142: a week lowered before its reset time (by the vendor, say) is not believed,
+        # but the session's own figures still are.
+        self.record(status(session=40, week=20))
+        self.assertTrue(self.record(status(session=45, week=3), now=NOW + timedelta(minutes=5)))
+        self.assertEqual(set(self.rows()[-1]["resets"]), {"session"})
+        later = SESSION_RESET + timedelta(minutes=5)
+        self.assertTrue(self.record(status(session=2, week=4, session_reset=later + timedelta(hours=5)), now=later))
+        self.assertEqual(usage.last_reading(self.rows(), "claude", "session")["session"], 2)
+        self.assertEqual(usage.last_reading(self.rows(), "claude", "week")["week"], 20)
+        # The week is a reading again in its next window.
+        after = WEEK_RESET + timedelta(minutes=5)
+        self.assertTrue(self.record(status(session=None, week=1, week_reset=after + timedelta(days=7)), now=after))
+        self.assertEqual(usage.last_reading(self.rows(), "claude", "week")["week"], 1)
 
     def test_figures_older_than_the_ledgers_newest_reading_of_the_window_are_not_recorded(self):
         at = lambda minutes: (NOW + timedelta(minutes=minutes)).isoformat(timespec="seconds")
@@ -111,8 +137,11 @@ class RecordTests(HookBase):
             with self.subTest(name=name):
                 self.ledger = self.root / name / "usage.jsonl"
                 usage.append({"kind": "reading", "account": "claude", "at": at(0), **row}, self.ledger)
-                self.assertFalse(self.record(status(session=55, week=42), now=NOW + timedelta(minutes=5)))
+                self.assertFalse(self.record(status(session=55, week=None), now=NOW + timedelta(minutes=5)))
                 self.assertEqual(len(self.rows()), 1)
+                self.record(status(session=56, week=42), now=NOW + timedelta(minutes=6))  # its week is news
+                self.assertEqual(usage.last_reading(self.rows(), "claude", "week")["week"], 42)
+                self.assertEqual(usage.last_reading(self.rows(), "claude", "session")["session"], row["session"])
                 # The next window's figures are a reading.
                 later = SESSION_RESET + timedelta(minutes=10)
                 self.assertTrue(self.record(status(session=3, week=42, session_reset=later + timedelta(hours=5)),
