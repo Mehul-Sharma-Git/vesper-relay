@@ -1,7 +1,7 @@
 """P5-T22b: the stage smokes that run on an approved run (the three worker stages, review, explore,
 export-ci), with stand-in brains, stand-in gates (no pnpm, Go or browser), a stand-in dependency step
 and a stand-in actionlint. Each passes with a good stand-in and fails with a bad one. The fixtures carry
-the owner's P4-G approval; a smoke starts from it only while the inputs give its digest."""
+the owner's recorded approval; a smoke starts from it only while the inputs give its digest."""
 import json
 import os
 import shutil
