@@ -214,7 +214,7 @@ from builder.smoke import STAGES, problems
 found = problems()
 print(*found, sep='\\n')
 sys.exit(1 if found or not {'design-round', 'qa-draft', 'critique'} <= set(STAGES) else 0)"
-check "stage smokes on an approved run (P5-T22b): worker-components, worker-frontend, worker-backend, review, explore and export-ci (builder/smoke_jobs.py); each starts from the owner's recorded P4-G approval in bench/fixtures/<project>/approval/ only while the inputs give its digest, never a new approval; only planner (P5-T13) is still to come" "P5-T23, P5-T13, P5-T4" \
+check "stage smokes on an approved run (P5-T22b): worker-components, worker-frontend, worker-backend, review, explore and export-ci (builder/smoke_jobs.py); each starts from the owner's own recorded approval in bench/fixtures/<project>/approval/ only while the inputs give its digest, never a new approval; only planner (P5-T13) is still to come" "P5-T23, P5-T13, P5-T4" \
     "$PYTHON" -B -c "
 import sys, tempfile; sys.path.insert(0, '.')
 from pathlib import Path

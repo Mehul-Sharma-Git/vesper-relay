@@ -1,144 +1,144 @@
 {
-  "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
+  "packet_digest": "c822cad7a72ecee06d156aabf1d761a8ccc996c51f4f94abd8cf2631adeec0de",
   "reviewer_revision": "3810273639194809cc322c8f46ef23c99df94de3d9417dd2e5d34fd67fdfea3a",
-  "provider": "reviewer",
+  "provider": "top",
   "report": {
     "phase": "plan",
-    "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
-    "reviewer": "reviewer-5696e688d2fe4ab1a0aeac6fa2ee9103",
+    "packet_digest": "c822cad7a72ecee06d156aabf1d761a8ccc996c51f4f94abd8cf2631adeec0de",
+    "reviewer": "reviewer-e474bf2642be435a804a4f315cc75ea4",
     "verdict": "request_changes",
-    "summary": "Verdict: one blocker. The plan is mature overall. The owner's decisions are recorded with options and answers in ADR-0001 and ADR-0002, and seed/docs/adr does not exist, so no earlier record is contradicted. The threat model is written in decisions.md and planning.json. G_SITE is thorough: it fixes clocks with the browser set to New York, tests the minute boundaries, the 60 s re-check, mailto encoding, the page with JavaScript off, requests to other origins, the first screen, the island and JavaScript budget, and a scan for copies of the bakery's data. The blocker is bank holidays. product.md and the locked mock require a bank-holiday note, and no gate asserts it. The status island will also say 'Open now, until 16:00' on Friday 25 Dec 2026 and on every other bank holiday. No user decision covers what the status should say on those days. Advisories: (1) G_SITE fails a correct client:visible cake island, and its code comment wrongly says client:visible islands hydrate. (2) The Rail props seam conflicts with the plan's three islands. (3) A visitor can pick a cake before the island hydrates, and C1 does not list that race. (4) Storybook may need packages or a tsconfig change that are not approved or not in J_COMPONENTS' paths. (5) J_COMPONENTS is far larger than the ~400-line job size. (6) One success measure cannot be checked. (7) SITE_CHECK is mapped to A3 but cannot detect it. (8) Cloudflare's email obfuscation and analytics settings could break the mailto link or add a third-party request at deploy time. (9) Accepted risks the owner must confirm: A5, C1, the missing full-depth QA extras, the dependency supply chain with behaviour gates outside CI, and framing and response headers. Limits: I read every plan document, the contract, planning.json, the ADRs, g_site.py, the design-gate config and selected components.json entries. I did not run G_SITE or the design gates, and no candidate exists. I sampled the broken-variant notes but did not apply them.",
+    "summary": "Verdict: changes needed, with 3 blockers. Each is a recorded requirement or decision that a competent engineer could break while every gate still passes. The plan holds up well overall. The owner decisions are recorded in ADR-0001 and ADR-0002 (stack, framework, styling, components, animation, tooling, maps, hosting, auth, deployment, build or buy, testing, database), each with alternatives and approved packages. Motion and Storybook's default add-ons are excluded by the dependency check. There is no seed/docs/adr folder, so no earlier record could be contradicted. G_SITE (checks/site/g_site.py) is thorough on clocks: New York browser time zone, summer time, minute boundaries, re-evaluation every 60 s, the closed Monday, and JavaScript off. It also checks the mailto encoding, overflow at 320 px with 40-character names, the strip covering focus (WCAG 2.4.11), the 404 page, the data-duplication scan and the island and JavaScript-size budget. The blockers are all in G_SITE. (1) With JavaScript off, the radios are found whether or not they are visible; the `visible` field is computed but never asserted. So the failure_paths row that claims to catch \"radios hidden before hydration\" catches nothing. (2) The default choice the owner accepted (D5: 8-inch with lemon and elderflower already selected) is checked only through the mailto link; the `chosen` list of checked radios is computed but never asserted. (3) Two product and design content requirements, the bank-holiday note and the footer's contact block, are asserted by no gate. Advisories cover the accepted risks the owner must confirm (A5, C1, the missing full-depth QA extras), threats outside the model (supply chain and Dependabot, no CSP or frame-ancestors, content edits outside Vesper skipping G_SITE), gaps in the data scan regex, foreign-request recording missing from some scenarios, the directions link versus the visitor's own map app, the estimate, and small wording inconsistencies. Limits: this review is read and reasoned only. I did not run G_SITE or the design gates; there is no candidate build and no node_modules. Repros are reasoned from the gate code.",
     "evidence": {
-      "requirements": "plan/product.md: hours bullet 'Bank holidays vary (a single note line)'. plan/contract.json R1–R5. plan/design.md Reading order, Controls and States. plan/design/screens/landing.html:355 'Bank holiday hours vary: ring us to check.' plan/decisions.md D1–D6 and the threat model. plan/planning.json problem.success.",
-      "architecture": "plan/architecture.md Behaviour, Who builds what, Reachability A1–A5, Concurrent changes C1, CI. plan/contract.json J_COMPONENTS goal (Rail 'take[s] the days and contact', Storybook packages, paths without tsconfig.json or .gitignore) and J_PAGE goal (three islands). plan/design/components.json Rail, CakeEnquiry and StatusStrip copy_rules. ADR-0001 hosting line (Cloudflare Pages Free). seed/tsconfig.json ('include': ['**/*'], exclude only dist). seed/.github/workflows/ci.yml.",
-      "checks": "checks/site/g_site.py read in full. CLOCKS (lines 34–53) has no bank-holiday instant. The file never mentions 'holiday' (grep). The run.context comment says client:visible islands hydrate, but check_order_and_content reads the mailto at 1280x900 without scrolling. check_islands_and_schedule's own_data regex and its address/mailto exception. check_source only greps src/. checks/test-strategy.md coverage limits. checks/design-gates/config.json: fidelity on / and /404 only, 5% threshold. checks/_broken/G_SITE/note.md."
+      "requirements": "[verified, read] plan/product.md (Content: 'Bank holidays vary (a single note line)'; scope order; Excluded), plan/design.md (Reading order 6: footer with phone, email, address and hours summary; States: radios still shown with JS off; the enquiry opens with 8-inch and lemon), plan/decisions.md D1-D6 and the threat model, plan/design.json (chosen alder-lane, owner_words, questions_for_owner), plan/contract.json R1-R5 and the job goals and paths.",
+      "architecture": "[verified, read] plan/architecture.md (options, components, three islands, reachability A1-A5, concurrency C1, CI section saying G_SITE does not run in the project's CI), plan/planning.json (all sections; failure_paths rows; decisions with packages; estimate), plan/adr/0001-recommended-set.md, plan/adr/0002-testing-and-database.md, seed/package.json (motion 15.0.1 present, so J_COMPONENTS must remove it), seed/src/layouts/Base.astro (lang en, raw theme-color, inline .dark script), seed/.github/workflows/ci.yml, seed/.github/dependabot.yml (weekly npm and actions updates).",
+      "checks": "[verified, read] checks/site/g_site.py in full: check_cake_choices L413-451 (the `chosen` list is never asserted), radio_groups L376-385 (`visible` computed), check_no_js L474-513 (size_and_flavour does not use `visible`), check_islands_and_schedule L700-731 (own_data regex), foreign_check called in check_clock, check_first_screen, check_widths, check_order_and_content, check_no_js and check_404 but not in check_keyboard, check_dark_without_js, check_strip_never_covers, check_wide_header_and_text or check_status_ticks; no 'holiday' or footer-content assertion anywhere. checks/test-strategy.md, checks/design-gates/README.md and config.json (fidelity covers only / and /404 at the Thursday clock; landing-nojs is not a fidelity screen), checks/_broken/G_SITE/note.md. Nothing was executed."
     },
     "findings": [
       {
         "severity": "blocking",
         "category": "correctness",
-        "path": "checks/site/g_site.py:34-53",
-        "scenario": "A visitor opens the page on Friday 25 Dec 2026 at 10:00 London time (also 26 Dec, 1 Jan 2027 and any bank holiday that falls on an open weekday). The open-now island follows the weekly schedule only (architecture.md Behaviour; StatusStrip copy_rules), so it says 'Open now, until 16:00'. Separately, J_PAGE drops the bank-holiday note line. No gate notices either: g_site.py never mentions holidays, and a one-line removal falls well under DESIGN_FIDELITY's 5% pixel threshold.",
-        "consequence": "R1 promises 'whether it is open now', and the page states it with confidence while the bakery is closed. Visitors walk over for nothing, three weeks after today's date. The product.md requirement 'Bank holidays vary (a single note line)' and the mock's 'Bank holiday hours vary: ring us to check.' (landing.html:355; Rail and NotFoundVisit in components.json) are not asserted by any gate. The owner was never asked how the status should behave on bank holidays.",
-        "evidence": "plan/product.md hours bullet. plan/design/screens/landing.html:355. plan/design/components.json Rail.use and NotFoundVisit. The g_site.py CLOCKS dict has six weekday instants and no holiday, and grep for 'holiday' in checks/site/g_site.py returns nothing. plan/planning.json failure_paths has no holiday row. 25 Dec 2026 is a Friday (python datetime), a scheduled 7:30–16:00 day.",
-        "recommendation": "Ask the owner one question: on bank holidays, should the status (a) honour a list of closures or special hours kept in src/content/bakery.ts, or (b) show a hedge such as 'Bank holiday: ring to check' instead of Open now? Record the answer in decisions.md. Add G_SITE assertions: the bank-holiday note is visible on / with JavaScript on and off and on /404, and at a 25 Dec 2026 10:00 London clock the status does not read 'Open now' (or shows the hours the owner chose). Add the matching failure_paths row."
+        "path": "checks/site/g_site.py:474-513",
+        "scenario": "J_PAGE uses the contract's `hydrated` prop on CakeEnquiry to hide the size and flavour fieldsets until the island hydrates (for example `hidden={!hydrated}`, on the reasoning that the radios do nothing without JavaScript). Repro (reasoned): load / with JavaScript off. radio_groups() still returns both groups, because querySelectorAll('input[type=radio]') ignores visibility, so size_and_flavour() finds them and check_no_js passes.",
+        "consequence": "design.md States ('size and flavour radios still shown' with JavaScript off and before hydration) is broken while every gate passes. landing-nojs is not a DESIGN_FIDELITY screen (config.json covers only / and /404 with JavaScript on), so nothing else catches it. The failure_paths row 'JavaScript off ... both radio groups' claims to catch 'radios hidden before hydration', which is untrue. Confidence: high (gate code read directly).",
+        "evidence": "g_site.py L382 computes `visible` for each radio; L505-507 call size_and_flavour(radio_groups(page)) and never read `visible`. planning.json failure_paths row with scenario 'JavaScript off', catches 'radios hidden before hydration'. contract.json CakeEnquiry props include `hydrated`.",
+        "recommendation": "In check_no_js, fail when any option in the size or flavour group has visible=false, meaning its label is not visible. Add a broken variant that hides the fieldsets when JavaScript is off."
+      },
+      {
+        "severity": "blocking",
+        "category": "correctness",
+        "path": "checks/site/g_site.py:413-429",
+        "scenario": "CakeEnquiry keeps size state as '8' (string) while CakeSize.value is the number 8, so `checked={size === value}` is false for every tile. The href is still built from the initial state as '8-inch' and 'lemon and elderflower'. Repro (reasoned): load / at 1280 px with the Thursday clock. No size radio is checked, yet expect_link(href, '8', 'lemon and elderflower') passes. In a second variant, the radios are uncontrolled with no defaultChecked and the link still defaults to 8 and lemon.",
+        "consequence": "D5 (the owner's decision that the enquiry opens with 8-inch and lemon and elderflower chosen) is asserted only through the link text, not through the radios the visitor sees. The visitor sees no choice made, or a different one, while the email is prefilled for a lemon cake they never picked: exactly the harm the designer raised in questions_for_owner. One tile's highlight is far under DESIGN_FIDELITY's 5% pixel threshold. Confidence: high (the `chosen` variable is computed and only interpolated into a message).",
+        "evidence": "g_site.py L422 builds `chosen` and L428-429 use it only inside the label string; nothing asserts it equals 8-inch plus lemon. decisions.md D5; design.json questions_for_owner[0]; landing-nojs.html L393-394 has `checked` on 8 and lemon in the static HTML too.",
+        "recommendation": "Assert that exactly one size radio (8-inch) and one flavour radio (Lemon and elderflower) are checked: with JavaScript on before any change, and with JavaScript off in check_no_js. After the visitor's change, assert that the checked radios match the link."
+      },
+      {
+        "severity": "blocking",
+        "category": "correctness",
+        "path": "checks/site/g_site.py",
+        "scenario": "J_PAGE leaves out the bank-holiday note ('Bank holiday hours vary: ring us to check.'), or renders SiteFooter with only a copyright line and no phone, email, address or hours summary. Repro (reasoned): G_SITE searches for no 'holiday' text. The footer is checked only for the existence of a contentinfo landmark, and the tel: link and the address are accepted anywhere on the page, so both omissions pass. The one-line note and the footer's text sit well under the 5% fidelity threshold.",
+        "consequence": "Two requirements are asserted by no gate: product.md Content ('Bank holidays vary (a single note line)') and design.md Reading order 6 (footer: phone tel:, email, address, hours summary). The note is also the only hedge on the island's 'Open now' on 25 Dec or a bank-holiday Monday, so without it a visitor walks to a closed shop. Confidence: high (no such assertion in the file).",
+        "evidence": "grep for 'holiday' in g_site.py finds nothing. check_widths L289-292 counts only the contentinfo landmark; check_order_and_content L364-367 looks for a tel: link anywhere. product.md L15; design.md 'Reading order' item 6; plan/design/screens/landing.html L355 and L386 hold the note.",
+        "recommendation": "Add to check_order_and_content and check_no_js: visible text matching /bank holiday/i next to the hours; inside role=contentinfo, a tel: link, a mailto: link to the email, '14 Alder Lane', and an hours summary (for example a 7:30 time)."
       },
       {
         "severity": "advisory",
         "category": "correctness",
-        "path": "checks/site/g_site.py:155-170",
-        "scenario": "J_PAGE, following the web-performance skill, gives the cake island client:visible. check_order_and_content opens / at 1280x900 and reads mailto_link() without scrolling. The cake section sits far below the fold, so the IntersectionObserver never fires, no link with 'subject=' exists, and G_SITE fails an implementation that works for every real visitor, who scrolls. The comment in run.context says 'timers keep running, so client:idle and client:visible islands hydrate'. That holds for client:idle, but client:visible does not depend on timers.",
-        "consequence": "One of J_PAGE's two attempts can be spent on a false failure. The gate's real constraint (the island must hydrate without scrolling) is written nowhere in the contract, so engineers will choose different directives.",
-        "evidence": "checks/site/g_site.py: the run.context comment, and check_order_and_content → check_cake_choices → mailto_link with no scroll_into_view. plan/contract.json J_PAGE goal names the islands but no client: directive (grep for 'client:' in plan/*.md and contract.json finds nothing).",
-        "recommendation": "Either name the directive in J_PAGE's goal (client:load or client:idle for all three islands), or scroll the cake section into view in G_SITE before reading the link. Fix the misleading comment either way."
-      },
-      {
-        "severity": "advisory",
-        "category": "design",
-        "path": "plan/contract.json:210",
-        "scenario": "J_COMPONENTS builds Rail as the contract says: it takes days and contact as props and renders StatusLine and HoursTable inside itself. J_PAGE then cannot make StatusLine and HoursTable separate islands. It must either hydrate the whole Rail (wordmark, bank-holiday note, address, email, Call) or rewrite Rail to take children or slots. G_SITE's island check allows the first route, because the rail contains a mailto link, which exempts the address flag.",
-        "consequence": "Two engineers can wire the seam differently. The 'three islands, nothing else hydrates' rule in architecture.md would be quietly broken while still passing the gates, and the component's stories may change shape between jobs.",
-        "evidence": "plan/contract.json J_COMPONENTS goal: 'SiteFooter and Rail take the days and contact they show the same way'. plan/design/components.json Rail.use 'Holds wordmark, StatusLine, HoursTable, …'. plan/architecture.md Who builds what lists only three islands. checks/site/g_site.py check_islands_and_schedule: address flag requires !querySelector('a[href^=\"mailto:\"]').",
-        "recommendation": "State in the J_COMPONENTS goal that Rail (and any layout holding an island) receives its status and hours parts as children or slots, so the .astro page places the status and today islands inside it."
-      },
-      {
-        "severity": "advisory",
-        "category": "correctness",
-        "path": "plan/architecture.md",
-        "scenario": "On a slow phone, a visitor taps '6-inch' and 'Chocolate and salted caramel' in the server-rendered radios before the cake island hydrates. If the island initialises React state to the default (8-inch, lemon and elderflower) and the pre-hydration change is not reconciled, the mailto it builds names a cake the visitor did not choose, or the radios snap back to the default.",
-        "consequence": "The enquiry can carry the wrong size or flavour, which breaks R3 ('prefilled from the visitor's choices'). G_SITE only chooses after networkidle, so it would pass. C1 says no concurrent change exists, but this visitor-versus-hydration race is one.",
-        "evidence": "plan/architecture.md 'Concurrent changes' C1: 'None'. plan/design/components.json CakeEnquiry states_detail.default: checked attributes in the HTML. checks/site/g_site.py check_cake_choices runs only after run.open() has waited for networkidle.",
-        "recommendation": "Add a C2 row: the island reads the checked radios from the DOM on mount, or relies on React 19's replay of pre-hydration changes and verifies it. Add a G_SITE scenario that holds back the island's script with page.route, chooses 6-inch and chocolate, releases the script, and expects the mailto to name 6-inch chocolate. Confidence: medium (reasoned; React 19's replay behaviour was not run here)."
-      },
-      {
-        "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/contract.json:210",
-        "scenario": "J_COMPONENTS adds Storybook by hand, limited to storybook, @storybook/react-vite and vite. A typical .storybook/main.ts or preview may need a package outside that set: @vitejs/plugin-react if the framework does not supply it, or @types/node for node:path or import.meta.dirname, because seed/tsconfig.json includes '**/*' and astro check will type-check .storybook/. tsconfig.json and .gitignore are not in J_COMPONENTS' paths, so the job cannot exclude .storybook or storybook-static from type-checking or from git.",
-        "consequence": "The runner's dependency check sends the candidate back, with no owner decision to approve the missing package, or SITE_CHECK fails on files the job may not edit. Either way the job can burn both attempts. In the exported project, storybook-static/ stays untracked and could be committed.",
-        "evidence": "seed/tsconfig.json ('include': ['**/*'], 'exclude': ['dist']). seed/.gitignore (no storybook-static). plan/contract.json J_COMPONENTS paths (no tsconfig.json, no .gitignore). plan/planning.json decisions.tooling.packages.",
-        "recommendation": "Before approval, confirm by a dry install of the pinned Storybook version that it needs no further direct dependency. Otherwise put the companion on the tooling line for the owner. Add tsconfig.json and .gitignore to J_COMPONENTS' paths (exclude storybook-static, ignore it in git). Confidence: low to medium (not installed here)."
-      },
-      {
-        "severity": "advisory",
-        "category": "design",
-        "path": "plan/contract.json:200-260",
-        "scenario": "J_COMPONENTS must, in one 1800 s job, add Storybook, change theme.mjs, write bakery-types.ts, edit Base.astro, replace index.astro, and build 22 components with every variant and state as stories.",
-        "consequence": "That is several times the discovery checklist's job size of about 400 changed lines. A timeout or a partial build on both attempts stalls J_PAGE, which depends on it.",
-        "evidence": "plan/design/components.json has 22 components (counted). plan/contract.json J_COMPONENTS timeout 1800, max_attempts 2. plan/planning.json estimate.jobs: 2.",
-        "recommendation": "Split J_COMPONENTS: (a) seed adaptation (Storybook, Motion removal, theme.mjs, Base.astro, types) plus the primitives; (b) the hours and status components; (c) the cake and footer components. Each split job keeps SITE_STORYBOOK and DESIGN_STORIES, scoped to its own components."
-      },
-      {
-        "severity": "advisory",
-        "category": "other",
-        "path": "plan/planning.json",
-        "scenario": "problem.success includes 'the owner rates the design above the same brief built without Vesper'.",
-        "consequence": "No comparison build, method or date exists, so this part of the success measure cannot be confirmed. Nor does it match any requirement R1–R5.",
-        "evidence": "plan/planning.json problem.success. No assumption or phase covers a comparison build.",
-        "recommendation": "Remove that clause, or add an assumption saying how and when the comparison happens (who builds the baseline, and when the owner rates it)."
-      },
-      {
-        "severity": "advisory",
-        "category": "maintainability",
-        "path": "plan/planning.json",
-        "scenario": "Reachability A3 lists SITE_CHECK as a gate. astro check does not detect set:html or dangerouslySetInnerHTML, which are valid typed code.",
-        "consequence": "The mapping overstates coverage. If G_SITE's source scan were ever dropped, A3 would look covered when it is not.",
-        "evidence": "plan/planning.json reachability A3 gates ['G_SITE', 'SITE_CHECK']. checks/site/g_site.py check_source is the only scan.",
-        "recommendation": "List only G_SITE for A3, or say that SITE_CHECK contributes nothing to it."
+        "path": "plan/decisions.md",
+        "scenario": "On 25 Dec, or a bank-holiday Monday such as Easter Monday, the status island says 'Open now, until 16:00' from the weekly schedule.",
+        "consequence": "The owner was never asked how dated closures should change the open-now line, for example a closures list in bakery.ts or hedged wording on holidays. The confident status can contradict reality.",
+        "evidence": "product.md: 'Bank holidays vary'. architecture.md Behaviour describes the status from the weekly schedule only. decisions.md has no closure decision.",
+        "recommendation": "Put one question to the owner: a dated closures list in src/content/bakery.ts that the island honours, or accept that the status ignores holidays and the note covers it. Record the answer."
       },
       {
         "severity": "advisory",
         "category": "security",
         "path": "plan/architecture.md",
-        "scenario": "At the later deploy step, the custom domain sits on a Cloudflare zone. There, Email Address Obfuscation (a Scrape Shield setting, usually on by default) rewrites mailto: hrefs to /cdn-cgi/l/email-protection and injects a decode script. Web Analytics, if enabled, injects a beacon from static.cloudflareinsights.com.",
-        "consequence": "With JavaScript off, the plain email link stops working, which design.md States requires, and the cake island can hit a hydration mismatch. A beacon would add the third-party request the threat model defends against. G_SITE only tests the local dist/, so the deployed site is never checked.",
-        "evidence": "plan/adr/0001-recommended-set.md hosting line (Cloudflare Pages Free). plan/architecture.md CI ('G_SITE … do not ship with the project'). checks/site/g_site.py serves dist/ on 127.0.0.1 only.",
-        "recommendation": "Accepted risk: owner must confirm that host-side injection is not checked by this build. Mitigate by recording in the README's deploy notes that Email Obfuscation and Web Analytics stay off, and by rerunning G_SITE against the deployed URL when the deploy step is confirmed. Confidence: medium (from Cloudflare's documented defaults, not tested)."
-      },
-      {
-        "severity": "advisory",
-        "category": "security",
-        "path": "plan/planning.json",
-        "scenario": "Someone takes over the owner's repository or Cloudflare account and changes the page (A5).",
-        "consequence": "The page could be defaced, or scripts and tracking added for every visitor. Nothing in this build prevents it.",
-        "evidence": "plan/planning.json reachability A5 'accept'. plan/decisions.md threat model 'Outside'.",
-        "recommendation": "Accepted risk: owner must confirm that account takeover is outside this build and is covered only by the owner's own two-factor sign-in on GitHub and Cloudflare."
+        "scenario": "A5: someone takes over the GitHub or Cloudflare account and changes the page.",
+        "consequence": "Visitors would be shown altered content or a malicious page.",
+        "evidence": "architecture.md Reachability A5; planning.json reachability A5 'accept'.",
+        "recommendation": "Accepted risk: owner must confirm. The owner accepts that account takeover is outside this build, and that two-factor sign-in on the repository and hosting accounts is their own responsibility."
       },
       {
         "severity": "advisory",
         "category": "data",
         "path": "plan/planning.json",
-        "scenario": "C1: the site keeps no data and takes no writes.",
-        "consequence": "No stored data can be lost. The pre-hydration race in the advisory above is the one exception.",
-        "evidence": "plan/planning.json concurrency C1 'accept'. ADR-0002 Database: none.",
-        "recommendation": "Accepted risk: owner must confirm that no concurrency handling exists because nothing is stored (and decide on the C2 hydration row raised above)."
+        "scenario": "C1: no concurrent writes, because the site keeps no data.",
+        "consequence": "No data can be lost through concurrency. Stale state still exists: a visitor's open page whose hashed /_astro chunks a new deploy has replaced may fail to hydrate the status and today islands. The no-JavaScript fallback still shows the week.",
+        "evidence": "planning.json concurrency C1 'accept'; architecture.md Concurrent changes.",
+        "recommendation": "Accepted risk: owner must confirm. The owner accepts that there is no concurrency handling, and that a visitor who opened the page before a redeploy may see the no-JavaScript state until they reload."
       },
       {
         "severity": "advisory",
-        "category": "security",
+        "category": "other",
         "path": "checks/test-strategy.md",
-        "scenario": "G_SITE runs in Chromium only. There is no Firefox or WebKit run, no load test, no baseline security scan, no Core Web Vitals and no mutation testing.",
-        "consequence": "Safari or iPhone-only bugs in Intl time-zone handling, the sticky strip or radio styling would reach the bakery's mostly-phone visitors unseen. Gate strength is not measured.",
-        "evidence": "checks/test-strategy.md Coverage limits. plan/planning.json risks ('full-depth QA extras are missing'). plan/qa-handoff.md item 5.",
-        "recommendation": "Accepted risk: owner must confirm shipping without WebKit, Firefox, load, security-scan, Core Web Vitals and mutation runs. WebKit matters most for an audience mostly on iPhones, so consider adding it first."
-      },
-      {
-        "severity": "advisory",
-        "category": "security",
-        "path": "plan/decisions.md",
-        "scenario": "A compromised or careless dependency update, such as a weekly Dependabot npm PR merged by the owner, adds a request to another origin or an inline script. CI runs only theme, types, format, build, Storybook and Trivy. G_SITE and the design gates do not run in CI (architecture.md CI).",
-        "consequence": "The privacy promise in the defended threat model (no third-party requests) can be broken after delivery with CI still green. The threat model does not name the dependency supply chain.",
-        "evidence": "seed/.github/dependabot.yml (npm, weekly). seed/.github/workflows/ci.yml jobs. plan/architecture.md CI paragraph. The plan/decisions.md threat model has no supply-chain entry.",
-        "recommendation": "Accepted risk: owner must confirm that dependency updates are not re-checked for third-party requests in CI, and that they rerun G_SITE through Vesper, or by hand, before merging updates."
+        "scenario": "Some islands fail in Safari/WebKit (for example Intl timeZone formatting differences) or Firefox. Most phone visitors on iOS use WebKit.",
+        "consequence": "G_SITE runs Chromium only, so a WebKit-only failure in the status or mailto island ships undetected. There is also no load test, security scan, Core Web Vitals or mutation testing.",
+        "evidence": "test-strategy.md 'Full-depth extras left out this round'; planning.json risks[4] 'Proposed for the owner to accept'.",
+        "recommendation": "Accepted risk: owner must confirm. The owner accepts Chromium-only end-to-end coverage, which is weakest for iPhone visitors, plus no load, security-scan, Web Vitals or mutation runs. Cheapest reduction: run G_SITE's clock and mailto scenarios once in WebKit."
       },
       {
         "severity": "advisory",
         "category": "security",
         "path": "plan/architecture.md",
-        "scenario": "Another site frames the page, or the network path downgrades it. No _headers file sets CSP, frame-ancestors, Referrer-Policy or HSTS, and clicking the OpenStreetMap directions link sends the page URL as a Referer.",
-        "consequence": "Impact is low: the page has no actions to clickjack and no secrets. But nothing restricts injected scripts, and the reachability table leaves out other sites in the same browser and the network.",
-        "evidence": "plan/architecture.md Reachability A1–A5 has no framing or network row. The plan specifies no public/_headers. checks/site/g_site.py checks rel=noopener only.",
-        "recommendation": "Accepted risk: owner must confirm going without security headers. Or add, inside J_PAGE's public/ path, a Cloudflare _headers file with frame-ancestors 'none', a self-only CSP that allows the inline theme script by hash, and Referrer-Policy strict-origin-when-cross-origin."
+        "scenario": "After export, the owner edits bakery.ts or a page outside Vesper and pastes a map embed, a font-service link or an analytics snippet. CI runs only the theme, types, format, build and Storybook commands, and the site is also frameable by any other site.",
+        "consequence": "The in-scope promise of no third-party requests is enforced only by G_SITE inside Vesper. Nothing stops it regressing at runtime. There is no Content-Security-Policy and no frame-ancestors.",
+        "evidence": "architecture.md CI section ('After a content edit outside Vesper, CI checks the theme, types, format, build and Storybook'); decisions.md threat model 'Defended'; no _headers file is planned.",
+        "recommendation": "Accepted risk: owner must confirm. Otherwise add public/_headers for Cloudflare Pages with `Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'` and a check that dist/_headers holds it."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "plan/decisions.md",
+        "scenario": "A compromised npm package, or a malicious Dependabot update to astro, Storybook or a transitive dependency, runs at build time or injects script into dist/.",
+        "consequence": "The visitors' privacy promise and page integrity depend on the dependency chain. The threat model does not mention it. Trivy scans only for known CVEs.",
+        "evidence": "seed/.github/dependabot.yml (weekly npm updates); decisions.md threat model lists only account takeover as outside.",
+        "recommendation": "Accepted risk: owner must confirm. The owner accepts supply-chain compromise as outside the threat model, mitigated only by the pinned lockfile, --frozen-lockfile, reviewing Dependabot PRs by hand and Trivy. List it in the threat model's outside items."
+      },
+      {
+        "severity": "advisory",
+        "category": "maintainability",
+        "path": "checks/site/g_site.py:700-715",
+        "scenario": "An island or component keeps its own copy of the data in a form the regex misses: `const prices = [32, 44, 60]` (no £), the bakes 'Seeded rye', 'Spelt' or 'Pain au chocolat', 'Riverside station', or hours as `{open: [7, 30]}`.",
+        "consequence": "A second copy goes stale when the owner edits bakery.ts. The contract's 'H:MM' type makes a time copy likely to be caught, but prices and three of the bakes are not covered.",
+        "evidence": "own_data regex at L705-707 lists only Country white, Cardamom bun and Almond croissant, the four flavours, '£\\d' and 'H:MM'.",
+        "recommendation": "Add the remaining bake names, 'Riverside' and a bare-price pattern next to 'inch' or 'price'. Better: assert that the islands import from src/content/bakery.ts."
+      },
+      {
+        "severity": "advisory",
+        "category": "security",
+        "path": "checks/site/g_site.py:597-697",
+        "scenario": "A request to another origin that fires only after scrolling, focusing or clicking, for example a lazily loaded remote image near the footer, or a script loaded after a header link.",
+        "consequence": "check_keyboard, check_dark_without_js, check_strip_never_covers, check_wide_header_and_text and check_status_ticks record requests (or build their own context without the watcher) but never call foreign_check. The failure_paths claim 'Every scenario, all widths' is overstated. check_order_and_content scrolling to the radios covers much of this.",
+        "evidence": "foreign_check is called only in check_clock, check_first_screen, check_widths, check_order_and_content, check_no_js and check_404; check_status_ticks uses browser.new_context directly.",
+        "recommendation": "Call run.foreign_check in the remaining scenarios, and add one scroll to the page's bottom before checking."
+      },
+      {
+        "severity": "advisory",
+        "category": "design",
+        "path": "plan/architecture.md",
+        "scenario": "A phone visitor taps 'Get directions'.",
+        "consequence": "product.md and contract R2 promise directions 'in the visitor's own map app'. The plan, and G_SITE (which requires openstreetmap.org/directions), deliver the OSM website in a browser tab instead.",
+        "evidence": "product.md Where; contract.json R2; architecture.md Behaviour 'Where'; g_site.py L330.",
+        "recommendation": "Either reword R2 and product.md to 'a directions page' (an owner-visible change), or add a geo: or platform map link alongside, and relax the gate to accept it."
+      },
+      {
+        "severity": "advisory",
+        "category": "other",
+        "path": "plan/planning.json",
+        "scenario": "The owner approves without reading the estimate string.",
+        "consequence": "For a 2-job static page the estimate's upper bound is 4814 minutes, 15 sessions and up to 136% of a weekly allowance. The success measure 'the owner rates the design above the same brief built without Vesper' has no owner, method or time to confirm, and the font-licence assumption has no gate (no check that the OFL files sit in public/fonts).",
+        "evidence": "planning.json estimate.summary; problem.success; assumptions[1].",
+        "recommendation": "Put the estimate's upper bound to the owner explicitly. Add a confirm method and time for the comparative rating. Have a check assert public/fonts/*-OFL.txt exists beside each shipped woff2."
+      },
+      {
+        "severity": "advisory",
+        "category": "maintainability",
+        "path": "plan/planning.json",
+        "scenario": "An engineer reads stack.choice ('React islands for two interactions'), while architecture.md and the phases say three islands (status, today, cake).",
+        "consequence": "A minor ambiguity. G_SITE constrains what islands wrap, not how many there are, so either reading passes. decisions.md also skips from D2 to D4, and D5 rests on the blanket 'accept both sets and the defaults' rather than a direct answer to the designer's explicit question.",
+        "evidence": "planning.json stack.choice; architecture.md 'Who builds what'; decisions.md D4 and D5; design.json questions_for_owner[0].",
+        "recommendation": "Align the island count. Show the owner D5's trade-off (a preselected lemon cake versus starting empty) as its own line at approval."
       }
     ]
   },

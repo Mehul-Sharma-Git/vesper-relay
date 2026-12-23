@@ -293,7 +293,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T23 | Lighter gates and each task's own smoke (owner, 13 Dec 2026) | P5-T22b | M | done |
 | P5-T9 | A limit is a pause: keep the work, resume, wait (owner, 11 Dec 2026) | P4-G, P5-T23 | L | done |
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | done |
-| P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | doing |
+| P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | done |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | todo |
 | P5-T25 | The critique traces each promise to the gate that checks it (finding 111; owner, 21 Dec 2026) | P5-T22a | M | todo |
 | P5-T26 | A review that returns no usable report is launched once more (finding 118; owner, 22 Dec 2026) | P5-T9 | S | todo |

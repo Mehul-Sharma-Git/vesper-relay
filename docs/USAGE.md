@@ -467,7 +467,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   The stages after approval, `worker-components`, `worker-frontend`, `worker-backend`, `review`,
   `explore` and `export-ci`, run one job (or one review, exploratory session or export) through
   the runner with the brains your `[roles]` map, as `run` does. Their throwaway run starts from
-  your own recorded approval of the fixture (P4-G, 15 Dec 2026), and only while the fixture's plan,
+  your own recorded approval of the fixture (latest: 23 Dec 2026), and only while the fixture's plan,
   checks, seed and frozen roles still give that digest; otherwise the smoke refuses, and the
   fixture needs your fresh approval (`bench/fixtures/README.md`). `export-ci` runs no brain.
 

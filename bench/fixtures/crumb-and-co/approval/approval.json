@@ -1,49 +1,59 @@
 {
  "format": 1,
- "source": "P4-G bakery-r2: the owner's approval of 2026-12-15 and the jobs accepted after it",
- "digest": "83a4aac8b87414d253f9d0e3849848d5355fc86c65ffde0b429af8e924d51e20",
- "approved_at": "2026-12-15T08:40:47+00:00",
- "approval_id": "065cc402f44a437a84865ce49b1091b0",
+ "source": "P5-T12 bakery: the owner's approval of 2026-12-23, after the planner pack moved the digest (finding 119); the accepted jobs are from P4-G bakery-r2",
+ "digest": "6c54f962069c69a8bc09934c539f890e49b8b65c6d99b2849d52a3a721b7cdbb",
+ "approved_at": "2026-12-23T04:51:43+00:00",
+ "approval_id": "284fcbe3847644398d7ee07500f48ad6",
  "confirmation": {
-  "digest": "83a4aac8b87414d253f9d0e3849848d5355fc86c65ffde0b429af8e924d51e20",
+  "digest": "6c54f962069c69a8bc09934c539f890e49b8b65c6d99b2849d52a3a721b7cdbb",
   "confirmer": "macos-dialog",
-  "at": "2026-12-15T08:40:46+00:00"
+  "at": "2026-12-23T04:51:41+00:00"
  },
  "accepted_risks": [
   {
-   "id": "F72",
+   "id": "F1",
    "by": "owner decision",
-   "reason": "P4-G takes the plan as it is (owner, 15 Dec); the page's note says to ring on bank holidays; closures are left for the clean re-run after P5-T13"
+   "reason": "Test fixture: taken as it is, not fixed through review loops (owner, 19 Dec 2026)"
   },
   {
-   "id": "F80",
+   "id": "F2",
    "by": "owner decision",
-   "reason": "Deploying is a later, separately confirmed step; Email Obfuscation and Web Analytics stay off"
+   "reason": "Test fixture: taken as it is, not fixed through review loops (owner, 19 Dec 2026)"
   },
   {
-   "id": "F81",
+   "id": "F3",
    "by": "owner decision",
-   "reason": "Account takeover is outside this build (A5)"
+   "reason": "Test fixture: taken as it is, not fixed through review loops (owner, 19 Dec 2026)"
   },
   {
-   "id": "F82",
-   "by": "owner decision",
-   "reason": "The site keeps no data (C1)"
+   "id": "F5",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F83",
-   "by": "owner decision",
-   "reason": "Chromium only in the gates; no WebKit run for the gate app"
+   "id": "F6",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F84",
-   "by": "owner decision",
-   "reason": "Gate app: dependency updates get G_SITE rerun before they are merged"
+   "id": "F7",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F85",
-   "by": "owner decision",
-   "reason": "Static page, no state changes; the host can see visits; no CSP for now"
+   "id": "F8",
+   "by": "plan approval",
+   "reason": null
+  },
+  {
+   "id": "F9",
+   "by": "plan approval",
+   "reason": null
+  },
+  {
+   "id": "F11",
+   "by": "plan approval",
+   "reason": null
   }
  ],
  "estimate": {
@@ -60,21 +70,21 @@
      24
     ],
     "tokens": [
-     178024,
-     14441488
+     157484,
+     15836788
     ],
     "calibrated": true,
-    "confidence": "medium",
-    "calibrated_runs": 5,
+    "confidence": "high",
+    "calibrated_runs": 26,
     "session": [
-     3.8,
-     837.3
+     1.2,
+     2117.1
     ],
     "week": [
      0.0,
-     57.9
+     459.8
     ],
-    "sessions_needed": 12
+    "sessions_needed": 29
    }
   },
   "wall_time_seconds": [
@@ -83,8 +93,8 @@
   ]
  },
  "check_proof": {
-  "packet_digest": "9db1eee595e82790f16b6863f4d323880250068409338baeb543b628a7c6eb0f",
-  "at": "2026-12-15T08:02:49+00:00",
+  "packet_digest": "c822cad7a72ecee06d156aabf1d761a8ccc996c51f4f94abd8cf2631adeec0de",
+  "at": "2026-12-22T16:23:08+00:00",
   "boundary": "sandbox docker",
   "against": {
    "path": null,
@@ -98,8 +108,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_THEME-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_THEME-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_THEME-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_THEME-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -114,13 +124,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_CHECK-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_CHECK-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_CHECK-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_CHECK-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "8d23be261f4630d91514606112716b0ad0620acb57e1b6005b11b325c7a7cffb",
-     "broken": "a3cbb84d11d319359cc7d989c4ce3aa38957d6031a375096f004065ce8623340"
+     "base": "fabef024f950b78ad3719831a982d05f34352520adb1837b896af7f42ec8f250",
+     "broken": "77882f135524d9ce0095fbf0d4661c7246ca760a6142f56a24eef67da340979f"
     }
    },
    {
@@ -130,8 +140,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_FORMAT-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_FORMAT-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_FORMAT-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_FORMAT-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -146,13 +156,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_BUILD-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_BUILD-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_BUILD-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_BUILD-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "0b6fd43069c1bf41f0c79f4a79f782e3b36c808fcfa571da2f7f6a6fd00369e2",
-     "broken": "35059a833b614700b3b3024b3895eb99c8fca868e6c0a77d05d79007040292b1"
+     "base": "c906f6ff217d195edc1c0293771b2648938bf54606f6b65542f6750fc973a258",
+     "broken": "8dae89cdd8e51da412681025cafb8646f6e2e123e6a18ab7becfbbe0a32cdcd4"
     }
    },
    {
@@ -162,8 +172,8 @@
     "base_exit_code": 1,
     "broken_exit_code": 127,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_STORYBOOK-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/SITE_STORYBOOK-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_STORYBOOK-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/SITE_STORYBOOK-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "SITE_STORYBOOK fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -179,8 +189,8 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_TOKENS-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_TOKENS-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_TOKENS-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_TOKENS-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_TOKENS fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -196,14 +206,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_ANTIPATTERNS-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_ANTIPATTERNS-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_ANTIPATTERNS-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_ANTIPATTERNS-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_ANTIPATTERNS fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "9ff68d4751d0752be1470cfa73743e88adf17751d61b557d4b7c42036518f5eb",
-     "broken": "1f148c1f3ca08b26b20a73835dba86904979ffeb7bb9f1a4cd1dfbce38511be8"
+     "base": "c71926c5e5473fcdce0f820773eb8ff30021e9d79caa923452fae0e0c6f2e28a",
+     "broken": "cac45c81765d9307e5b6d4d4731532f888a4d3f5c166cfa5e9aed41bbc559077"
     }
    },
    {
@@ -213,13 +223,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_A11Y-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_A11Y-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_A11Y-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_A11Y-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "54d9451df42e158dca7b325dd8aebb2d898d1e76870a08f4975f87d10742831d",
-     "broken": "f146cbbff3d500aeff3164a7f7cd4fb7f7f5df945c6841324e2f7f8c477ca7d7"
+     "base": "c6338b03de437092e9db5213a474b5cc72616c9996127f14c1f93ba5122d72a7",
+     "broken": "0e73168818c605bab1e143ca5fced5cbb2d85a80c7abcd66f18b28368feb4bde"
     }
    },
    {
@@ -229,13 +239,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOTION-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOTION-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_MOTION-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_MOTION-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "ff5aa3fa6d271d854a5ecb4b853ea8b01de1f8e0c2221a676a6dc7139a433733",
-     "broken": "1e0bda68765d411ae924e2acfcdbefd837660d8a0f0d327e9561afb5148b82d6"
+     "base": "67e55bdd861b521361fb419aeca195b64a5ec9324003d1dced09e1267cb69fc8",
+     "broken": "bf808964147fb55ed661747ab07b8b9a447923038a7dffaf7f5a68a0b119479e"
     }
    },
    {
@@ -245,14 +255,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_FIDELITY-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_FIDELITY-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_FIDELITY-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_FIDELITY-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_FIDELITY fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "745d9784984d6f01d6028aa1fa32da348b4eb97bf06d6cb6e6416747b908104b",
-     "broken": "adfe09bc76cfe3a05331b9f8f223da866f14542661415876dfd79af3b2f3c4d8"
+     "base": "851f4009b2ef32e93edbbf65c91b0245cf2db08b8aa31f24d31de14ff501996d",
+     "broken": "eb024dda029ac0f19403738104c39bb7b1851f1e36de92cf643cefbd6fbb42ca"
     }
    },
    {
@@ -262,8 +272,8 @@
     "base_exit_code": 2,
     "broken_exit_code": 2,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_STORIES-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_STORIES-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_STORIES-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_STORIES-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_STORIES fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -279,20 +289,20 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/G_SITE-base.log",
-     "broken": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/G_SITE-broken.log"
+     "base": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/G_SITE-base.log",
+     "broken": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/G_SITE-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "G_SITE fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "a873cd1c9324b75c99e884e3ff079562ca1661ca564aa8ed7bedb4fe963d0d67",
-     "broken": "9d6b9d51c392208424451534d866e52bbb21994ec2b12ffbbc15dbb1a34bdcdd"
+     "base": "64fa89ec376f6ff8e3f134f6a213517bc10251aec645aba53ff432798a0d0fae",
+     "broken": "0263cbd21f85450121ac1ca4f364c156d001177377e16df8ce37c678bd394c80"
     }
    }
   ],
   "mocks": {
    "exit_code": 0,
-   "log": ".builder/proofs/b993d9a442b54ce392bf8a1d2672e71c/logs/DESIGN_MOCKS-screens.log",
+   "log": ".builder/proofs/6dede77aafb54b6d8e62261d45d79a68/logs/DESIGN_MOCKS-screens.log",
    "log_digest": "917cdda2607cefd75989aaa5e7d13ca454b699e66d5fbf0b7e1e2fa1ab0929fb"
   },
   "passed": true,

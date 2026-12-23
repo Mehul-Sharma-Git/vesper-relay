@@ -1,74 +1,69 @@
 {
  "format": 1,
- "source": "P4-G todo-r2: the owner's approval of 2026-12-15 and the jobs accepted after it",
- "digest": "cd29b15c0efc2353c4a51035bc5b26610f7d4ae5a937498dae58136029053a88",
- "approved_at": "2026-12-15T09:46:48+00:00",
- "approval_id": "74a3e07d258f419a935f3996d9978b61",
+ "source": "P5-T12 todo: the owner's approval of 2026-12-23, after the planner pack moved the digest (finding 119); the accepted jobs are from P4-G todo-r2",
+ "digest": "cf4ab7dcd0be2e2aa2bfde64d5860f06b9246fbfe973f562304a264358d14bed",
+ "approved_at": "2026-12-23T04:51:49+00:00",
+ "approval_id": "17a90cf8bb9c43d58b4a6e0858d34152",
  "confirmation": {
-  "digest": "cd29b15c0efc2353c4a51035bc5b26610f7d4ae5a937498dae58136029053a88",
+  "digest": "cf4ab7dcd0be2e2aa2bfde64d5860f06b9246fbfe973f562304a264358d14bed",
   "confirmer": "macos-dialog",
-  "at": "2026-12-15T09:46:47+00:00"
+  "at": "2026-12-23T04:51:47+00:00"
  },
  "accepted_risks": [
   {
-   "id": "F30",
+   "id": "F1",
    "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "reason": "Test fixture: taken as it is, not fixed through review loops (owner, 19 Dec 2026)"
   },
   {
-   "id": "F31",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F3",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F32",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F4",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F33",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F5",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F34",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F6",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F35",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F7",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F36",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F8",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F37",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F9",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F38",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F10",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F39",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F11",
+   "by": "plan approval",
+   "reason": null
   },
   {
-   "id": "F40",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
-  },
-  {
-   "id": "F41",
-   "by": "owner decision",
-   "reason": "Accepted for the P4-G gate app: the risk is listed on the plan sheet; one owner on a home network"
+   "id": "F12",
+   "by": "plan approval",
+   "reason": null
   }
  ],
  "estimate": {
@@ -85,21 +80,21 @@
      34
     ],
     "tokens": [
-     251068,
-     21070804
+     222312,
+     23024224
     ],
     "calibrated": true,
-    "confidence": "medium",
-    "calibrated_runs": 5,
+    "confidence": "high",
+    "calibrated_runs": 26,
     "session": [
-     5.3,
-     1221.7
+     1.7,
+     3078.0
     ],
     "week": [
      0.0,
-     84.4
+     668.5
     ],
-    "sessions_needed": 17
+    "sessions_needed": 42
    }
   },
   "wall_time_seconds": [
@@ -108,8 +103,8 @@
   ]
  },
  "check_proof": {
-  "packet_digest": "decc4e934d0c23f59438b6337660378ecc4c480bb46410d2564188ca96d1ff6e",
-  "at": "2026-12-15T09:27:09+00:00",
+  "packet_digest": "47d58f7187567adb6168a649234a24e88766846bc5569ab0f01e2ef525b7a015",
+  "at": "2026-12-22T17:28:27+00:00",
   "boundary": "sandbox docker",
   "against": {
    "path": null,
@@ -123,8 +118,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_THEME-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_THEME-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_THEME-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_THEME-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -139,8 +134,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 2,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TYPES-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TYPES-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_TYPES-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_TYPES-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -155,8 +150,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_LINT-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_LINT-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_LINT-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_LINT-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -171,8 +166,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_FORMAT-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_FORMAT-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_FORMAT-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_FORMAT-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -187,13 +182,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TEST-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_TEST-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_TEST-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_TEST-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "89dcd31592607ab04b9420bdb0b4e63c5f10b0f2c4183eced8d3bfa386649d6c",
-     "broken": "d8873bae39a67c43ad502dd5c258c8d54a34c8507b06ad040b3894a9e37e9bf2"
+     "base": "7f540c354eb93ee90cabe2702bdaaa6ce15e1a44ba4a7f427596dbaba03943de",
+     "broken": "bcc2f4586e332c80c4686e517ab3b7c69bf45b7237be27873d96b9fe3d996763"
     }
    },
    {
@@ -203,13 +198,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_BUILD-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_BUILD-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_BUILD-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_BUILD-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "5e73b6258f81cf2f3131b815041a19d94e6baf33b03139a05d02d304ead5c575",
-     "broken": "e13185c0c31d5601a573e8d8537b82385d2657f53aeffa3a606d03755f05003e"
+     "base": "02a82f71b17c667afe44f4ea54716dc3e4434c1421e2a01b227a64bd9a9cf014",
+     "broken": "54a7bb11b58c19d21238fdffba279cc171dcbd3ac940d539dd5c58c96c52539b"
     }
    },
    {
@@ -219,13 +214,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_STORYBOOK-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_STORYBOOK-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_STORYBOOK-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_STORYBOOK-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "4cb07406b85ae00d0524db4555ce4f87207ffa13f00aa0b829c0163ee976feb2",
-     "broken": "cded113eb45c52681a5cd374098efc29d2202fbfb8c52e3374d3871481e14d2f"
+     "base": "41a686e130041aaff2cfded65bb0b7e21de64be5f00f28dbdb3aeb869f7571f9",
+     "broken": "4b52f83c688cbe0062afd36e8c2303e870fabef95e8941954055452942b7aec6"
     }
    },
    {
@@ -235,13 +230,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_E2E-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/APP_E2E-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_E2E-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/APP_E2E-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "b3cf4a6be546e34f3808cb6cdf8f3687b3ce4d12a1dcc08cec577317df8413b9",
-     "broken": "2b6d6d86aace27a133ec4bce40d3484026025f3702574158ffa1571e38237f19"
+     "base": "0c33975d2d4f654b35b9a6c25946f257beb786f1d09804bf25cf850cc7873928",
+     "broken": "cb8be3a486f31cd899fb52172fbf1af0393313506b6a9cd628f570e07c6e3f32"
     }
    },
    {
@@ -251,14 +246,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_API-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_API-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/G_API-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/G_API-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "G_API fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
      "base": "484d8764d3586a6d87806368e432c6fa89a034c8dd8f687bb7062cdc33fb28cc",
-     "broken": "e8dec49df54fc5f49396f620f61babc99764b9d687d842ad2c30279a12436db6"
+     "broken": "74c484143c4fe71c34128d43495b8120a44cd3723fd928559135231a7b316f5c"
     }
    },
    {
@@ -268,14 +263,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_BROWSER-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/G_BROWSER-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/G_BROWSER-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/G_BROWSER-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "G_BROWSER fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "af836bc6afce8863e153253621d6598d836a88adc6975e20ed3c9885edcf6284",
-     "broken": "af836bc6afce8863e153253621d6598d836a88adc6975e20ed3c9885edcf6284"
+     "base": "5ad357f952aeb2157a3a5055551273086dd3a7ec1b9f1318b64079e9250e5f7c",
+     "broken": "5ad357f952aeb2157a3a5055551273086dd3a7ec1b9f1318b64079e9250e5f7c"
     }
    },
    {
@@ -285,8 +280,8 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_TOKENS-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_TOKENS-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_TOKENS-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_TOKENS-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
@@ -301,13 +296,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_ANTIPATTERNS-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_ANTIPATTERNS-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_ANTIPATTERNS-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_ANTIPATTERNS-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "1b88cf5890e67f5db9fe46fce1b4b7ac0403e528796ac4108bf21b82b94b9462",
-     "broken": "a90787857d68b3ad0aba1fb89eddf29ae598ee14bc3604f11f615f5eaad68100"
+     "base": "11fea6d6af9474d249c596abb0bf842226e1e3713369cd881ea2aefa608a294a",
+     "broken": "2e14a578ca86ed596078431bf8b4e8554698725197c67811b57ded3ae0f1d9de"
     }
    },
    {
@@ -317,13 +312,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_A11Y-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_A11Y-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_A11Y-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_A11Y-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "5fb3b25507e51197fdebb6f457e0737293a24d5d552435092170c6e7b1f468ef",
-     "broken": "bd4c2151474f48a9776adfd14d07bf54c819004b923552affe503674be09e3f2"
+     "base": "cf552fc95f005513a903e02bd89c7f571ee02c2aa62fe4ec4f3110d55ffa8c6e",
+     "broken": "08126cd9d87d8424fe159632c84b4676a17adb2cb9d7e36ab5c1ce4357fc360b"
     }
    },
    {
@@ -333,13 +328,13 @@
     "base_exit_code": 0,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOTION-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOTION-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_MOTION-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_MOTION-broken.log"
     },
     "outcome": "proven",
     "log_digests": {
-     "base": "d6524c1c91733c61353a05647a65ea0ba01c201bba5aa3499c0142cffc8a0c8b",
-     "broken": "c15c4b95a1bd55248964ea455a536c56e2401f767f2ab5105a052e63e1dc503d"
+     "base": "da3a6b4428fadb507a31b3e7cbafa4327b205d5da6f491c1936d4d73e3896368",
+     "broken": "c7300d0b6395be90f562134840fd8166b80878dc184b4ac36af0b186e8677b25"
     }
    },
    {
@@ -349,14 +344,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_FIDELITY-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_FIDELITY-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_FIDELITY-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_FIDELITY-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_FIDELITY fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "33e1de66b0810df063b3ddb3395b86e0974d6fe7dda73e5d10b50a9284053380",
-     "broken": "0a674f287c05e4d99c7d436efa926772109ee4a2f1000f6182d12d333a5f043b"
+     "base": "5947530565138f39c8e2340d21a2ed815162fa0c369a05e1c55251747a11b658",
+     "broken": "60e56a1e8c24573643e8e8ca0d86bf2b0ed3483d0eeb35b09f09b15ffb4a340d"
     }
    },
    {
@@ -366,14 +361,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_STORIES-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_STORIES-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_STORIES-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_STORIES-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "DESIGN_STORIES fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
-     "base": "6b2c2dab645802210aced0024b6d8f9fd7bdb2b6d2bb9136434a3083b162fef7",
-     "broken": "ae69e1b467be23a57961b37f86a5d9e4f9e36546f4e93dd9d65fd004261ec13d"
+     "base": "ae1d2ab0828e8cc86cd21b93c8841d3e8d63cf25b16494b01824b3c1b050e86b",
+     "broken": "eafaa55f7853e99a8104d8de54788120640ec7222fe30c0b578977cc5f85aaac"
     }
    },
    {
@@ -383,8 +378,8 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_FMT-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_FMT-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_FMT-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_FMT-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_FMT fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -400,8 +395,8 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VET-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VET-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_VET-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_VET-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_VET fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -417,8 +412,8 @@
     "base_exit_code": 2,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_STATICCHECK-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_STATICCHECK-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_STATICCHECK-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_STATICCHECK-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_STATICCHECK fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -434,8 +429,8 @@
     "base_exit_code": 2,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_LINT-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_LINT-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_LINT-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_LINT-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_LINT fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -451,8 +446,8 @@
     "base_exit_code": 1,
     "broken_exit_code": 3,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VULN-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_VULN-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_VULN-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_VULN-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_VULN fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -468,14 +463,14 @@
     "base_exit_code": 1,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_TEST-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_TEST-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_TEST-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_TEST-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_TEST fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
     "log_digests": {
      "base": "4487c9ed9ff6e1be42be836cb5a9733eb64593386866de747f1fbf46af94086d",
-     "broken": "449ef129c9110c0597faaa136c3f564fe9ff2324ebd3bd5b8998ecb51fe03218"
+     "broken": "4350efd24274ee5edc38853f97c83e36f52e99140689d814112841391c8e275a"
     }
    },
    {
@@ -485,8 +480,8 @@
     "base_exit_code": 2,
     "broken_exit_code": 1,
     "logs": {
-     "base": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_DARWIN-base.log",
-     "broken": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/GO_DARWIN-broken.log"
+     "base": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_DARWIN-base.log",
+     "broken": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/GO_DARWIN-broken.log"
     },
     "outcome": "fails_on_base",
     "reason": "GO_DARWIN fails on the unbroken base too, so this proves little; prove it --against a known-good tree",
@@ -498,7 +493,7 @@
   ],
   "mocks": {
    "exit_code": 0,
-   "log": ".builder/proofs/e76a15e7f0524e7588597bd500c0c92c/logs/DESIGN_MOCKS-screens.log",
+   "log": ".builder/proofs/f655d91d36ae4d93b4101fcda3757d53/logs/DESIGN_MOCKS-screens.log",
    "log_digest": "917cdda2607cefd75989aaa5e7d13ca454b699e66d5fbf0b7e1e2fa1ab0929fb"
   },
   "passed": true,
