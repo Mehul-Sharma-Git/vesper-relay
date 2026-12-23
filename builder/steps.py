@@ -362,7 +362,8 @@ def approved_step(runner, to):
 
 def explorable(runner, attempt):
     from .exploratory import why_not
-    if attempt.get("exploratory") or "verdict" in attempt["review"] or attempt["id"] == memory(runner).get("explored"):
+    failed = any(str(item).startswith("The exploratory session did not finish") for item in attempt.get("warnings", []))
+    if failed or attempt.get("exploratory") or "verdict" in attempt["review"] or attempt["id"] == memory(runner).get("explored"):
         return False
     state = runner.state()
     job = next(item for item in runner.frozen_contract(state)["jobs"] if item["id"] == attempt["job"])
@@ -403,7 +404,8 @@ def patch_step(runner, state, meta):
            and item.get("digest") == review["digest"] for item in records(repository_store())):
         return step("nobody", "done", f"The run is complete and its patch is {'committed' if repair else 'applied'}.")
     return step("owner", name, f"The run is complete. Read its patch, then {'commit' if repair else 'apply'} it to "
-                f"{meta['path']}; you confirm it yourself.", command(runner, "patch"),
+                f"{meta['path']}; you confirm it yourself."
+                + ("" if repair else " If you applied it by hand, nothing is left."), command(runner, "patch"),
                 command(runner, f"{name} --digest {review['digest']}"))
 
 

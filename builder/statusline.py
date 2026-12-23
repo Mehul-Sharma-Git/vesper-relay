@@ -78,15 +78,17 @@ def compare(new, last):
 
 
 def compare_ledger(new, limit, rows):
-    """``compare`` with the ledger's newest reading of ``limit``, whoever took it. One with no reset time is
-    of the same window unless it was taken before that window can have begun."""
+    """``compare`` with the ledger's newest reading of ``limit``, whoever took it. A reading taken before the
+    new figure's window can have begun is of an earlier one. A limit hit filled its window; its own reset time
+    may be a guess, so a full figure, which gives the real one, is newer unless the two agree."""
     from builder import usage
     last = usage.last_reading(rows, "claude", limit)
-    if last is None:
+    if last is None or usage.parse_time(last["at"]) < new[1] - WINDOWS[limit][1]:
         return 1
-    reset = usage.told_reset(usage.readings_for(rows, "claude", limit), last, limit)
-    if reset is None and usage.parse_time(last["at"]) < new[1] - WINDOWS[limit][1]:
-        return 1
+    if last.get("source") == "limit":
+        told = usage.hit_reset(last, limit)
+        return -1 if new[0] < 100 else 0 if told and abs(told - new[1]) <= JITTER else 1
+    reset = usage.window_reset(usage.readings_for(rows, "claude", limit), last, limit)
     return compare(new, (last[limit], reset or new[1]))
 
 

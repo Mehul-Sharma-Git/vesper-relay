@@ -339,6 +339,41 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(pause)
         self.assertEqual(pause["last_reading"], 0)
 
+    def test_a_hits_guessed_reset_is_never_lent_to_the_owners_reading(self):
+        # Review round 2 of PR #142: a hit with no time keeps the guard's guess (16:00); the window really reset
+        # at 14:10. The owner's 5 % at 14:30 is of the new window, and the call after it counts past 16:00.
+        def when(hour, minute=0):
+            return datetime(2026, 12, 22, hour, minute, tzinfo=UTC)
+
+        def reading(at, session, **more):
+            return {"kind": "reading", "account": "claude", "session": session, "week": 30, "at": at.isoformat(), **more}
+        rows = [{**row, "at": (datetime.fromisoformat(row["at"]) - timedelta(days=3)).isoformat()} if "at" in row else
+                {**row, **{key: (datetime.fromisoformat(row[key]) - timedelta(days=3)).isoformat()
+                           for key in ("start", "end")}} for row in usage.entries() if row.get("mark") or "start" in row]
+        rows += [reading(when(2), 50), reading(when(6), 5),
+                 reading(when(11, 2), 100, source="limit", limit="session", resets_at=when(16).isoformat()),
+                 reading(when(14, 30), 5),
+                 {"kind": "call", "run": "r", "job": "J", "role": "backend", "account": "claude", "model": None,
+                  "start": when(14, 40).isoformat(), "end": when(15, 50).isoformat(), "tokens": 150000}]
+        for now in (when(15, 55), when(16, 5)):
+            with self.subTest(now=now):
+                pause = usage.check_calls("J", "J", [("worker", self.brain, 1)], rows, reserve=25, now=now)[0]
+                self.assertIsNotNone(pause)
+                self.assertEqual(pause["last_reading"], 5)
+
+    def test_a_full_figure_after_a_hit_gives_the_real_reset(self):
+        hit = {"kind": "reading", "account": "claude", "source": "limit", "limit": "session", "session": 100,
+               "week": 30, "at": self.now.isoformat(timespec="seconds")}
+        for resets_at in (None, (self.now + timedelta(hours=4)).isoformat()):
+            with self.subTest(resets_at=resets_at):
+                ledger = Path(tempfile.mkdtemp(dir=self.temp.name)) / "usage.jsonl"
+                usage.append({**hit, "resets_at": resets_at}, ledger)
+                real = (self.now + timedelta(hours=1)).replace(microsecond=0)
+                week = self.now + timedelta(days=2)
+                later = self.now + timedelta(minutes=3)
+                self.assertTrue(statusline.record(json.dumps(status(100, 30, real, week)), ledger, now=later))
+                self.assertEqual(usage.next_reset(usage.entries(ledger), "claude", "session", later), real)
+
     def test_a_call_still_running_at_the_reading_is_counted(self):
         # The hook reads while Vesper works; a call that ends after the reading used more since.
         self.reading(68.0, ago=1)  # 68 + 5 for the next call is under 75

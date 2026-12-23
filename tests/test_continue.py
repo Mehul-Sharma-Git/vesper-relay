@@ -393,6 +393,8 @@ class RunStepTests(test_exploratory.Base, Steps):
         self.stand_in({}, script="import sys\nsys.exit(1)\n")
         self.advance()
         self.whose("vesper", "review-candidate")
+        steps.remember(self.runner, explored=None)  # a session `run` started and lost counts too
+        self.whose("vesper", "review-candidate")
 
     def test_a_finding_that_waits_is_the_owners_decision(self):
         self.approve()

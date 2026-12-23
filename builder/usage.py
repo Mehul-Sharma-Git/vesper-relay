@@ -502,12 +502,13 @@ def hit_reset(reading, limit):
     return None
 
 
-def told_reset(readings, reading, limit):
-    """The reset time given for the window ``reading`` fell in: its own (``hit_reset``), else the one another
-    reading gave that was still ahead of it (P5-T11: the status line's, before a reading the owner typed)."""
-    own, at = hit_reset(reading, limit), parse_time(reading["at"])
-    return own or min((told for told in (hit_reset(row, limit) for row in readings)
-                       if told and at < told <= at + WINDOWS[limit]), default=None)
+def window_reset(readings, reading, limit):
+    """When the window ``reading`` fell in resets, as the status line gave it (P5-T11): with that reading, or
+    with another of the same window, such as the one before a figure the owner typed. Never a limit hit's
+    time, which can be the guard's own guess (``pause_for``) and hours late (review round 2 of PR #142)."""
+    at = parse_time(reading["at"])
+    given = (hit_reset(row, limit) for row in readings if row.get("source") == "statusline")
+    return min((when for when in given if when and at < when <= at + WINDOWS[limit]), default=None)
 
 
 def next_reset(rows, account, limit, now):
@@ -515,7 +516,7 @@ def next_reset(rows, account, limit, now):
     the one before it) plus whole windows, the first after `now`. A limit hit that is the last reading
     gives its own reset time (P5-T9). None when no reset is recorded."""
     readings = readings_for(rows, account, limit)
-    told = told_reset(readings, readings[-1], limit) if readings else None
+    told = window_reset(readings, readings[-1], limit) or hit_reset(readings[-1], limit) if readings else None
     if told and told > now:
         return told
     # A drop right after a recorded hit happened at the reset the CLI gave, not at the later reading.
@@ -540,9 +541,9 @@ def certain_reset(rows, account, limit, reading, now):
     is past R + window, and the last reading must fall in it (before P + window). Usage counts from
     P + window, the earliest end, so calls after it are never dropped (round-3 review)."""
     readings = readings_for(rows, account, limit)
-    # A lower figure before the reset the earlier reading was told is a rounded one, not a new window (P5-T11).
+    # A lower figure before the reset the status line gave is a rounded one, not a new window (P5-T11).
     drops = [(earlier, later) for earlier, later in itertools.pairwise(readings) if later[limit] < earlier[limit]
-             and not ((told := hit_reset(earlier, limit)) and told > parse_time(later["at"]))]
+             and not ((given := window_reset(readings, earlier, limit)) and given > parse_time(later["at"]))]
     if not drops:
         return None
     before, after = drops[-1]
@@ -555,10 +556,16 @@ def certain_reset(rows, account, limit, reading, now):
 
 def reading_base(reading, limit, rows, account, now):
     """(points, since) the guard counts `limit` from: the last reading and its time, or 0 from the reset
-    once the window certainly reset after it: at the reset time given for that window (a limit hit's, P5-T9,
-    or the status line's, P5-T11), else as inferred from a recorded drop."""
-    told = told_reset(readings_for(rows, account, limit), reading, limit)
-    reset_since = (told if told <= now else None) if told else certain_reset(rows, account, limit, reading, now)
+    once the window certainly reset after it: at the time the status line gave for that window (P5-T11), else
+    as inferred from a recorded drop or a limit hit's own reset time (P5-T9)."""
+    given = window_reset(readings_for(rows, account, limit), reading, limit)
+    if given:
+        reset_since = given if given <= now else None
+    else:
+        reset_since = certain_reset(rows, account, limit, reading, now)
+        told = hit_reset(reading, limit)
+        if told and told <= now:
+            reset_since = max(filter(None, (reset_since, told)))
     if reset_since:
         return 0.0, reset_since.astimezone(UTC).isoformat(timespec="seconds")
     return reading[limit], reading["at"]
