@@ -491,6 +491,11 @@ class DesignStepTests(test_design.Base, Steps):
             say = self.whose("owner", "pick-design")["say"]
         for item in test_design.DESIGN["directions"]:
             self.assertIn(item["name"], say)
+        # A list that names none is the planner's, never an empty question to the owner (round 8 of PR #142).
+        for text in ("{", "{}", '{"directions": [{}]}', '{"directions": [{"name": 3}]}'):
+            (self.root / "plan/design.json").write_text(text)
+            with self.subTest(text=text), mock.patch.object(design, "sketch_round", return_value=False):
+                self.assertIn("names no direction", self.whose("planner", "design-note")["say"])
 
     def test_a_pick_with_the_design_unfinished_is_the_planners_note(self):
         self.sketches(chosen=True)

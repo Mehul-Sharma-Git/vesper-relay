@@ -235,8 +235,11 @@ def design_step(runner):
     if not chosen_in(plan):
         files = inventory(plan)
         renders = sorted(f"plan/{name}" for name in files if name.startswith("design/directions/") and name.endswith(".png"))
-        names = direction_folders(files) or [str(item.get("name")) for item in
-                                             items(data_file(plan / "design.json").get("directions"))]
+        names = direction_folders(files) or [item["name"] for item in items(data_file(plan / "design.json").get("directions"))
+                                             if isinstance(item.get("name"), str) and item["name"].strip()]
+        if not names:
+            return step("planner", "design-note", "plan/design.json names no direction to pick. Correct it, or write the "
+                        "note for the designer's next round.", note)
         return step("owner", "pick-design", "Pick a design direction: " + ", ".join(names)
                     + ". The planner then gives the designer the pick as the note for the next round."
                     + ("\nRenders: " + ", ".join(renders) if renders else ""),
