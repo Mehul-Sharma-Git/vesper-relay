@@ -385,8 +385,32 @@ class PlanStepTests(unittest.TestCase, Steps):
         steps.remember_round(self.runner, "qa", task="First note", timeout=700)
         for reason, task in (("reserve", "First note"), ("limit_hit", "Second note")):
             with self.assertRaises(LimitReached), steps.round_started(self.runner, "qa", task="Second note"):
+                if reason == "limit_hit":
+                    self.kept("qa", "its inputs")
                 raise LimitReached({**LIMIT, "reason": reason})
             self.assertEqual(steps.round_options(self.runner, "qa")["task"], task)
+
+    def test_options_vesper_refuses_are_never_remembered(self):
+        # Review round 5 of PR #142: a refused --timeout stayed, so every continue failed on it, and a kept
+        # round's note was lost.
+        test_planning_writers.own_state(self)
+        test_planning.narrow(self.root)
+        brain = Selection(worker="claude-code", settings={}).worker("qa")
+
+        def refused():
+            for call, role, options in ((qa.draft_checks, "qa", {"timeout": 3600}),
+                                        (qa.draft_checks, "qa", {"known_good": self.root / "seed"}),
+                                        (design.draft_design, "designer", {"timeout": 3600})):
+                with self.subTest(role=role, options=options):
+                    before = steps.memory(self.runner).get("rounds")
+                    with self.assertRaises(BuilderError), steps.round_started(self.runner, role, **options):
+                        call(self.runner, brain, None, True, guard=False, **options)
+                    self.assertEqual(steps.memory(self.runner).get("rounds"), before)
+        refused()
+        steps.remember_round(self.runner, "qa", task="Cover retries", timeout=700)
+        self.kept("qa", inputs_of(self.runner, ("plan", "checks", "seed")) + ":" + sha256(b"Cover retries").hexdigest())
+        refused()
+        self.whose("vesper", "draft-checks")
 
     def test_a_round_kept_over_an_older_plan_is_not_resumed(self):
         test_planning.narrow(self.root)
@@ -638,6 +662,25 @@ class WaitTests(unittest.TestCase, Steps):
         said = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
         self.assertIn("Next (the owner's)", said)
         self.assertIn("Limit: draft-checks may reach the limit", said)
+
+    def test_a_step_that_fails_after_others_still_says_what_was_done(self):
+        import vesper
+        test_planning.narrow(self.root)
+        done = [{"did": "run paused: limit", "limit_notes": ["J may reach the limit"], "paused": LIMIT, "next": {}}]
+
+        def advance(*args, **kwargs):
+            if done:
+                return done.pop()
+            raise BuilderError("the brain is gone")
+        config = Path(self.temp.name) / "config.toml"
+        config.write_text("")
+        argv = ["vesper", "--project", str(self.root), "continue", "--wait", "--brain", "claude-code", "--trust-host"]
+        with mock.patch.dict(os.environ, {"VESPER_CONFIG": str(config)}), mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(steps, "advance", advance), mock.patch("builder.pause.wait_for"), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(vesper.main(), 2)
+        said = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
+        self.assertIn("Did: run paused: limit\nLimit: J may reach the limit", said)
 
     def test_json_output_has_the_limit_notes_too(self):
         import vesper

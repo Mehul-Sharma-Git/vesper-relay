@@ -324,8 +324,13 @@ def continue_command(args):
     did, notes = [], []
     with runner.lock(), kept_awake() if args.wait else nullcontext():
         while True:
-            result = steps.advance(runner, selection, boundary, to=args.to, ignore_limits=args.ignore_limits,
-                                   review_timeout=args.review_timeout, review_max_turns=args.review_max_turns)
+            try:
+                result = steps.advance(runner, selection, boundary, to=args.to, ignore_limits=args.ignore_limits,
+                                       review_timeout=args.review_timeout, review_max_turns=args.review_max_turns)
+            except Exception:
+                if did:  # with --wait: what earlier steps did is said even when a later one fails
+                    print(steps.said(did, notes), file=sys.stderr)
+                raise
             did += [result["did"]] if result["did"] else []
             notes += result.get("limit_notes", [])
             if not (args.wait and result.get("paused")):

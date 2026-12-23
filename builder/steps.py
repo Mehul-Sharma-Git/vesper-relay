@@ -60,17 +60,22 @@ def remember_round(runner, role, *, task=None, timeout=None, known_good=None):
 
 @contextmanager
 def round_started(runner, role, **options):
-    """Remember a round's options while it runs. A round the reserve guard did not start leaves those of a
-    round kept earlier as they were."""
-    from .pause import LimitReached
-    before = memory(runner).get("rounds")
+    """Remember a round's options while it runs, and after it when it finished or was kept. A round that never
+    started (options Vesper refuses, the reserve guard) leaves those of an earlier one as they were."""
+    before, record, finished = memory(runner).get("rounds"), kept_record(runner, role), False
     remember_round(runner, role, **options)
     try:
         yield
-    except LimitReached as exc:
-        if exc.pause.get("reason") == "reserve":
+        finished = True
+    finally:
+        if not finished and kept_record(runner, role) == record:
             remember(runner, rounds=before)
-        raise
+
+
+def kept_record(runner, role):
+    """What the role's kept round remembers, or {} with none kept."""
+    from .pause import round_folder
+    return data_file(round_folder(runner, role) / "round.json")
 
 
 def round_options(runner, role):
@@ -135,9 +140,9 @@ def next_step(runner, to=None):
 
 def kept_step(runner):
     """A designer's or QA round a limit, its time limit or Vesper's checks stopped, over this plan."""
-    from .pause import inputs_of, round_folder
+    from .pause import inputs_of
     for role, (name, _) in ROUNDS.items():
-        kept = data_file(round_folder(runner, role) / "round.json")
+        kept = kept_record(runner, role)
         inputs = kept.get("inputs")
         if not isinstance(inputs, str):
             continue
@@ -451,10 +456,10 @@ def noted(did, notes, **more):
 def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
     """A designer's or QA round: a kept one with the options it started with, else a new one, which keeps
     the known-good tree but never an earlier round's note."""
-    from .pause import LimitReached, round_folder
+    from .pause import LimitReached
     name, timeout = ROUNDS[role]
     options = round_options(runner, role)
-    record = data_file(round_folder(runner, role) / "round.json")
+    record = kept_record(runner, role)
     fixing, kept = record.get("reason") == "checks", record.get("inputs")
     try:
         resumed = isinstance(kept, str) and kept == round_inputs(runner, role, options)
@@ -472,7 +477,7 @@ def writer(runner, role, brain, boundary, call, ignore_limits, **extra):
         raise
     except BuilderError:
         # Resumed for its problems once, and kept anew (so the call did run): the next one is the planner's.
-        if resumed and fixing and data_file(round_folder(runner, role) / "round.json") != record:
+        if resumed and fixing and kept_record(runner, role) != record:
             remember(runner, refused=[role, kept])
         raise
     remember(runner, **{"designed" if role == "designer" else "checked": drafts(runner)})
@@ -593,11 +598,16 @@ DO = {"draft-design": do_design, "draft-checks": do_checks, "review": do_review,
       "export": do_export}
 
 
+def said(did, notes=()):
+    """What `continue` did, one line per step, and the limits it may cross."""
+    return "\n".join([f"Did: {line}" for line in did] + [f"Limit: {note}" for note in notes])
+
+
 def render(did, found, notes=()):
-    """What `continue` did, one line per step, the limits it may cross, and the next step with whose it is."""
-    lines = [f"Did: {line}" for line in did] + [f"Limit: {note}" for note in notes]
+    """What `continue` did and the next step with whose it is."""
+    lines = [said(did, notes)] if did or notes else []
     lines.append(f"Next ({WHOSE[found['whose']]}): {found['say']}")
     return "\n".join([*lines, *("  " + line for line in found["commands"])])
 
 
-__all__ = ["advance", "next_step", "remember_export", "remember_round", "render", "round_started"]
+__all__ = ["advance", "next_step", "remember_export", "remember_round", "render", "round_started", "said"]
