@@ -398,8 +398,7 @@ def main():
     going.add_argument("--json", action="store_true", help="Print what was done and the next step as JSON for tools")
     brain_options(going, reviewer=True)
     boundary_options(going)
-    review_limit_options(going)
-    going.set_defaults(review_timeout=None, review_max_turns=None)  # each step's own default
+    review_limit_options(going, own=False)
     wait_option(going)
     ignore_limits_option(going)
     from builder.smoke import LATER, STAGES

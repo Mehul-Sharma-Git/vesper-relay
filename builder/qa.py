@@ -340,7 +340,8 @@ def prove(runner, against=None, launcher=None):
     from .contracts import review_bundle
     from .runner import atomic_json, stamp
     require(not runner.state_file.exists(), "prove-checks runs before approval; this run is already approved")
-    contract, bundle = review_bundle(runner.root)
+    # Without the critique's receipt, which the packet leaves out: one that cannot be used stops no proof.
+    contract, bundle = review_bundle(runner.root, include_critique=False)
     digest = packet_digest(bundle)
     ignore = contract.get("build", {}).get("ignore", ())
     base = Path(against).resolve() if against else runner.root / "seed"
@@ -360,7 +361,7 @@ def prove(runner, against=None, launcher=None):
     mocks = prove_mocks(contract, runner.root / "checks", bundle["checks"], base, work, launcher,
                         dependencies=runner.control / "cache")
     require(inventory(base, ignore) == before, "The base tree changed while the checks were proven")
-    require(packet_digest(review_bundle(runner.root)[1]) == digest, "The plan changed while the checks were proven")
+    require(packet_digest(review_bundle(runner.root, include_critique=False)[1]) == digest, "The plan changed while the checks were proven")
     for item in results:
         if "logs" in item:
             item["logs"] = {key: str(path.relative_to(runner.root)) for key, path in item["logs"].items()}

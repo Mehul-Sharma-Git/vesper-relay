@@ -308,6 +308,10 @@ class PlanStepTests(unittest.TestCase, Steps):
         path = self.root / ".builder/plan-critique.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), "reviewer_revision": "older"}))
         self.whose("vesper", "review-plan")
+        # Without a proof the checks are proven first, and the receipt does not stop that (round 7 of PR #142).
+        (self.root / ".builder" / qa.RECORD).unlink()
+        self.assertIn("prove-checks: passed", self.advance()["did"])
+        self.whose("vesper", "review-plan")
 
     def test_a_repair_is_the_owners_repair_run(self):
         test_planning.narrow(self.root)
@@ -479,6 +483,14 @@ class DesignStepTests(test_design.Base, Steps):
         text = self.text(self.stops("owner", "pick-design"))
         for words in ("Ledger", "Timeline", "draft-design --task"):
             self.assertIn(words, text)
+
+    def test_directions_without_folders_are_still_named_for_the_pick(self):
+        self.sketches()
+        shutil.rmtree(self.root / "plan/design/directions")
+        with mock.patch.object(design, "sketch_round", return_value=False):
+            say = self.whose("owner", "pick-design")["say"]
+        for item in test_design.DESIGN["directions"]:
+            self.assertIn(item["name"], say)
 
     def test_a_pick_with_the_design_unfinished_is_the_planners_note(self):
         self.sketches(chosen=True)
