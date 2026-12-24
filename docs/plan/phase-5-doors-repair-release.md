@@ -306,6 +306,75 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   fixes it when resumed with the errors); `draft-checks` passes the depth and the note; round 1 with hi-fi
   mocks or three look-alike sketches is refused.
 
+## P5-T27 — QA can build and open the page in an exploratory session
+
+- **Owner, 24 Dec 2026 (after P5-T11's smokes):** fix this before the next task on the board.
+- **Why (findings 114, 117 and 121):** the exploratory session exists to try the app the way people do, and its
+  prompt tells QA to run it and drive it with Playwright. QA's copy of the candidate has no installed
+  packages and the sandbox has no network, so `pnpm install` fails at once (`ERR_PNPM_NO_OFFLINE_META`) and
+  no probe runs in a browser: QA reads the source instead, and missed the seeded focus bug in two of the
+  three sessions that finished. Vesper already prepares a worker's packages before it starts (finding 94);
+  QA's session never got that. In the first live session QA also wrote a complete report and then hit the
+  time limit, and none of its findings were recorded.
+- **Read first:** `builder/exploratory.py` (`explore`, `read_report`, `TASK`, `SHELL`),
+  `builder/worker_dependencies.py` (`plan`, `prepare`, the notes), `builder/runner.py` (`run`'s use of
+  `prepare`, `explore_candidate`), `builder/sandbox/__init__.py` (the worker's cache and its environment),
+  `builder/brains/__init__.py` (`launch`), findings 94, 95 and 114, `bench/fixtures/crumb-and-co/explore/`.
+- **Change:**
+  1. **Vesper prepares the packages.** Before the session starts in a sandbox, Vesper (no AI) installs the
+     candidate's packages in QA's throwaway copy, `app/`, as it does for a worker: from the lockfile only
+     (`pnpm install --frozen-lockfile`, and `go mod download` for each `go.mod`), with egress to the package
+     registries only and the same refusal of a copy the dependency check does not accept. It never adds,
+     removes or updates a package, whichever job owns `package.json`. The session gets the run's cache
+     read-only, as a worker does.
+  2. **QA is told what it has.** The prompt says that the packages are installed and that nothing new can be
+     fetched, or, when preparing failed or was skipped, why. A failed preparation is a warning on the attempt
+     and never stops the session. The session's record keeps the preparation's steps.
+  3. **A complete report is not lost to the time limit.** When a session ends on its time limit but its report
+     reads and accounts for every probe, its findings are recorded as from any session, with a warning that
+     the session was cut off. Any other failed exit, and a report that cannot be read, end as today.
+- **Do not:** give QA's session network beyond its own API; let anything QA does in `app/` reach the candidate;
+  install anything the lockfile does not name; run outside a sandbox what is only done in one today; change
+  QA's role, skills or pack (the fixtures' approvals would move); tune the prompt to the fixture's bug.
+- **Acceptance:** unit tests: in a sandbox the session's copy is prepared from the lockfile, with no add or
+  remove, for a job that owns `package.json` too, and the candidate is unchanged; the cache reaches the
+  session; a failed or skipped preparation starts the session with the reason in the prompt and a warning;
+  without a sandbox nothing is prepared; a timed-out session with a complete report records its findings and
+  the warning; one with an incomplete or unreadable report fails as today, its files kept. Live: `vesper smoke explore` on the final
+  commit, whose QA report shows probes run in a browser; the result in the PR.
+
+## P5-T28 — The code review accounts for every changed source file
+
+- **Owner, 24 Dec 2026 (after P5-T11's smokes):** fix this before the next task on the board.
+- **Why (findings 117 and 121):** the `review` smoke seeds two bugs in a 61-path candidate. On Sonnet the
+  review missed the same one, R1, in two of three runs (P5-T9 and P5-T11). Both times the correctness
+  reviewer found R2, stopped after 8 to 11 turns, and never named `src/components/ConfirmDialog.tsx`,
+  whose own comment states the rule R1 breaks. The prompt says to sweep the whole candidate "once", but
+  nothing makes the reviewer say which files it read, and nothing shows the owner that it skipped one.
+- **Read first:** `builder/review_gate.py` (`CANDIDATE_SWEEP`, `lens_prompt`, `prompt`, `validate_report`,
+  `merge`, `JS_SUFFIXES`), `builder/runner.py` (`review_candidate`, the packet's `paths`, the attempt's
+  warnings), `tests/test_reviewer_lenses.py`, findings 50, 53, 117, 118 and 121,
+  `bench/fixtures/pocket-todo/review/`.
+- **Change:**
+  1. **File by file.** The correctness lens, and the whole review where there are no lenses, is given the list
+     of changed source files (code files in the packet's `paths`; not tests, stories, lockfiles, fonts or
+     other data) and told to go through each one: read the file, compare every line with what the file's own
+     comments and types promise and with what the plan says of it, and not to stop at the first blocker. The
+     `correctness` evidence names each of those files with what was checked in it.
+  2. **Vesper shows what was skipped.** After the review, Vesper adds a warning to the attempt naming each
+     listed file the `correctness` evidence and the findings do not name. The report is still used: the
+     warning tells the owner, and never refuses a report, sends a candidate back or approves one.
+  3. **The rule lives in the review prompt**, not in the reviewer's role, a skill or the pack, so no approved
+     digest moves.
+- **Do not:** tune the prompt to the fixture's bugs or name them; change what blocks (`CANDIDATE_BLOCKER_RULE`)
+  or the report's schema; relax `validate_report`; change the model the owner's config maps to the reviewer;
+  change the plan critique (P5-T25).
+- **Acceptance:** unit tests: the correctness lens and the whole review get the list and the rule, the other
+  lenses and the designer's review do not; tests, stories, lockfiles and binary files are not on the list; a
+  report that leaves a listed file out is used as before and the attempt's warning names the file; one that
+  names them all adds no warning. Live: `vesper smoke review --fixture pocket-todo` on the final commit three
+  times, all three raising both seeded defects with no blocker on the clean twin; the results in the PR.
+
 ## P5-T25 — The critique traces each promise to the gate that checks it
 
 - **Owner, 21 Dec 2026 (during P5-T9):** the plan critique must find a promise no gate checks, before
