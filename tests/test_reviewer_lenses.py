@@ -187,6 +187,12 @@ class PromiseTests(unittest.TestCase):
                       "tests that condition on that way in", "before you write the report"):
             self.assertIn(words, review_gate.PROMISE_SWEEP)
 
+    def test_a_promise_kept_elsewhere_is_no_finding(self):
+        # Review round 6 on #145: a called component, a caller, a stylesheet or no code at all may keep a promise.
+        for words in ("That code may be elsewhere", "no path does it", "a later job's", "that is no finding",
+                      "Quote only the part"):
+            self.assertIn(words, review_gate.PROMISE_SWEEP)
+
     def test_the_list_holds_the_code_the_candidate_still_has(self):
         kept = ["src/app/router.tsx", "server/main.go", "server/migrations/001.sql", "app.py", "src/styles/index.css",
                 "src/pages/index.astro", "scripts/build.sh", "eslint.config.js", "src/latest/news.ts",
