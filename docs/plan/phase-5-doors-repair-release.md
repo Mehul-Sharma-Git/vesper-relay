@@ -370,14 +370,16 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      by the blocking rule as it is. It does not stop at the first blocker.
   2. **File by file.** It gets the list of changed source files and goes through each one. For each, the
      `correctness` evidence gives the path and the promises checked, each with the line that keeps it, or says that
-     the file makes none. The prompt says that it may read several files in one call, so that the list
+     the file makes none. The prompt says that it may read several files in one turn, so that the list
      fits the turn limit; no default limit changes. The list holds the files in the packet's `paths` that
      the candidate still has and that are code: JavaScript and TypeScript, Python, Go, SQL, shell, HTML,
      CSS, Astro, Vue and Svelte. Tests, stories, lockfiles, data and deleted files are not on it.
   3. **Vesper shows what was not covered.** After a code review, Vesper adds a warning to the attempt naming
      each listed file that the correctness reviewer's own `correctness` evidence and findings do not name
      (the whole review's where there are no lenses; another lens naming a file does not count). A file is
-     named by its path, or by its file name, with or without the extension, as a whole word, when no other listed file shares that name.
+     named by its path, or by its file name with the extension when no other listed file shares it; a bare
+     component name does not count ("label" and "button" are ordinary words, and "I did not read ListHeader"
+     is no coverage).
      This shows coverage only: it cannot tell whether a promise was really checked, which is what 1 and 2
      are for. The report is still used: the warning never refuses a report, sends a candidate back or
      approves one. When the designer blocks first, no code review ran and there is no warning.
@@ -389,11 +391,12 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
 - **Acceptance:** unit tests: the correctness lens and the whole review get the list and the rule, the other
   lenses and the designer's review do not; tests, stories, lockfiles, binary and deleted files are not on the
   list; a report that leaves a listed file out is used as before and the attempt's warning names the file, also when
-  another lens names it; one that names them all, by path or by an unshared file name, adds no warning; a designer's block
+  another lens names it; one that names them all, by path or by an unshared file name with its extension, adds no warning; a designer's block
   adds none. Live: `vesper smoke review --fixture pocket-todo` on the final commit three times, all three
   raising both seeded defects with no blocker on the clean twin; the results, with each correctness
-  review's turns and seconds, in the PR. If one of the three misses, the cause is read from its log and fixed
-  in general terms once, and three run again on the new final commit; a second miss leaves the task `doing`
+  review's turns and seconds, in the PR. If one of the three fails (a missed defect or a blocker on the clean
+  twin), the cause is read from its log and fixed
+  in general terms once, and three run again on the new final commit; a second failure leaves the task `doing`
   and goes to the owner with the reports.
 
 ## P5-T25 — The critique traces each promise to the gate that checks it
