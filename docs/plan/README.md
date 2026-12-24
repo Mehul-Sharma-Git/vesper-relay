@@ -140,7 +140,7 @@ and only the owner merges into it.
   | `critique` | `builder/planning.py` (`review_plan` and its critique prompt), the reviewer's role, skills and knowledge | `pocket-todo` |
   | `worker-components`, `worker-frontend`, `worker-backend` | a worker attempt in `builder/runner.py` (`run`, `verify`, gates), `builder/worker_dependencies.py`, `builder/dependencies.py`, `builder/handoff_mcp.py`, the frontend's or backend's role, skills and knowledge | `crumb-and-co` (components, frontend), `pocket-todo` (backend) |
   | `review` | `builder/review_gate.py`, `review_candidate` in `builder/runner.py`, the reviewer's role, skills and knowledge | `pocket-todo` |
-  | `explore` | `builder/exploratory.py`, QA's role and skills | `crumb-and-co` |
+  | `explore` | `builder/exploratory.py`, `builder/worker_dependencies.py` (`prepare`), QA's role and skills | `crumb-and-co` |
   | `export-ci` | `export` in `builder/runner.py`, `builder/ci.py` (no brain) | `crumb-and-co` |
   | `planner` (from P5-T13) | the planning loop P5-T13 builds | P5-T13's |
 
@@ -295,7 +295,7 @@ Size: S fits easily in one Claude Pro session, M fills one, L may need two (spli
 | P5-T10 | Planning-stage writers: guarded, told their shapes, scoped safely (findings 84-88) | P5-T9 | M | done |
 | P5-T12 | Product manager: role, knowledge pack and skills (owner, 12 Dec 2026) | P4-G | L | done |
 | P5-T11 | `vesper continue` and automatic usage readings | P5-T9 | M | done |
-| P5-T27 | QA can build and open the page in an exploratory session (finding 114; owner, 24 Dec 2026) | P5-T22b | S | todo |
+| P5-T27 | QA can build and open the page in an exploratory session (finding 114; owner, 24 Dec 2026) | P5-T22b | S | done |
 | P5-T28 | The code review accounts for every changed source file (findings 117 and 121; owner, 24 Dec 2026) | P5-T22b | S | done |
 | P5-T25 | The critique traces each promise to the gate that checks it (finding 111; owner, 21 Dec 2026) | P5-T22a | M | todo |
 | P5-T26 | A review that returns no usable report is launched once more (finding 118; owner, 22 Dec 2026) | P5-T9 | S | todo |

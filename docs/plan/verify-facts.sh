@@ -240,6 +240,9 @@ sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'n
          and {name for name, _ in statusline.WINDOWS.values()} == {'five_hour', 'seven_day'}
          and usage.last_reading([row], 'claude', 'session') is row and usage.last_reading([row], 'claude') is None
          and usage.schedule({'claude': {'calibrated': True, 'session': [400, 450], 'week': [1, 2]}}, 25, None)['days'] == [2, 3] else 1)"
+check "QA's session is prepared (P5-T27, finding 114): in a sandbox explore() installs the candidate's packages in QA's throwaway app/ through worker_dependencies.prepare as a job that owns only the go.mod files, so from the lockfiles only; the session gets the run's cache read-only; a failed preparation is a warning; a session cut off by its time limit after a complete report has its findings recorded" "P5-T13" \
+    sh -c 'F=builder/exploratory.py; grep -q "from .worker_dependencies import prepare as prepare_dependencies" $F && grep -q "\"paths\": modules" $F \
+        && grep -q "dependencies=cache)" $F && grep -q "code in (0, TIMED_OUT)" $F && grep -q "^PREPARED = " $F'
 check "a promise is checked in the code (P5-T28, findings 117 and 121): the correctness lens, and the whole review where there are no lenses, get the changed source files (packet key sources) and PROMISE_SWEEP: a comment is no evidence of behaviour, and the line that keeps each promise is cited; after a code review Vesper warns about each listed file the correctness report names neither by path nor by an unshared file name; the warning never changes a verdict" "P5-T13" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

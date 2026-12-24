@@ -101,13 +101,13 @@ Depends on: P5-T9 · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md
 ## Task P5-T27: QA can build and open the page in an exploratory session
 Depends on: P5-T22b · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T27
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P5-T27 and every file under its "Read first"
-- [ ] Create branch `plan/p5-t27`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
-- [ ] Run the README step-6 commands, the explore smoke and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P5-T27 and every file under its "Read first"
+- [x] Create branch `plan/p5-t27`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
+- [x] Run the README step-6 commands, the explore smoke and the task's own acceptance commands; paste results in the PR
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T28: The code review accounts for every changed source file
 Depends on: P5-T22b · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T28

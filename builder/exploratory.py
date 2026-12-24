@@ -31,10 +31,18 @@ P3-T5b (finding 68): at P3-G one empty repro rejected a whole report and lost ev
 report files are now kept before anything is checked; repro may be a list of steps; and a finding
 that fails its checks never discards the others: it reaches the owner as a blocker carrying the
 reason and QA's raw JSON. Only a report that can't be read at all ends the session.
+
+P5-T27 (finding 114): in a sandbox Vesper (no AI) installs the candidate's packages in app/ before
+the session, from its lockfiles only and reaching the package registries only, as it does for a
+worker (`worker_dependencies`); QA itself still has no network. The prompt says what was installed
+or why not, and a preparation that failed is a warning, never the end of the session. A session cut
+off by its time limit after it wrote a complete report has that report recorded, with a warning.
+A probe QA adds to the named ones is kept with its account, and never costs the report.
 """
 import json
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from hashlib import sha256
@@ -94,6 +102,13 @@ not run as passed.
 """
 SHELL = ("You have a shell inside the sandbox: run the app from app/ as plan/architecture.md says, on\n"
          "127.0.0.1, and drive it with Playwright (installed for Node and Python, with Chromium).\n")
+PREPARED = ("Vesper installed the candidate's packages in app/ from its lockfiles before you started ({steps}).\n"
+            "You have no network: nothing else can be fetched, so do not install or add packages; `pnpm run`,\n"
+            "`pnpm exec` and Go builds use what is there. Build and run the app, and try the probes in the browser.\n")
+UNPREPARED = ("Vesper did not install all of app/'s packages before you started, and you have no network to\n"
+              "install them. Run what you can with what is there; a probe that needed the running app and\n"
+              "could not be run is not run. Why they are missing: {reason}\n")
+NOTHING_TO_PREPARE = "You have no network: a package that is not in app/ or in the sandbox cannot be fetched.\n"
 NO_SHELL = ("You have no shell in this session (no sandbox backend), so you cannot run the app: read the\n"
             "code, label what you find [inferred], and say for each probe that it was not run.\n")
 
@@ -207,9 +222,12 @@ def validate(data, scripts):
     require(isinstance(probes, dict), f"{FINDINGS}: probes must be an object with an account of each probe")
     missing = [name for name in PROBES if name not in probes]
     require(not missing, f"{FINDINGS}: say what was tried for every probe; missing: " + ", ".join(missing))
-    require(set(probes) <= set(PROBES), f"{FINDINGS}: unknown probes: " + ", ".join(sorted(set(probes) - set(PROBES))))
     for name in PROBES:
         text(probes[name], f"probes.{name}")
+    # A probe of QA's own never loses the report (P5-T27): its account is kept beside the others.
+    own = [name for name in probes if name not in PROBES and isinstance(probes[name], str) and probes[name].strip()]
+    probes = {**{name: probes[name] for name in PROBES},
+              **{name[:200]: probes[name][:TEXT_LIMIT] for name in own[:FINDING_LIMIT]}}
     findings = data.get("findings")
     require(isinstance(findings, list) and len(findings) <= FINDING_LIMIT,
             f"{FINDINGS}: findings must be a list of at most {FINDING_LIMIT}")
@@ -224,7 +242,7 @@ def validate(data, scripts):
         if "proposed_check" in finding:
             named.add(finding["proposed_check"])
         checked.append(finding)
-    return {**data, "findings": checked}, malformed
+    return {**data, "probes": probes, "findings": checked}, malformed
 
 
 def regular(path, limit):
@@ -277,6 +295,8 @@ def read_report(folder):
         data = json.loads((folder / FINDINGS).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:  # UnicodeDecodeError is a ValueError
         raise BuilderError(f"report/{FINDINGS} is not valid JSON: {exc}") from exc
+    # Half an emoji is valid JSON that no file can store: each becomes "?", QA's own file keeps it.
+    data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
     scripts = {}
     for path in files:
         parts = PurePosixPath(path).parts
@@ -285,6 +305,49 @@ def read_report(folder):
     data, malformed = validate(data, scripts)
     used = {item["proposed_check"] for item in data["findings"] if "proposed_check" in item}
     return markdown, data, {check: scripts[check] for check in used}, malformed
+
+
+def prepare(runner, state, job, app, folder, launcher):
+    """(note for the prompt, dependency cache or None, the steps, warning or None): the candidate's
+    packages, installed in QA's copy ``app`` from its lockfiles before a session in a sandbox (P5-T27).
+
+    The session is prepared as a job of its own that owns only the go.mod files. So
+    `worker_dependencies` installs Node packages with a frozen lockfile and downloads the modules each
+    go.mod names, and never adds, removes or updates a package, whatever the candidate's job owns; its
+    refusal of a copy the dependency check does not accept, and its registries-only network, stay."""
+    from .worker_dependencies import prepare as prepare_dependencies
+    contract = runner.frozen_contract(state)
+    ignore = tuple(contract.get("build", {}).get("ignore", ()))
+    cache, modules = runner.control / "cache", []
+    try:
+        modules = [name for name, (digest, _) in inventory(app, ignore).items()
+                   if digest is not None and PurePosixPath(name).name == "go.mod"]
+        # The id is no job's (it has a space), so no decision's packages are this one's to add.
+        done = prepare_dependencies(
+            state["bundle"], contract, {"id": f"{job['id']} exploratory session", "paths": modules}, app,
+            launcher=launcher, directory=folder, cache=cache,
+            baseline=(runner.snapshot(state), runner.check_snapshot(state)),
+            git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
+    except (BuilderError, OSError, UnicodeError, subprocess.SubprocessError) as exc:  # an engine command may hang
+        done = {"ok": False, "steps": [], "cache": cache if cache.is_dir() else None, "reason": str(exc), "skipped": ""}
+    folders = iter(sorted(str(PurePosixPath(name).parent) for name in modules))  # the order prepare takes them in
+    steps = [{**step, "folder": str(PurePosixPath("app", next(folders))) if step["command"][0] == "go" else "app",
+              "log": str(Path(step["log"]).relative_to(runner.root))} for step in done["steps"]]
+    reason = done["skipped"] or ("" if done["ok"] else done["reason"])
+    if reason:
+        return (UNPREPARED.format(reason=reason[-1500:]), done["cache"], steps,
+                f"The exploratory session's packages were not all installed: {reason}"[:2000])
+    if not steps:
+        return NOTHING_TO_PREPARE, done["cache"], steps, None
+    return (PREPARED.format(steps=", ".join(f"`{' '.join(step['command'])}` in {step['folder']}/" for step in steps)),
+            done["cache"], steps, None)
+
+
+def warn(attempt, text):
+    """Keep a warning on the attempt, once, and show it."""
+    if text not in attempt.setdefault("warnings", []):
+        attempt["warnings"].append(text)
+    print(f"{attempt['job']} | warning: {text}", file=sys.stderr, flush=True)
 
 
 def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ignore_limits=False, guard=True):
@@ -296,7 +359,7 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
     from .brains import launch, tools
     from .decisions import record_exploratory
     from .qa import boundary
-    from .runner import copy_file, copy_tree, read_tail, stamp
+    from .runner import TIMED_OUT, copy_file, copy_tree, read_tail, stamp
     from .sandbox import Sandbox
     from .team import profile, render
     require(type(timeout) is int and 1 <= timeout <= 1800, "--timeout must be 1 to 1800 seconds")
@@ -322,12 +385,19 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
         (work / "report").mkdir()
         packs = runner.knowledge_copy(state, Path(temporary) / "knowledge")
         from .review_gate import CATEGORIES
+        note, cache, steps = "", None, []
+        if sandboxed:
+            note, cache, steps, problem = prepare(runner, state, job, work / "app", folder, launcher)
+            if problem:  # saved now: a session that then fails leaves it too
+                warn(attempt, problem)
+                runner.save(state)
         prompt = render(profile("qa")) + "\n\n" + TASK.format(
-            job=job["id"], tools=SHELL if shell else NO_SHELL, report=REPORT, findings=FINDINGS,
+            job=job["id"], tools=(SHELL if shell else NO_SHELL) + note, report=REPORT, findings=FINDINGS,
             proposed=PROPOSED, categories=", ".join(CATEGORIES))
         # QA writes its report, so it runs as a worker (shell only in a sandbox), in a copy it may change.
         code = launch(brain, "worker", launcher, trust_host, work=work, input_text=prompt, log=log, timeout=timeout,
-                      ledger={"run": runner.root, "job": job["id"], "role": "qa"}, knowledge=packs)
+                      ledger={"run": runner.root, "job": job["id"], "role": "qa"}, knowledge=packs,
+                      dependencies=cache)
         said = brain.adapter.summary(read_tail(log, limit=REPORT_LIMIT)) if log.is_file() else ""
         # P3-T5b: keep what QA wrote before checking any of it, so a report is never lost.
         where = (f" (QA's report files are kept in {relative(folder)})"
@@ -337,11 +407,12 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
         stop = hit(brain, code, log, f"The exploratory session on {job['id']}", runner.now(), job=job["id"])
         if stop:
             raise LimitReached({**stop, "message": stop["message"] + where})
-        require(code == 0, f"QA brain {brain.name} exited {code}{where}\n{said[-3500:]}")
+        failed = f"QA brain {brain.name} exited {code}{where}\n{said[-3500:]}"
+        require(code in (0, TIMED_OUT), failed)
         try:
             markdown, data, scripts, malformed = read_report(work / "report")
         except BuilderError as exc:
-            raise BuilderError(f"{exc}{where}") from exc
+            raise BuilderError(f"{exc}{where}" if code == 0 else failed) from exc
         kept = {check: folder / PROPOSED / f"{check}.py" for check in scripts}
         for check, path in kept.items():  # a script a finding proposes is never lost (review of PR #70)
             if not path.is_file():
@@ -358,8 +429,10 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
         warning = (f"{len(unread)} finding{'s' if many else ''} could not be read in the exploratory session's "
                    f"{FINDINGS} and {'wait' if many else 'waits'} for the owner: "
                    + "; ".join(f"{entry['finding']}: {entry['reason']}" for entry in unread))[:1500]
-        attempt.setdefault("warnings", []).append(warning)
-        print(f"{job['id']} | warning: {warning}", file=sys.stderr, flush=True)
+        warn(attempt, warning)
+    if code == TIMED_OUT:
+        warn(attempt, f"The exploratory session {session[:8]} was cut off at its {timeout} s time limit after it wrote "
+                      "a complete report; its findings are recorded, and it may have had more to try")
     by_check = {item["proposed_check"]: finding_id for item, finding_id in zip(data["findings"], ids)
                 if "proposed_check" in item}
     proposals = [{"check": check, "finding": by_check[check], "script": relative(path),
@@ -367,6 +440,7 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
                               f"--jobs <unfinished jobs> --reason \"{by_check[check]}: exploratory session bug\"")}
                  for check, path in kept.items()]
     record = {"session": session, "at": stamp(), "brain": brain.name, "boundary": boundary(launcher), "shell": shell,
+              "dependencies": steps, "timed_out": code == TIMED_OUT,
               "report": relative(folder / REPORT), "report_digest": sha256(markdown.encode("utf-8")).hexdigest(),
               "summary": data["summary"], "probes": data["probes"], "findings": ids, "awaiting": waiting,
               # The digest-bound text of each finding: decide reads it from here, never from the backlog.
