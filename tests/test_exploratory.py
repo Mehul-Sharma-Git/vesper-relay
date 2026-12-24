@@ -579,7 +579,10 @@ class HostSandbox(Sandbox):
         if job.operation == "dependencies":
             Path(log).write_text("ERR_PNPM_TARBALL\n" if self.codes else "done\n")
             (job.work / "node_modules").mkdir(exist_ok=True)
-            return self.codes.get(job.argv, 0)
+            code = self.codes.get(job.argv, 0)
+            if isinstance(code, Exception):
+                raise code
+            return code
         if job.operation != "worker":
             return 0
         places = {target: str(source) for source, target, _ in job.mounts}
@@ -645,7 +648,7 @@ class PreparedSessionTests(Base):
         self.assertIn((cache, "/cache", True), session.mounts)
         self.assertNotIn("registry.npmjs.org", session.hosts)
         self.assertIn("installed the candidate's packages", self.brief())
-        self.assertIn("`pnpm install --frozen-lockfile`", self.brief())
+        self.assertIn("`pnpm install --frozen-lockfile` in app/", self.brief())
         # The install went into QA's copy only.
         state = self.runner.state()
         candidate, _ = self.runner.reviewed_candidate(state, state["active"])
@@ -660,10 +663,14 @@ class PreparedSessionTests(Base):
         self.assertEqual(self.warnings(), [])
 
     def test_every_go_mod_has_its_modules_downloaded_whoever_owns_it(self):
-        self.candidate(build={}, files={"server/go.mod": "module todo\n\ngo 1.21\n"}, paths=("server.py",))
+        module = "module todo\n\ngo 1.21\n"
+        self.candidate(build={}, files={"server/go.mod": module, "go.mod": module}, paths=("server.py",))
         _, sandbox = self.sandboxed()
         self.assertEqual([(step.argv, step.work.name) for step in sandbox.steps()],
-                         [(("go", "mod", "download"), "server")])
+                         [(("go", "mod", "download"), "app"), (("go", "mod", "download"), "server")])
+        self.assertIn("`go mod download` in app/, `go mod download` in app/server/", self.brief())
+        [record] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual([step["folder"] for step in record["dependencies"]], ["app", "app/server"])
 
     def test_an_approved_package_the_candidate_does_not_have_is_never_added(self):
         self.candidate()
@@ -689,6 +696,15 @@ class PreparedSessionTests(Base):
             self.sandboxed()
         self.assertIn("disk full", self.brief())
         self.assertIn("disk full", self.warnings()[0])
+
+    def test_an_engine_that_hangs_during_the_install_starts_the_session_with_what_the_cache_has(self):
+        # Review round 1 on #144: the engine's own commands raise TimeoutExpired, which is no BuilderError.
+        self.candidate()
+        hung = subprocess.TimeoutExpired(["docker", "network", "create"], 120)
+        _, sandbox = self.sandboxed(codes={("pnpm", "install", "--frozen-lockfile"): hung})
+        self.assertIn("timed out after 120 seconds", self.brief())
+        self.assertIn("timed out after 120 seconds", self.warnings()[0])
+        self.assertIn((self.runner.control / "cache", "/cache", True), sandbox.session().mounts)
 
     def test_a_skipped_preparation_says_why(self):
         self.candidate()

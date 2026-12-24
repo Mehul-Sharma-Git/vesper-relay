@@ -41,6 +41,7 @@ off by its time limit after it wrote a complete report has that report recorded,
 import json
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from hashlib import sha256
@@ -311,26 +312,29 @@ def prepare(runner, state, job, app, folder, launcher):
     from .worker_dependencies import prepare as prepare_dependencies
     contract = runner.frozen_contract(state)
     ignore = tuple(contract.get("build", {}).get("ignore", ()))
+    cache, modules = runner.control / "cache", []
     try:
         modules = [name for name, (digest, _) in inventory(app, ignore).items()
                    if digest is not None and PurePosixPath(name).name == "go.mod"]
         # The id is no job's (it has a space), so no decision's packages are this one's to add.
         done = prepare_dependencies(
             state["bundle"], contract, {"id": f"{job['id']} exploratory session", "paths": modules}, app,
-            launcher=launcher, directory=folder, cache=runner.control / "cache",
+            launcher=launcher, directory=folder, cache=cache,
             baseline=(runner.snapshot(state), runner.check_snapshot(state)),
             git_mode=bool(state["bundle"].get("intake", {}).get("repository")))
-    except (BuilderError, OSError, UnicodeError) as exc:
-        done = {"ok": False, "steps": [], "cache": None, "reason": str(exc), "skipped": ""}
-    steps = [{**step, "log": str(Path(step["log"]).relative_to(runner.root))} for step in done["steps"]]
+    except (BuilderError, OSError, UnicodeError, subprocess.SubprocessError) as exc:  # an engine command may hang
+        done = {"ok": False, "steps": [], "cache": cache if cache.is_dir() else None, "reason": str(exc), "skipped": ""}
+    folders = iter(sorted(str(PurePosixPath(name).parent) for name in modules))  # the order prepare takes them in
+    steps = [{**step, "folder": str(PurePosixPath("app", next(folders))) if step["command"][0] == "go" else "app",
+              "log": str(Path(step["log"]).relative_to(runner.root))} for step in done["steps"]]
     reason = done["skipped"] or ("" if done["ok"] else done["reason"])
     if reason:
         return (UNPREPARED.format(reason=reason[-1500:]), done["cache"], steps,
                 f"The exploratory session's packages were not all installed: {reason}"[:2000])
     if not steps:
         return NOTHING_TO_PREPARE, done["cache"], steps, None
-    return (PREPARED.format(steps=", ".join(f"`{' '.join(step['command'])}`" for step in steps)), done["cache"],
-            steps, None)
+    return (PREPARED.format(steps=", ".join(f"`{' '.join(step['command'])}` in {step['folder']}/" for step in steps)),
+            done["cache"], steps, None)
 
 
 def warn(attempt, text):
@@ -430,7 +434,8 @@ def explore(runner, brain, launcher, trust_host, timeout=TIMEOUT, state=None, ig
                               f"--jobs <unfinished jobs> --reason \"{by_check[check]}: exploratory session bug\"")}
                  for check, path in kept.items()]
     record = {"session": session, "at": stamp(), "brain": brain.name, "boundary": boundary(launcher), "shell": shell,
-              "dependencies": steps, "timed_out": code == TIMED_OUT, "report": relative(folder / REPORT), "report_digest": sha256(markdown.encode("utf-8")).hexdigest(),
+              "dependencies": steps, "timed_out": code == TIMED_OUT,
+              "report": relative(folder / REPORT), "report_digest": sha256(markdown.encode("utf-8")).hexdigest(),
               "summary": data["summary"], "probes": data["probes"], "findings": ids, "awaiting": waiting,
               # The digest-bound text of each finding: decide reads it from here, never from the backlog.
               "items": data["findings"], "malformed": unread,
