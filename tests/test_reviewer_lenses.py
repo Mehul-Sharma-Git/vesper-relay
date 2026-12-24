@@ -180,6 +180,13 @@ class PromiseTests(unittest.TestCase):
         for word in ("backdrop", "Escape", "busy", "dialog"):
             self.assertNotIn(word, review_gate.PROMISE_SWEEP)
 
+    def test_a_promise_is_copied_and_the_code_that_keeps_it_is_quoted(self):
+        # P5-T28's first live review: it put the promise in its own words, which fitted the handler it had just
+        # read, and gave the line of a handler that does something else.
+        for words in ("copy each promise word for word", "in your own words", "quote the code that keeps it",
+                      "tests that condition on that way in", "before you write the report"):
+            self.assertIn(words, review_gate.PROMISE_SWEEP)
+
     def test_the_list_holds_the_code_the_candidate_still_has(self):
         kept = ["src/app/router.tsx", "server/main.go", "server/migrations/001.sql", "app.py", "src/styles/index.css",
                 "src/pages/index.astro", "scripts/build.sh", "eslint.config.js", "src/latest/news.ts",

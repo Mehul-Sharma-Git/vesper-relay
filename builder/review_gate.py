@@ -53,14 +53,21 @@ TOUCHED_SWEEP = (
 # correctness lens, and for the whole review where there are no lenses.
 PROMISE_SWEEP = (
     "Check promises in the code. A comment, a type's documentation or a name says what the code should do, never "
-    "what it does, so it is no evidence of behaviour. For each promise a changed source file makes in its comments "
-    "and types, and each one the plan makes of that file, find the line of code that keeps it, separately for every "
-    "way in that the promise covers: each handler, key, pointer action, route, method and caller. Where one of them "
-    "has no such line, the promise is broken there: report it as a finding, by the blocking rule above. Do not stop "
-    "at the first blocker.\nGo through the changed source files one by one (you may read several in one turn). In the "
-    "correctness evidence area give, for each file, its path as listed, the promises you checked, each with the line "
-    "that keeps it (path:line), or say that the file makes none. Leave out a file you did not check: give neither its path "
-    "nor its file name, and say how many you left out. The changed source files: ")
+    "what it does, so it is no evidence of behaviour. Go through the changed source files one by one (you may read "
+    "several in one turn), and copy each promise word for word: every one a file makes in its comments and types, "
+    "and every one the plan makes of that file. A promise put in your own words comes to describe the code you have "
+    "just read, and then it always holds. Split it into every way in that it covers: each handler, key, pointer "
+    "action, route, method and caller. For each way in, quote the code that keeps it. When the promise has a "
+    "condition (while, when, until, only, unless, never), that is code that tests that condition on that way in; a "
+    "line that does something else there, however sound, keeps nothing. Where a way in has no such code, the promise "
+    "is broken there: report it as a finding, by the blocking rule above. Do not stop at the first blocker. Work all "
+    "of this out before you write the report: its verdict comes first and must follow from it.\n"
+    "In the correctness evidence area give, for each file, its path as listed, and for each promise its words and, "
+    "for each way in, path:line with the code quoted; or say that the file makes none. For example: api/tokens.py: "
+    "\"a revoked token can neither read nor write\": read, api/tokens.py:40 `if token.revoked: raise Denied()`; "
+    "write, none (api/tokens.py:58 `if token.owner != user:` tests the owner only), so a finding. Leave out a file "
+    "you did not check: give neither its path nor its file name, and say how many you left out. The changed source "
+    "files: ")
 EARLIER_PROMPT = ("review.json lists earlier_blockers: the blockers earlier reviews of this job raised. Check each "
                   "first and say in your summary whether this candidate resolves it; an unresolved one stays a "
                   "blocker only if it meets the blocking rule above. Raise a new blocker only under that rule.\n")

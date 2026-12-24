@@ -212,7 +212,7 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   readability), each with its passages from the reviewer knowledge pack, merged into one:
   every finding once (same path, category and recommendation), the strongest severity kept,
   `request_changes` while a blocker remains. The correctness review (the whole review below
-  `full` depth) goes through each changed source file and cites the line that keeps each promise
+  `full` depth) goes through each changed source file and quotes the code that keeps each promise
   its comments, its types or the plan make; a warning on the attempt names each file it did not
   account for, and changes no verdict. A job whose diff passes 400 changed lines gets a
   note in its review packet and in `status` (`size_notes`) suggesting smaller jobs; it is
