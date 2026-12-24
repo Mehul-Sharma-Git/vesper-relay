@@ -206,7 +206,19 @@ Run `review-plan --brain NAME --launcher PATH` on the draft (a configured brain,
 In supervised mode send the plan, seed and checks to a separate session. Ask for
 JSON with `phase: "plan"`, `packet_digest` from `review`, a distinct `reviewer`
 session identity, `verdict`, `summary`, `evidence` (`requirements`, `architecture`,
-`checks`) and `findings`. Findings cite a supplied plan/check path, severity,
+`checks`), `trace` and `findings`. The trace has an entry for each promise: every checkable
+clause of a requirement, each state or failure path the design or the contract promises, and
+each decision a gate should check. An entry is `{"promise", "of", "gate", "where", "quote"}`:
+`of` is the requirement ID (else the decision or job ID, else the file and line that makes the
+promise), `gate` the check ID, `where` the file and line that asserts it (`checks/api.py:120`,
+or a `seed/` file the gate runs; `plan/contract.json` for a command gate) and `quote` the text
+of that line, or of the command gate's entry. `gate` is `accepted` for a risk the plan puts to
+the owner or a threat outside the owner's threat model, and `none` when no line asserts the
+promise; `where` and `quote` are then empty, and each `none` needs a blocking finding that
+names the same ID or file and says "gate adequacy" in its scenario. Vesper refuses a report
+whose trace leaves out a requirement, cites a check, file or line the packet does not have, or
+quotes text that is not there; an attested one is refused before the confirmation and spends
+no critique. Findings cite a supplied plan/check path, severity,
 scenario, consequence, evidence and recommendation. Submit using
 `review-plan --report FILE --attest-independent`. Blocking findings require
 revision. Three critiques per packet are allowed before escalation or revision.

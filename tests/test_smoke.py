@@ -100,7 +100,18 @@ elif "PREAPPROVAL PLAN critique" in prompt:
             findings.append(finding("checks/browser.py:1029", "Only Add is busy while its request is in flight."))
     if not gapped and mode["critic"] == "strict":
         findings.append(finding("plan/design.md", "A fading status message is never checked."))
+    contract = json.loads(Path("plan/contract.json").read_text())
+    gates = {item["id"]: item for item in contract["checks"]}
+    def traced(item):  # each requirement to a real line of its first gate (P5-T25)
+        gate = gates[item["checks"][0]]
+        where, quote = "plan/contract.json", gate["id"]
+        if "script" in gate:
+            lines = Path("checks", gate["script"]).read_text().splitlines()
+            where, quote = f"checks/{gate['script']}:1", lines[0]
+        return {"promise": item["description"][:200], "of": item["id"], "gate": gate["id"], "where": where,
+                "quote": quote}
     report = {"phase": "plan", "packet_digest": template["packet_digest"], "reviewer": template["reviewer"],
+              "trace": [traced(item) for item in contract["requirements"]],
               "verdict": "request_changes" if any(f["severity"] == "blocking" for f in findings) else "approve",
               "summary": "Read every supplied file.",
               "evidence": {"requirements": "plan/product.md", "architecture": "plan/architecture.md",

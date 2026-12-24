@@ -240,6 +240,14 @@ sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'n
          and {name for name, _ in statusline.WINDOWS.values()} == {'five_hour', 'seven_day'}
          and usage.last_reading([row], 'claude', 'session') is row and usage.last_reading([row], 'claude') is None
          and usage.schedule({'claude': {'calibrated': True, 'session': [400, 450], 'week': [1, 2]}}, 25, None)['days'] == [2, 3] else 1)"
+check "a critique traces each promise to its gate line (P5-T25, finding 111): the critique prompt (trace_note in builder/planning.py, not a role, skill or pack) and plan_report_schema ask for a trace; review_plan checks it (check_trace) for a launched and an attested report, the attested one before the confirmation; validate_critique and attach_critique do not, so recorded receipts still attach" "P5-T13" \
+    "$PYTHON" -B -c "
+import inspect, sys; sys.path.insert(0, '.')
+from builder import planning
+review = inspect.getsource(planning.review_plan)
+sys.exit(0 if 'trace' in planning.plan_report_schema('d', 'r')['required'] and 'trace_note(contract)' in review
+         and review.index('checked(report)') < review.index('confirm(\"attest') and 'check_trace(' in review
+         and 'check_trace' not in inspect.getsource(planning.validate_critique) + inspect.getsource(planning.attach_critique) else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

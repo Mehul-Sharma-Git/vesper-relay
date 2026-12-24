@@ -194,6 +194,7 @@ class PocketTodoSheetTests(unittest.TestCase):
     def critique(self, project):
         packet = self.cli("--project", project, "review", "--json")["packet_digest"]
         report = {"phase": "plan", "packet_digest": packet, "reviewer": "critic-session", "verdict": "approve",
+                  "trace": test_planning.traced(project),
                   "summary": "Swept reachability, concurrency, failure paths and gates.",
                   "evidence": {"requirements": "Every requirement has a gate.",
                                "architecture": "Reachability and concurrency lists are complete.",
