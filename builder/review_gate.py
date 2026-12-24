@@ -405,9 +405,9 @@ SOURCE_SUFFIXES = (*JS_SUFFIXES, ".py", ".go", ".sql", ".sh", ".bash", ".zsh", "
                    ".vue", ".svelte")
 # A folder named tests or fixtures may be the product's own (a quiz's route, a league's matches), so those
 # count as test code only where they plainly are; when in doubt a file is listed.
-NOT_SOURCE = re.compile(r"(^|/)(__tests__|__mocks__|e2e|testdata|\.storybook)/"
-                        r"|^(?!(.*/)?(pages|routes|app)/)(.*/)?tests?/"
-                        r"|(^|/)(components|tests?|e2e)/(.*/)?fixtures/"
+NOT_SOURCE = re.compile(r"(^|/)(__tests__|__mocks__|e2e|cypress|testdata|\.storybook)/"
+                        r"|^(?:(?!(?:pages|routes|app)/)[^/]+/)*tests?/|(^|/)(tests?|fixtures)/.*\.(py|go|sql)$"
+                        r"|^fixtures/|(^|/)components/(.*/)?fixtures/"
                         r"|\.(test|spec|stories)\.\w+$|(^|/)(test_[^/]*|conftest)\.py$|_test\.(py|go)$", re.IGNORECASE)
 PROMISE_LENSES = (None, "correctness")  # the whole review and the correctness lens
 
