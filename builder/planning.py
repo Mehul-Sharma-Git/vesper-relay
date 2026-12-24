@@ -729,7 +729,8 @@ def validate_critique(report, bundle, packet_digest):
 TRACE_ENTRIES = 160    # at most this many entries, but never fewer than the contract's requirement ids
 TRACE_PROMISE, TRACE_QUOTE, TRACE_CITATION = 300, 200, 300  # characters, in the prompt and the schema
 TRACE_LINES = 20       # a cited range counts up to this many lines
-TRACE_LINE = re.compile(r"(.+):L?(\d+)(?:-L?(\d+))?")
+TRACE_LEAST = 4        # a quote needs this many characters, spaces and cuts aside, to tell its line
+TRACE_LINE = re.compile(r"(.+):L?(\d{1,9})(?:-L?(\d{1,9}))?")
 TRACE_SHAPE = {"promise": "one checkable clause", "of": "R1", "gate": "check id, accepted or none",
                "where": "checks/file.py:120", "quote": "text copied exactly from that line"}
 
@@ -756,11 +757,11 @@ def trace_note(contract):
         "still to write asserts nothing yet. Leave polish out. "
         f"Each entry: promise (at most {TRACE_PROMISE} characters); of, what it belongs to: a requirement id, else a "
         "decision or job id, else the file and line that makes the promise (plan/design.md:41); gate, one check id, "
-        "with where, the file and line that asserts it (checks/api.py:120, or a seed/ file that gate runs; for a "
+        "with where, the one file and line that asserts it (checks/api.py:120, or a seed/ file that gate runs; for a "
         "command gate plan/contract.json), and quote, text copied exactly from that line or from the command gate's "
-        f"entry (at most {TRACE_QUOTE} characters). Or gate \"accepted\", for an item the plan proposes for the owner "
-        "to accept and for a threat outside the owner's threat model, both still reported as advisories as above; or "
-        "gate \"none\", when no line asserts the promise; with these two, where and quote are \"\". At most "
+        f"entry ({TRACE_LEAST} to {TRACE_QUOTE} characters, as one string). Or gate \"accepted\", for an item the "
+        "plan proposes for the owner to accept and for a threat outside the owner's threat model, both still "
+        "reported as advisories as above; or gate \"none\", when no line asserts the promise; with these two, where and quote are \"\". At most "
         f"{trace_limit(contract)} entries: every requirement id first, then the promises most at risk. A promise no "
         "line asserts is a requirement with no assertion, so every \"none\" needs a blocking finding whose path or "
         "scenario names the same id or file and whose scenario says \"gate adequacy\"; one finding may cover several "
@@ -788,7 +789,11 @@ def names(text, word):
 def assertion_problem(root, bundle, gates, where, quote):
     """Why this file, line and quote are no assertion of one of these gates (contract check entries), or None."""
     from .contracts import reviewed_text
-    where = str(where or "").strip().removeprefix("./")
+    if not all(value is None or isinstance(value, str) for value in (where, quote)):
+        return "gives a list or a number; where and quote must be text"
+    where, quote = (where or "").strip().removeprefix("./"), quote or ""
+    if re.search(r":L?\d+\s*[,;]", where):
+        return f"cites more than one place ({where[:80]}); give the one the quote is on, or an entry for each"
     commands = [gate for gate in gates if "command" in gate]
     found = TRACE_LINE.fullmatch(where)
     path = found.group(1) if found else where
@@ -802,12 +807,14 @@ def assertion_problem(root, bundle, gates, where, quote):
         return f"cites {where or 'no file'}, which the packet does not hold"
     if (area, relative) == ("plan", "contract.json") and commands:
         # Whitespace never decides here: an entry reads the same on one line or on many.
-        said = re.sub(r"\s+", "", quote or "")
+        said = re.sub(r"\s+", "", quote)
         for gate in commands:
             entry = json.dumps(gate, ensure_ascii=False) + "\n" + " ".join(map(str, gate["command"]))
-            if said and said in re.sub(r"\s+", "", entry):
+            if len(said) >= TRACE_LEAST and said in re.sub(r"\s+", "", entry):
                 return None
         if not found:
+            if 0 < len(said) < TRACE_LEAST:
+                return f"quotes too little to tell what it cites ({said})"
             return f"quotes text that is not in the entry of {', '.join(gate['id'] for gate in commands)}"
     elif area == "plan" or relative.endswith(".md"):
         return f"cites {where}, which describes the gates; an assertion is a line of the gate's code"
@@ -823,6 +830,8 @@ def assertion_problem(root, bundle, gates, where, quote):
         return f"cites line {first} of {path}, which has {len(lines)} lines"
     if not quoted_in(quote, "\n".join(lines[max(0, first - 2):last + 1])):
         return f"quotes text that is not on {where}"
+    if len(re.sub(r"\s|\.\.\.|\u2026", "", quote)) < TRACE_LEAST:
+        return f"quotes too little to tell what it cites ({squeezed(quote)})"
     return None
 
 
@@ -863,7 +872,8 @@ def check_trace(report, contract, bundle, root):
                        assertion_problem(root, bundle, [checks[word] for word in named], entry.get("where"),
                                          entry.get("quote")))
         if problem:
-            problems.append(f"entry {number} ({squeezed(entry['of'])[:80]}: {squeezed(entry['promise'])[:80]}) {problem}")
+            problems.append(f"entry {number} ({squeezed(entry['of'])[:80]}: {squeezed(entry['promise'])[:80]}) "
+                            + squeezed(problem)[:400])
     missing = [word for word in requirements if word not in covered]
     if missing:
         problems.insert(0, "no entry for " + ", ".join(missing))

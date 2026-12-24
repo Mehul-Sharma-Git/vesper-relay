@@ -126,6 +126,29 @@ class TraceTests(Base):
                 self.refused("quotes text that is not on", [self.entry(**change), self.lint()])
         self.refused("not in the entry of G_LINT", [self.entry(), self.lint(quote="pnpm run lint")])
 
+    def test_a_place_or_quote_that_is_not_text_is_refused(self):
+        # Review round 1 on #146: a command is a list in the contract, so a list is a likely quote; it crashed.
+        for change in ({"quote": LINT}, {"quote": 5}, {"quote": {}}, {"where": ["plan/contract.json"]}, {"where": 5}):
+            with self.subTest(change=change):
+                self.refused("entry 2 .* where and quote must be text", [self.entry(), self.lint(**change)])
+
+    def test_a_quote_too_short_to_tell_its_line_is_refused(self):
+        self.refused("entry 1 .*quotes too little", [self.entry(quote="a"), self.lint()])
+        self.refused("entry 2 .*quotes too little", [self.entry(), self.lint(quote="e s")])
+        self.checked([self.entry(quote="409,"), self.lint(quote="lint")])
+
+    def test_an_entry_cites_one_place(self):
+        for where in ("checks/gate.py:5, checks/gate.py:6", "checks/gate.py:5; gate.py:6", "checks/gate.py:5, 6"):
+            with self.subTest(where=where):
+                self.refused("more than one place", [self.entry(where=where), self.lint()])
+
+    def test_an_absurd_line_number_is_refused(self):
+        for where in ("checks/gate.py:" + "9" * 5000, "checks/gate.py:5-" + "9" * 5000):
+            with self.subTest(where=where[:20]):
+                with self.assertRaises(BuilderError) as caught:
+                    self.checked([self.entry(where=where), self.lint()])
+                self.assertLess(len(str(caught.exception)), 1000)
+
     def test_what_the_plan_says_of_a_gate_is_no_assertion(self):
         for change in ({"where": "checks/test-strategy.md:1", "quote": "a stale write is refused"},
                        {"where": "plan/product.md:1", "quote": "Restore the existing"},
@@ -230,6 +253,11 @@ class CritiqueTests(Base):
         self.assertIn("The rejected reply is kept in", result)
         self.assertEqual(self.spent(), 1)
         self.assertFalse((self.runner.control / "plan-critique.json").exists())
+
+    def test_a_launched_critique_with_a_list_as_its_quote_keeps_its_reply(self):
+        result, _ = self.launched([self.entry(), self.lint(quote=LINT)])
+        self.assertIn("where and quote must be text", result)
+        self.assertIn("The rejected reply is kept in", result)
 
     def test_the_entry_cap_follows_the_requirements_and_never_falls_below_them(self):
         limits = [planning.trace_limit({"requirements": [{}] * count}) for count in (0, 1, 8, 40, 200)]
