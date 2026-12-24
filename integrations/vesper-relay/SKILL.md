@@ -36,8 +36,10 @@ implementation details within the approved plan.
    approved local guidance from `plan/intake.json` within the user's authority.
 4. Obtain independent `review-plan` critique for full and focused routes. A
    critique supplied as `review-plan --report FILE --attest-independent` needs
-   the user to confirm that it came from a separate reviewer session.
-   Resolve blockers, then run `vesper --project PATH review` and show the user
+   the user to confirm that it came from a separate reviewer session. It also
+   needs a `trace`, one entry for each promise from the requirement to the gate
+   line that asserts it, which Vesper checks before it asks the user
+   (`docs/PLANNER.md` gives the shape). Resolve blockers, then run `vesper --project PATH review` and show the user
    the plan sheet it prints. When the user authorizes it, run
    `approve --digest DIGEST` and tell the user to confirm it: in their own
    terminal (type the code it shows) or in the macOS dialog that opens. Approval

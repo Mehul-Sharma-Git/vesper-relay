@@ -109,6 +109,7 @@ class ReportSchemaTests(unittest.TestCase):
 class PlanReportSchemaTests(unittest.TestCase):
     def critique(self, **change):
         return {"phase": "plan", "packet_digest": "d" * 64, "reviewer": "reviewer-abc",
+                "trace": [{"promise": "A stale write is refused", "of": "R", "gate": "none", "where": "", "quote": ""}],
                 "verdict": "request_changes", "summary": "Checked retry semantics.",
                 "evidence": {"requirements": "product.md", "architecture": "architecture.md",
                              "checks": "gate.py"},

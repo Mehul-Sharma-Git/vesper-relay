@@ -96,6 +96,23 @@ def narrow(root, version=2):
     return data
 
 
+def traced(root):
+    """A trace Vesper accepts (P5-T25): each requirement of the plan at ``root`` to a line of its first gate."""
+    contract = json.loads((Path(root) / "plan" / "contract.json").read_text())
+    checks = {item["id"]: item for item in contract["checks"]}
+    entries = []
+    for item in contract["requirements"]:
+        gate = checks[item["checks"][0]]
+        where, quote = "plan/contract.json", " ".join(gate.get("command", ()))
+        if "script" in gate:
+            lines = (Path(root) / "checks" / gate["script"]).read_text().splitlines()
+            number = next(index for index, line in enumerate(lines, 1) if line.strip())
+            where, quote = f"checks/{gate['script']}:{number}", lines[number - 1][:200]
+        entries.append({"promise": item["description"][:300], "of": item["id"], "gate": gate["id"], "where": where,
+                        "quote": quote})
+    return entries
+
+
 class PlanningTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -151,7 +168,7 @@ class PlanningTests(unittest.TestCase):
 
     def report(self, verdict="approve"):
         packet = self.runner.review()["packet_digest"]
-        return {"phase": "plan", "packet_digest": packet, "reviewer": "critic-session",
+        return {"phase": "plan", "packet_digest": packet, "reviewer": "critic-session", "trace": traced(self.root),
                 "verdict": verdict, "summary": "Checked version and retry semantics.",
                 "evidence": {"requirements": "product.md requires stale-write rejection.",
                              "architecture": "architecture.md keeps SQLite as state owner.",

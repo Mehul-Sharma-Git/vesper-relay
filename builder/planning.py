@@ -723,6 +723,165 @@ def validate_critique(report, bundle, packet_digest):
             "Plan verdict contradicts blockers")
 
 
+# P5-T25 (finding 111): four live critiques read a promise and the name of its gate, and missed that no
+# line of the gate checked it. So a new critique traces each promise to the line that asserts it, and
+# Vesper checks the trace against the files. A recorded receipt (attach_critique) is not held to it.
+TRACE_ENTRIES = 160    # at most this many entries, but never fewer than the contract's requirement ids
+TRACE_PROMISE, TRACE_QUOTE, TRACE_CITATION = 300, 200, 300  # characters, in the prompt and the schema
+TRACE_LINES = 20       # a cited range counts up to this many lines
+TRACE_LEAST = 4        # a quote needs this many characters, spaces and cuts aside, to tell its line
+TRACE_LINE = re.compile(r"(.+):L?(\d{1,9})(?:-L?(\d{1,9}))?")
+TRACE_SHAPE = {"promise": "one checkable clause", "of": "R1", "gate": "check id, accepted or none",
+               "where": "checks/file.py:120", "quote": "text copied exactly from that line"}
+
+
+def trace_limit(contract):
+    """How many trace entries a critique may give: more for more requirements, and always one for each."""
+    count = len(contract.get("requirements", ()))
+    return max(count, min(TRACE_ENTRIES, 40 + 8 * count))
+
+
+def trace_note(contract):
+    """The critique prompt's rule for the trace. It lives here, not in the reviewer's role, a skill or
+    the knowledge pack, so no approved digest moves."""
+    return (
+        "Trace every promise to the gate code that checks it, before you judge the gates, and return the trace. "
+        "A promise is each checkable clause of a requirement in plan/contract.json; each state or failure path "
+        "that plan/design.md, plan/design/components.json or the contract, its job goals included, promises; and "
+        "each recorded decision a gate should check. For each one read the gate's code and find the line that "
+        "fails when the promise is broken. What the plan says of a gate, a gate's name or description, a comment, "
+        "checks/test-strategy.md and a QA note are claims, never assertions. A line covers only the cases it runs: "
+        "where a promise is about every one of something and the gate tries some, the rest are an entry of their "
+        "own. What a gate runs bounds what it can check: a story, a mock-up or a unit says nothing of the product "
+        "as it is delivered. A command gate counts for what its command checks now; a test suite the workers are "
+        "still to write asserts nothing yet. Leave polish out. "
+        f"Each entry: promise (at most {TRACE_PROMISE} characters); of, what it belongs to: a requirement id, else a "
+        "decision or job id, else the file and line that makes the promise (plan/design.md:41); gate, one check id, "
+        "with where, the one file and line that asserts it (checks/api.py:120, or a seed/ file that gate runs; for a "
+        "command gate plan/contract.json), and quote, text copied exactly from that line or from the command gate's "
+        f"entry ({TRACE_LEAST} to {TRACE_QUOTE} characters, as one string). Or gate \"accepted\", for an item the "
+        "plan proposes for the owner to accept and for a threat outside the owner's threat model, both still "
+        "reported as advisories as above; or gate \"none\", when no line asserts the promise; with these two, where and quote are \"\". At most "
+        f"{trace_limit(contract)} entries: every requirement id first, then the promises most at risk. A promise no "
+        "line asserts is a requirement with no assertion, so every \"none\" needs a blocking finding whose path or "
+        "scenario names the same id or file and whose scenario says \"gate adequacy\"; one finding may cover several "
+        "entries. Vesper checks the trace against the files and refuses the whole report when a requirement id is "
+        "missing, a check id is unknown, a cited line does not exist or a quote is not on it, so copy each file, line "
+        "and quote from the code as you read it. ")
+
+
+def squeezed(text):
+    return " ".join(str(text).split())
+
+
+def quoted_in(quote, text):
+    """True when the quote is in the text, whitespace aside; a quote shortened with ... must have each part."""
+    quote, text = squeezed(quote), squeezed(text)
+    parts = [part.strip() for part in re.split(r"\.\.\.|\u2026", quote) if part.strip()]
+    return bool(quote) and (quote in text or (bool(parts) and all(part in text for part in parts)))
+
+
+def names(text, word):
+    """True when the text holds this id or path as a whole word."""
+    return bool(re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", str(text)))
+
+
+def assertion_problem(root, bundle, gates, where, quote):
+    """Why this file, line and quote are no assertion of one of these gates (contract check entries), or None."""
+    from .contracts import reviewed_text
+    if not all(value is None or isinstance(value, str) for value in (where, quote)):
+        return "gives a list or a number; where and quote must be text"
+    where, quote = (where or "").strip().removeprefix("./"), quote or ""
+    if re.search(r":L?\d+\s*[,;]", where):
+        return f"cites more than one place ({where[:80]}); give the one the quote is on, or an entry for each"
+    commands = [gate for gate in gates if "command" in gate]
+    found = TRACE_LINE.fullmatch(where)
+    path = found.group(1) if found else where
+    if not found and not supplied(bundle, path):
+        path = path.partition(":")[0]  # plan/contract.json:G_API, a command gate's entry by its id
+    area, _, relative = path.partition("/")
+    if area not in CRITIQUE_AREAS:  # a bare file name, as a finding may cite one
+        area, relative = ("checks" if bundle["checks"].get(path) else "plan"), path
+    record = bundle[area].get(relative)
+    if not record or record[0] is None:
+        return f"cites {where or 'no file'}, which the packet does not hold"
+    if (area, relative) == ("plan", "contract.json") and commands:
+        # Whitespace never decides here: an entry reads the same on one line or on many.
+        said = re.sub(r"\s+", "", quote)
+        for gate in commands:
+            entry = json.dumps(gate, ensure_ascii=False) + "\n" + " ".join(map(str, gate["command"]))
+            if len(said) >= TRACE_LEAST and said in re.sub(r"\s+", "", entry):
+                return None
+        if not found:
+            if 0 < len(said) < TRACE_LEAST:
+                return f"quotes too little to tell what it cites ({said})"
+            return f"quotes text that is not in the entry of {', '.join(gate['id'] for gate in commands)}"
+    elif area == "plan" or relative.endswith(".md"):
+        return f"cites {where}, which describes the gates; an assertion is a line of the gate's code"
+    if not found:
+        return f"cites {where} without a line"
+    try:
+        lines = reviewed_text(root / area, relative, bundle[area]).splitlines()
+    except (BuilderError, OSError, UnicodeError):
+        return f"cites {where}, which is not text"
+    first = int(found.group(2))
+    last = min(max(first, int(found.group(3) or first)), first + TRACE_LINES)
+    if not 1 <= first <= len(lines):
+        return f"cites line {first} of {path}, which has {len(lines)} lines"
+    if not quoted_in(quote, "\n".join(lines[max(0, first - 2):last + 1])):
+        return f"quotes text that is not on {where}"
+    if len(re.sub(r"\s|\.\.\.|\u2026", "", quote)) < TRACE_LEAST:
+        return f"quotes too little to tell what it cites ({squeezed(quote)})"
+    return None
+
+
+def gap_reported(findings, subject, ids):
+    """True when a blocking finding says gate adequacy and names what the entry belongs to."""
+    path = subject.partition(":")[0].strip()
+    wanted = [word for word in ids if names(subject, word)] or [path, path.rpartition("/")[2]]
+    return any(item["severity"] == "blocking"
+               and "gate adequacy" in squeezed(item["scenario"].casefold().replace("-", " "))
+               and any(names(item[key], word) for word in wanted if word for key in ("path", "scenario"))
+               for item in findings)
+
+
+def check_trace(report, contract, bundle, root):
+    """Refuse a new critique whose trace is missing or does not hold against the packet (P5-T25)."""
+    trace = report.get("trace")
+    require(isinstance(trace, list) and trace, "Plan critique needs a trace: a list with an entry for each promise "
+            "(promise, of, gate, where, quote), from each requirement to the gate line that asserts it")
+    checks = {item["id"]: item for item in contract["checks"]}
+    requirements = [item["id"] for item in contract["requirements"]]
+    decisions = [item.get("id") for item in bundle["planning"]["manifest"].get("decisions") or () if isinstance(item, dict)]
+    ids = [word for word in (*requirements, *(job["id"] for job in contract["jobs"]), *decisions) if nonempty(word)]
+    problems, covered = [], set()
+    for number, entry in enumerate(trace, 1):
+        if not (isinstance(entry, dict) and all(nonempty(entry.get(key)) for key in ("promise", "of", "gate"))):
+            problems.append(f"entry {number} needs promise, of and gate")
+            continue
+        covered.update(word for word in requirements if names(entry["of"], word))
+        gate, problem = entry["gate"].strip(), None
+        if gate not in checks and gate.casefold() == "none":
+            if not gap_reported(report["findings"], entry["of"], ids):
+                problem = ("says no gate checks this promise, but no blocking finding names it in its path or scenario "
+                           "and says gate adequacy in its scenario")
+        elif gate in checks or gate.casefold() != "accepted":
+            named = [word for word in re.split(r"[\s,;+&]+", gate) if word]
+            unknown = [word for word in named if word not in checks]
+            problem = ("names no check in its gate" if not named else
+                       f"cites {', '.join(unknown)}, which is no check in the contract" if unknown else
+                       assertion_problem(root, bundle, [checks[word] for word in named], entry.get("where"),
+                                         entry.get("quote")))
+        if problem:
+            problems.append(f"entry {number} ({squeezed(entry['of'])[:80]}: {squeezed(entry['promise'])[:80]}) "
+                            + squeezed(problem)[:400])
+    missing = [word for word in requirements if word not in covered]
+    if missing:
+        problems.insert(0, "no entry for " + ", ".join(missing))
+    require(not problems, "The critique's trace does not hold: " + "; ".join(problems[:10])
+            + (f"; and {len(problems) - 10} more" if len(problems) > 10 else ""))
+
+
 def attach_critique(root, bundle):
     receipt = root / ".builder" / "plan-critique.json"
     if not receipt.is_file():
@@ -739,19 +898,25 @@ def attach_critique(root, bundle):
     bundle["plan_critique"] = data
 
 
-def plan_report_schema(digest, identity):
+def plan_report_schema(digest, identity, entries=TRACE_ENTRIES):
     """JSON Schema for a plan critique; mirrors validate_critique for strict-output providers."""
     from .review_gate import category_schema, text_schema
 
     areas = ["requirements", "architecture", "checks"]
     finding = ["severity", "category", "path", "scenario", "consequence", "evidence", "recommendation"]
+    limited = lambda size, least=1: {"type": "string", "minLength": least, "maxLength": size}
     return {
         "type": "object",
-        "required": ["phase", "packet_digest", "reviewer", "verdict", "summary", "evidence", "findings"],
+        "required": ["phase", "packet_digest", "reviewer", "trace", "verdict", "summary", "evidence", "findings"],
         "properties": {
             "phase": {"type": "string", "const": "plan"},
             "packet_digest": {"type": "string", "const": digest},
             "reviewer": {"type": "string", "const": identity},
+            # Before the verdict and the findings, which follow from it (P5-T25; check_trace).
+            "trace": {"type": "array", "minItems": 1, "maxItems": entries, "items": {
+                "type": "object", "required": list(TRACE_SHAPE),
+                "properties": {"promise": limited(TRACE_PROMISE), "of": limited(TRACE_CITATION), "gate": text_schema(),
+                               "where": limited(TRACE_CITATION, 0), "quote": limited(TRACE_QUOTE, 0)}}},
             "verdict": {"type": "string", "enum": ["approve", "request_changes"]},
             "summary": text_schema(),
             "evidence": {"type": "object", "required": areas,
@@ -855,7 +1020,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
 
     review_limits(review_timeout, review_max_turns)
     require(not runner.state_file.exists(), "An approved plan cannot be replaced; start a new run")
-    _, bundle = review_bundle(runner.root, include_critique=False)
+    contract, bundle = review_bundle(runner.root, include_critique=False)
     require("planning" in bundle and bundle["planning"]["depth"] != "skip",
             "This plan records a narrow-change critique skip")
     digest = fingerprint(bundle)
@@ -867,12 +1032,19 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
     report_launched = report is None
     attested = None
     limit_notes = []
+
+    def checked(report):
+        require(len(json.dumps(report)) <= 256_000, "Plan review report exceeds the size limit")
+        validate_critique(report, bundle, digest)
+        check_trace(report, contract, bundle, runner.root)
+
     if report is not None:
         require(external_attested, "Attest that a separate independent reviewer authored this report")
         # Human-only (P2-T2): a person vouches for the report before it spends a critique attempt.
         from .approvals import confirm, run_store
         from .sheets import attest_sheet
-        validate_critique(report, bundle, digest)
+        # Everything Vesper checks comes first: a refused report asks for no confirmation and spends nothing.
+        checked(report)
         sheet, report_digest = attest_sheet(run_store(runner.root), f"{runner.root}#plan-critique",
                                             f"the plan critique of packet {digest[:12]}", report)
         attested = confirm("attest-independence", f"{runner.root}#plan-critique", report_digest, sheet)
@@ -919,7 +1091,7 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
                 "accepts, so it reaches the approval; block it if its stated reason is wrong. Likewise, "
                 "every threat outside that model, whether or not the plan names it, is reported the same "
                 "way, never dropped: the plan's threat model is the owner's only once the owner approves. "
-                "Polish and alternatives are advisory. " + CATEGORY_PROMPT + "Each finding's path is "
+                "Polish and alternatives are advisory. " + trace_note(contract) + CATEGORY_PROMPT + "Each finding's path is "
                 "exactly one supplied file, optionally with :LINE, :START-END or an item id (:A11, :J_API), never a folder; put a "
                 "finding that spans files on the file that most needs the change. "
                 "plan/planning.json is Vesper's routing manifest: its architecture.revision is the "
@@ -928,14 +1100,14 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
                 discovery_note(bundle) +
                 "Files you may cite: " +
                 citable_files(bundle) + "\nReturn JSON only: " +
-                json.dumps({"phase": "plan", "packet_digest": digest, "reviewer": identity,
+                json.dumps({"phase": "plan", "packet_digest": digest, "reviewer": identity, "trace": [TRACE_SHAPE],
                     "verdict": "approve or request_changes", "summary": "actual observations",
                     "evidence": {"requirements": "cite artifact", "architecture": "cite artifact", "checks": "cite artifact"},
                     "findings": [{"severity": "blocking or advisory", "category": " | ".join(CATEGORIES),
                         "path": "plan/architecture.md",
                         "scenario": "concrete trigger", "consequence": "effect", "evidence": "exact artifact",
                         "recommendation": "smallest correction"}]}) + "\n" + STRICT_ENDING)
-            schema = plan_report_schema(digest, identity)
+            schema = plan_report_schema(digest, identity, trace_limit(contract))
             (view / "review.schema.json").write_text(json.dumps(schema, indent=2))
             before = inventory(view)
             response, log = session / "response.json", session / "review.log"
@@ -961,11 +1133,8 @@ def review_plan(runner, report=None, *, external_attested=False, brain=None, lau
             report = parse_result(brain, reply)
             require(isinstance(report, dict) and report.get("reviewer") == identity,
                     "Reviewer session identity changed")
-        require(len(json.dumps(report)) <= 256_000, "Plan review report exceeds the size limit")
-        validate_critique(report, bundle, digest)
+            checked(report)
     except BuilderError as error:
-        if not report_launched:
-            raise
         # The attempt is spent: keep the reply so the owner can see what was rejected.
         kept = runner.control / f"plan-critique-rejected-{history[digest]}.txt"
         kept.write_text(reply, encoding="utf-8")
