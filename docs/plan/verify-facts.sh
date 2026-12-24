@@ -240,6 +240,9 @@ sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'n
          and {name for name, _ in statusline.WINDOWS.values()} == {'five_hour', 'seven_day'}
          and usage.last_reading([row], 'claude', 'session') is row and usage.last_reading([row], 'claude') is None
          and usage.schedule({'claude': {'calibrated': True, 'session': [400, 450], 'week': [1, 2]}}, 25, None)['days'] == [2, 3] else 1)"
+check "QA's session is prepared (P5-T27, finding 114): in a sandbox explore() installs the candidate's packages in QA's throwaway app/ through worker_dependencies.prepare as a job that owns only the go.mod files, so from the lockfiles only; the session gets the run's cache read-only; a failed preparation is a warning; a session cut off by its time limit after a complete report has its findings recorded" "P5-T13" \
+    sh -c 'F=builder/exploratory.py; grep -q "from .worker_dependencies import prepare as prepare_dependencies" $F && grep -q "\"paths\": modules" $F \
+        && grep -q "dependencies=cache)" $F && grep -q "code in (0, TIMED_OUT)" $F && grep -q "^PREPARED = " $F'
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')
