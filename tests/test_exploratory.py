@@ -23,10 +23,12 @@ import stand_in  # noqa: F401  (test-only confirmer for protected actions, P2-T2
 import test_agent_foundation
 import test_planning
 
-from builder import decisions, exploratory, review_gate, usage
+from builder import decisions, exploratory, review_gate, usage, worker_dependencies
 from builder.brains import Selection
 from builder.contracts import BuilderError, fingerprint
 from builder.planning import review_plan
+from builder.process import run_process
+from builder.sandbox import Sandbox
 
 FIXTURE = ROOT / "docs" / "plan" / "fixtures" / "pocket-todo"
 SOLUTION = ("server.py", "index.html", "app.js", "styles.css")
@@ -555,6 +557,196 @@ class EstimateTests(unittest.TestCase):
         self.assertEqual(calls("frontend", "focused", True), [3, 6])
         self.assertEqual(calls("frontend", "skip", True), [2, 4])
         self.assertEqual(calls("backend", "focused", True), [2, 4])
+
+
+PNPM_BUILD = {"setup": [["pnpm", "install", "--frozen-lockfile"]], "ignore": ["node_modules"]}
+PACKAGE = {"package.json": '{"name": "todo", "dependencies": {}}\n', "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"}
+
+
+class HostSandbox(Sandbox):
+    """A sandbox backend for tests: QA's process runs on this machine; a package step only records
+    itself, writes a module into the copy and returns the code ``codes`` gives its command."""
+    name = "host-test"
+
+    def __init__(self, bin_dir, codes=None):
+        self.bin, self.codes, self.jobs = bin_dir, codes or {}, []
+
+    def check(self):
+        return self
+
+    def run(self, job, *, input_text, log, timeout, on_start=None):
+        self.jobs.append(job)
+        if job.operation == "dependencies":
+            Path(log).write_text("ERR_PNPM_TARBALL\n" if self.codes else "done\n")
+            (job.work / "node_modules").mkdir(exist_ok=True)
+            return self.codes.get(job.argv, 0)
+        if job.operation != "worker":
+            return 0
+        places = {target: str(source) for source, target, _ in job.mounts}
+        argv = [str(self.bin / "claude")]
+        env = {**os.environ, **{key: value for key, value in job.env if value not in places}}
+        code = run_process(argv, cwd=job.work, input_text=input_text, env=env, log=log, timeout=timeout,
+                           on_start=on_start or (lambda _: None))
+        return self.codes.get("worker", code)
+
+    def steps(self):
+        return [job for job in self.jobs if job.operation == "dependencies"]
+
+    def session(self):
+        return next(job for job in self.jobs if job.operation == "worker")
+
+
+class PreparedSessionTests(Base):
+    """P5-T27 (finding 114): QA can build and open the page. Vesper installs the candidate's packages in
+    QA's copy before a session in a sandbox, from the lockfiles only."""
+
+    def candidate(self, build=PNPM_BUILD, files=PACKAGE, paths=("server.py", "package.json", "pnpm-lock.yaml")):
+        for name, text in files.items():
+            (self.root / "seed" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / "seed" / name).write_text(text)
+        self.approve(paths=paths)
+        attempt = self.submit()
+        # The gates ran without a build here; the session reads the build from the approved contract.
+        contract = {**self.runner.frozen_contract(self.runner.state()), "build": build}
+        patcher = mock.patch.object(self.runner, "frozen_contract", return_value=contract)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return attempt
+
+    def sandboxed(self, data=None, codes=None):
+        sandbox = HostSandbox(self.stand_in(data or spec([finding()])), codes)
+        with mock.patch("builder.sandbox.secrets.keychain", return_value="token"), self.runner.lock():
+            result = exploratory.explore(self.runner, self.brain(), sandbox, False, timeout=60)
+        return result, sandbox
+
+    def failing(self, message, data=None, codes=None):
+        with self.assertRaisesRegex(BuilderError, message) as caught:
+            self.sandboxed(data, codes)
+        return str(caught.exception)
+
+    def brief(self):
+        return (Path(self.temp.name) / "bin" / "brief.md").read_text()
+
+    def warnings(self):
+        return self.runner.state()["active"].get("warnings", [])
+
+    def test_the_copy_is_installed_from_the_lockfile_though_the_job_owns_package_json(self):
+        attempt = self.candidate()
+        before = self.runner.state()["active"]["review"]["candidate_digest"]
+        _, sandbox = self.sandboxed()
+        [step] = sandbox.steps()
+        self.assertEqual(step.argv, ("pnpm", "install", "--frozen-lockfile"))
+        self.assertEqual((step.work.name, step.network), ("app", "egress"))
+        self.assertEqual(step.hosts, worker_dependencies.hosts(self.runner.state()["bundle"]))
+        cache = self.runner.control / "cache"
+        self.assertIn((cache, "/cache", False), step.mounts)
+        # The session reads that cache, with no network of its own beyond the brain's.
+        session = sandbox.session()
+        self.assertIn((cache, "/cache", True), session.mounts)
+        self.assertNotIn("registry.npmjs.org", session.hosts)
+        self.assertIn("installed the candidate's packages", self.brief())
+        self.assertIn("`pnpm install --frozen-lockfile`", self.brief())
+        # The install went into QA's copy only.
+        state = self.runner.state()
+        candidate, _ = self.runner.reviewed_candidate(state, state["active"])
+        self.assertFalse((candidate / "node_modules").exists())
+        self.assertEqual(state["active"]["review"]["candidate_digest"], before)
+        [record] = state["active"]["exploratory"]
+        self.assertEqual([(item["command"], item["exit_code"]) for item in record["dependencies"]],
+                         [(["pnpm", "install", "--frozen-lockfile"], 0)])
+        self.assertTrue((self.root / record["dependencies"][0]["log"]).is_file())
+        self.assertFalse(record["timed_out"])
+        self.assertEqual(state["active"]["id"], attempt["id"])
+        self.assertEqual(self.warnings(), [])
+
+    def test_every_go_mod_has_its_modules_downloaded_whoever_owns_it(self):
+        self.candidate(build={}, files={"server/go.mod": "module todo\n\ngo 1.21\n"}, paths=("server.py",))
+        _, sandbox = self.sandboxed()
+        self.assertEqual([(step.argv, step.work.name) for step in sandbox.steps()],
+                         [(("go", "mod", "download"), "server")])
+
+    def test_an_approved_package_the_candidate_does_not_have_is_never_added(self):
+        self.candidate()
+        decisions = [{"id": "framework", "record": "ADR-0001", "jobs": ["J"], "packages": ["left-pad", "example.com/m"]}]
+        with mock.patch("builder.worker_dependencies.accepted", return_value=decisions):
+            _, sandbox = self.sandboxed()
+        self.assertEqual([step.argv for step in sandbox.steps()], [("pnpm", "install", "--frozen-lockfile")])
+
+    def test_a_failed_install_starts_the_session_and_says_why(self):
+        self.candidate()
+        result, _ = self.sandboxed(codes={("pnpm", "install", "--frozen-lockfile"): 1})
+        self.assertEqual(len(result["findings"]), 1)
+        self.assertIn("did not install all of app/'s packages", self.brief())
+        self.assertIn("ERR_PNPM_TARBALL", self.brief())
+        [warning] = self.warnings()
+        self.assertIn("pnpm install --frozen-lockfile exited 1", warning)
+        [record] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual(record["dependencies"][0]["exit_code"], 1)
+
+    def test_a_preparation_that_cannot_run_starts_the_session_and_says_why(self):
+        self.candidate()
+        with mock.patch("builder.worker_dependencies.plan", side_effect=OSError("disk full")):
+            self.sandboxed()
+        self.assertIn("disk full", self.brief())
+        self.assertIn("disk full", self.warnings()[0])
+
+    def test_a_skipped_preparation_says_why(self):
+        self.candidate()
+        skipped = {"node": [], "go": [], "go_dirs": [], "skipped": "the dependency check refuses this copy"}
+        with mock.patch("builder.worker_dependencies.plan", return_value=skipped):
+            _, sandbox = self.sandboxed()
+        self.assertEqual(sandbox.steps(), [])
+        self.assertIn("the dependency check refuses this copy", self.brief())
+        self.assertIn("the dependency check refuses this copy", self.warnings()[0])
+
+    def test_the_preparation_warning_stays_when_the_session_then_fails(self):
+        self.candidate()
+        self.failing("QA wrote no report|not valid JSON", spec(raw_json="{"),
+                     {("pnpm", "install", "--frozen-lockfile"): 1})
+        self.assertIn("exited 1", self.warnings()[0])
+
+    def test_a_build_with_no_packages_is_not_said_to_have_them(self):
+        self.candidate(build={}, files={})
+        _, sandbox = self.sandboxed()
+        self.assertEqual(sandbox.steps(), [])
+        self.assertNotIn("installed the candidate's packages", self.brief())
+        self.assertIn("You have no network", self.brief())
+        self.assertEqual(self.warnings(), [])
+
+    def test_without_a_sandbox_nothing_is_prepared(self):
+        self.candidate()
+        self.stand_in(spec())
+        with mock.patch("builder.worker_dependencies.prepare") as prepare:
+            self.explore()
+        prepare.assert_not_called()
+        self.assertNotIn("Vesper installed", self.brief())
+        [record] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual(record["dependencies"], [])
+
+    def test_a_complete_report_survives_the_time_limit(self):
+        self.candidate()
+        result, _ = self.sandboxed(spec([finding(severity="blocking")]), {"worker": 124})
+        [item] = self.backlog()
+        self.assertEqual((item["severity"], [item["id"]]), ("blocking", result["awaiting_decision"]))
+        [warning] = self.warnings()
+        self.assertIn("cut off at its 60 s time limit", warning)
+        self.assertTrue(self.runner.state()["active"]["exploratory"][0]["timed_out"])
+
+    def test_an_incomplete_report_at_the_time_limit_fails_as_before(self):
+        self.candidate()
+        short = probes()
+        del short["two-tabs"]
+        for data in (spec([finding()], probes=short), spec(raw_json='{"summary": "cut')):
+            with self.subTest(data=data["raw_json"]):
+                message = self.failing("exited 124", data, {"worker": 124})
+                self.assertIn("report files are kept in", message)
+                self.assertEqual(self.backlog(), [])
+                self.assertNotIn("exploratory", self.runner.state()["active"])
+
+    def test_another_failed_exit_records_nothing_even_with_a_complete_report(self):
+        self.candidate()
+        self.failing("exited 1", spec([finding()]), {"worker": 1})
+        self.assertEqual(self.backlog(), [])
 
 
 # A stand-in QA on the Pocket Todo solution: it starts the candidate's server.py and runs the

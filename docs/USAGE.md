@@ -163,7 +163,9 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
 - **Exploratory QA session.** Once a frontend job's candidate passes its gates, at `focused`
   and `full` depth, `vesper --project PATH explore --brain NAME` (or `run --explore`, which
   does it before each such review) runs QA over a throwaway copy of the candidate and the
-  approved plan. With a sandbox QA runs the app with Playwright and tries empty input, very
+  approved plan. With a sandbox Vesper first installs the candidate's packages in that copy, from
+  its lockfiles only (a package registry is all it reaches; QA itself has no network; an install
+  that fails is a warning, and QA is told), so QA builds and runs the app with Playwright and tries empty input, very
   long text, emoji, double clicks, the back button, a slow network, two tabs and keyboard
   only. It writes `exploratory.md` (each bug's repro steps) and `exploratory.json`, kept
   under `.builder/attempts/<attempt>/exploratory/<session>/`. Its findings enter the backlog
@@ -172,7 +174,8 @@ Use `~/.local/bin/vesper` if `vesper` is not on PATH.
   QA's findings never send the job back without you). The session runs before the review,
   never after it. A bug that matters may come with a proposed gate script and the
   `add-check` command for it, which only the owner runs and confirms. A session that fails
-  under `run --explore` is a warning on the attempt, and the review goes on; `run --explore`
+  under `run --explore` is a warning on the attempt, and the review goes on; one that hits its
+  time limit after writing a complete report has its findings recorded, with a warning; `run --explore`
   counts each session's QA call against your reserve.
 - **Add a check after approval.** `vesper --project PATH add-check --id G_X --script x.py
   --jobs J_X[,J_Y] --reason "..."` (or `--command "go test ./..."` in place of `--script`)
