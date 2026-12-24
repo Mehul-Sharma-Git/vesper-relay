@@ -190,7 +190,7 @@ class PromiseTests(unittest.TestCase):
     def test_a_promise_kept_elsewhere_is_no_finding(self):
         # Review round 6 on #145: a called component, a caller, a stylesheet or no code at all may keep a promise.
         for words in ("That code may be elsewhere", "no path does it", "to a later job, quote the plan's words",
-                      "that is no finding", "say what you could not check", "Quote only the part"):
+                      "that is no finding", "Say what you could not check", "Quote only the part"):
             self.assertIn(words, review_gate.PROMISE_SWEEP)
 
     def test_a_broken_promise_is_always_a_finding(self):
