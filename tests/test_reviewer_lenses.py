@@ -189,8 +189,15 @@ class PromiseTests(unittest.TestCase):
 
     def test_a_promise_kept_elsewhere_is_no_finding(self):
         # Review round 6 on #145: a called component, a caller, a stylesheet or no code at all may keep a promise.
-        for words in ("That code may be elsewhere", "no path does it", "to a later job, name that job",
+        for words in ("That code may be elsewhere", "no path does it", "to a later job, quote the plan's words",
                       "that is no finding", "say what you could not check", "Quote only the part"):
+            self.assertIn(words, review_gate.PROMISE_SWEEP)
+
+    def test_a_broken_promise_is_always_a_finding(self):
+        # The third review smoke on c2c52be: the evidence said a way in had no test of the promise's condition,
+        # left it to a page of a later job that the plan never gave it, and filed no finding.
+        for words in ("you cannot quote keeps nothing", "an advisory one when that rule does not make it a blocker",
+                      "never leave it in the evidence alone"):
             self.assertIn(words, review_gate.PROMISE_SWEEP)
 
     def test_the_list_holds_the_code_the_candidate_still_has(self):
