@@ -183,11 +183,12 @@ class PromiseTests(unittest.TestCase):
     def test_the_list_holds_the_code_the_candidate_still_has(self):
         kept = ["src/app/router.tsx", "server/main.go", "server/migrations/001.sql", "app.py", "src/styles/index.css",
                 "src/pages/index.astro", "scripts/build.sh", "eslint.config.js", "src/latest/news.ts",
-                "src/contest.py", "src/fixtures/List.tsx", "src/pages/tests/index.tsx"]  # a league, a quiz
+                "src/contest.py", "src/fixtures/List.tsx", "server/fixtures/handler.go",
+                "league/fixtures/views.py", "src/pages/tests/index.tsx"]  # a league's matches, a quiz
         left = ["src/app/router.test.tsx", "src/app/Old.TEST.tsx", "src/test/setup.ts",
                 "tests/pages/LoginPage.ts", "web/tests/pages/LoginPage.ts", "tests/routes/helper.ts",
                 "test/app/server.ts", "app/tests/factories.py", "fixtures/seed.ts", "cypress/pages/login.ts",
-                "server/fixtures/data.go", "src/components/Dialog.stories.tsx", "e2e/add.ts", "tests/test_app.py",
+                "server/tests/fixtures/data.go", "src/components/Dialog.stories.tsx", "e2e/add.ts", "tests/test_app.py",
                 "test_app.py", "conftest.py", "server/main_test.go", "src/components/fixtures/notebook.ts",
                 ".storybook/preview.ts", "pnpm-lock.yaml", "go.sum", "package.json", "tokens.json", "README.md",
                 "src/fonts/a.woff2"]
