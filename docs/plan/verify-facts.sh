@@ -240,6 +240,14 @@ sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'n
          and {name for name, _ in statusline.WINDOWS.values()} == {'five_hour', 'seven_day'}
          and usage.last_reading([row], 'claude', 'session') is row and usage.last_reading([row], 'claude') is None
          and usage.schedule({'claude': {'calibrated': True, 'session': [400, 450], 'week': [1, 2]}}, 25, None)['days'] == [2, 3] else 1)"
+check "a promise is checked in the code (P5-T28, findings 117 and 121): the correctness lens, and the whole review where there are no lenses, get the changed source files (packet key sources) and PROMISE_SWEEP: a comment is no evidence of behaviour, and the line that keeps each promise is cited; after a code review Vesper warns about each listed file the correctness report names neither by path nor by an unshared file name; the warning never changes a verdict" "P5-T13" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder import review_gate as gate
+report = {'evidence': {'correctness': 'src/a.ts:3 keeps it; I did not read b'}, 'findings': []}
+source = open('builder/runner.py', encoding='utf-8').read()
+sys.exit(0 if gate.PROMISE_LENSES == (None, 'correctness') and gate.not_covered(['src/a.ts', 'src/b.ts'], report) == ['src/b.ts']
+         and 'packet[\"sources\"] = source_files(' in source and 'coverage_warning(packet.get(\"sources\", ()), code_review)' in source else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

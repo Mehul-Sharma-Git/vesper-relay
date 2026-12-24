@@ -48,6 +48,19 @@ TOUCHED_SWEEP = (
     "as the touched code always is) and it breaks a requirement or recorded decision, or is a security "
     "defect a threat inside the owner's threat model can reach; otherwise it is advisory, and a security or "
     "data advisory waits for the owner's decision.\n")
+# P5-T28 (findings 117, 121): twice a reviewer took a component's own comment for its behaviour and
+# vouched for it, where the code kept the promise for one way in and broke it for another. For the
+# correctness lens, and for the whole review where there are no lenses.
+PROMISE_SWEEP = (
+    "Check promises in the code. A comment, a type's documentation or a name says what the code should do, never "
+    "what it does, so it is no evidence of behaviour. For each promise a changed source file makes in its comments "
+    "and types, and each one the plan makes of that file, find the line of code that keeps it, separately for every "
+    "way in that the promise covers: each handler, key, pointer action, route, method and caller. Where one of them "
+    "has no such line, the promise is broken there: report it as a finding, by the blocking rule above. Do not stop "
+    "at the first blocker.\nGo through the changed source files one by one (you may read several in one turn). In the "
+    "correctness evidence area give, for each file, its path as listed, the promises you checked, each with the line "
+    "that keeps it (path:line), or say that the file makes none; say so when you did not check a file, without its "
+    "path. The changed source files: ")
 EARLIER_PROMPT = ("review.json lists earlier_blockers: the blockers earlier reviews of this job raised. Check each "
                   "first and say in your summary whether this candidate resolves it; an unresolved one stays a "
                   "blocker only if it meets the blocking rule above. Raise a new blocker only under that rule.\n")
@@ -386,6 +399,49 @@ def category_schema():
     return {"type": "string", "enum": list(CATEGORIES)}
 
 
+# The code a review goes through file by file (P5-T28): these, less tests, stories and their data.
+JS_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts")
+SOURCE_SUFFIXES = (*JS_SUFFIXES, ".py", ".go", ".sql", ".sh", ".bash", ".zsh", ".html", ".css", ".scss", ".astro",
+                   ".vue", ".svelte")
+NOT_SOURCE = re.compile(r"(^|/)(tests?|__tests__|__mocks__|e2e|testdata|fixtures|\.storybook)/"
+                        r"|\.(test|spec|stories)\.\w+$|(^|/)(test_[^/]*|conftest)\.py$|_test\.(py|go)$")
+PROMISE_LENSES = (None, "correctness")  # the whole review and the correctness lens
+
+
+def source_files(paths, candidate):
+    """The changed source files the candidate still has, from the packet's ``paths``."""
+    return [name for name in paths if name.lower().endswith(SOURCE_SUFFIXES) and not NOT_SOURCE.search(name)
+            and (Path(candidate) / name).is_file()]
+
+
+def not_covered(sources, report):
+    """The listed files that this report's correctness evidence and findings do not name (P5-T28): by
+    path, or by the end of it, at least the whole file name, when no other listed file ends the same.
+    It shows coverage only, never that a promise was really checked."""
+    text = "\n".join([report["evidence"]["correctness"],
+                      *(str(item.get(key, "")) for item in report["findings"]
+                        for key in ("path", "evidence", "recommendation", "repro"))])
+    missing = []
+    for name in sources:
+        parts = name.split("/")
+        ends = ["/".join(parts[start:]) for start in range(len(parts))]
+        own = [end for end in ends if end == name
+               or not any(other != name and (other == end or other.endswith("/" + end)) for other in sources)]
+        if not any(re.search(r"(?<![\w./@-])(?:(?:[\w./-]*/)?candidate/|\./)?" + re.escape(end) + r"(?![\w/-]|\.\w)", text)
+                   for end in own):
+            missing.append(name)
+    return missing
+
+
+def coverage_warning(sources, report):
+    """The attempt's warning for the files a code review did not account for, or None."""
+    missing = not_covered(sources, report)
+    if not missing:
+        return None
+    return (f"The code review does not say what it checked in {len(missing)} of {len(sources)} changed source "
+            f"files: {', '.join(missing)}")[:2000]
+
+
 def report_schema(packet):
     """JSON Schema for a candidate review; mirrors validate_report for strict-output providers."""
     areas = list(evidence_areas(packet))
@@ -460,7 +516,6 @@ def write_touched(output, name, lines, entry, budget):
 
 # Touched code (P2-T8) ----------------------------------------------------------------------------
 
-JS_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts")
 JS_KEYWORDS = {"if", "for", "while", "switch", "catch", "function", "return", "with", "else", "do", "try", "await",
                "yield", "new", "typeof", "void", "delete", "in", "of", "case", "throw", "super", "import"}
 JS_DEFINITION = re.compile(r"""
@@ -660,6 +715,9 @@ def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passage
         focus = lens_prompt(lens, passages) if lens else ""
     if packet.get("security_checklist") and lens in CHECKLIST_LENSES:
         focus += checklist_prompt(packet["security_checklist"])
+    if packet.get("sources") and lens in PROMISE_LENSES:
+        # As JSON: a file name is the worker's text, so it stays one quoted string on one line.
+        focus += PROMISE_SWEEP + json.dumps(packet["sources"]) + "\n"
 
     return (
         render(role)

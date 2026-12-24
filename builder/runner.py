@@ -51,11 +51,13 @@ from .review_gate import (
     LENSES,
     SECURITY_BASELINE,
     changed_line_count,
+    coverage_warning,
     downgrade,
     needs_security,
     report_schema,
     security_checklist,
     size_note,
+    source_files,
     touched_code,
     validate_report,
     with_design,
@@ -1101,6 +1103,8 @@ class Runner:
         packet["touched"] = touched_code(workspace / "base", workspace / "candidate", attempt["changed"])
         write_diff(workspace / "diff.patch", workspace / "base", workspace / "candidate", attempt["changed"],
                    packet["touched"])
+        # P5-T28: the changed source files the correctness review goes through one by one.
+        packet["sources"] = source_files(attempt["changed"], workspace / "candidate")
         # P3-T4: past 400 changed lines the packet carries a note suggesting smaller jobs; never a refusal.
         packet["changed_lines"] = changed_line_count(workspace / "base", workspace / "candidate", attempt["changed"])
         note = size_note(packet["changed_lines"])
@@ -1150,6 +1154,7 @@ class Runner:
             require("repair" not in state["bundle"], "A Vesper repair requires a separately launched reviewer")
             require(external_attested, "Attest that the report came from an independent reviewer")
         launched = {"provider": "operator"}
+        code_review = report  # the report whose correctness evidence shows what was covered (P5-T28)
         reported = None
         downgraded = 0
         if report is None:
@@ -1187,6 +1192,7 @@ class Runner:
                 spent.append({"lens": lens, "reported_verdict": raw["verdict"], "verdict": reports[lens]["verdict"],
                               "findings": len(raw["findings"]), **({"usage": used} if used else {})})
             launched = {"provider": brain.name, "adapter": brain.adapter.name, "model": brain.model}
+            code_review = reports.get("correctness", reports.get(None))
             if not lenses:
                 # The design review blocked: the code reviewer does not run on this candidate.
                 report, reported = design, design_spent["reported_verdict"]
@@ -1231,6 +1237,11 @@ class Runner:
                 "Tested candidate changed after verification")
         attempt["review"] = {**packet, **{key: report[key] for key in ("verdict", "summary", "evidence", "findings")},
                              "reported_verdict": reported, "downgraded": downgraded, **launched}
+        # P5-T28: shown to the owner; it never refuses the report or changes the verdict.
+        missed = coverage_warning(packet.get("sources", ()), code_review) if code_review else None
+        if missed:
+            attempt.setdefault("warnings", []).append(missed)
+            print(f"{attempt['job']} | warning: {missed}", file=sys.stderr, flush=True)
         from .decisions import exploratory_waiting, record_review
         # P3-T5: the exploratory session's blockers and security or data findings wait for the owner too.
         explored = exploratory_waiting(attempt)
