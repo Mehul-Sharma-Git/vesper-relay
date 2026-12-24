@@ -110,6 +110,7 @@ class TraceTests(Base):
     def test_a_check_the_contract_lacks_is_refused(self):
         self.refused("G_OTHER, which is no check in the contract", [self.entry(gate="G_OTHER"), self.lint()])
         self.refused("G_OTHER, which is no check", [self.entry(gate="G, G_OTHER"), self.lint()])
+        self.refused("entry 1 .*names no check", [self.entry(gate=" ; "), self.lint()])
 
     def test_a_file_or_line_the_packet_lacks_is_refused(self):
         for where, message in (("checks/other.py:5", "does not hold"), ("checks/gate.py:50", "which has 8 lines"),

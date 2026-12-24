@@ -868,7 +868,8 @@ def check_trace(report, contract, bundle, root):
         elif gate in checks or gate.casefold() != "accepted":
             named = [word for word in re.split(r"[\s,;+&]+", gate) if word]
             unknown = [word for word in named if word not in checks]
-            problem = (f"cites {', '.join(unknown)}, which is no check in the contract" if unknown else
+            problem = ("names no check in its gate" if not named else
+                       f"cites {', '.join(unknown)}, which is no check in the contract" if unknown else
                        assertion_problem(root, bundle, [checks[word] for word in named], entry.get("where"),
                                          entry.get("quote")))
         if problem:
