@@ -328,7 +328,8 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
      removes or updates a package, whichever job owns `package.json`. The session gets the run's cache
      read-only, as a worker does.
   2. **QA is told what it has.** The prompt says that the packages are installed and that nothing new can be
-     fetched, or, when preparing failed or was skipped, why. A failed preparation is a warning on the attempt
+     fetched; when preparing failed or was skipped, why; and when the build has no packages to prepare,
+     only that nothing can be fetched. A failed preparation is a warning on the attempt
      and never stops the session. The session's record keeps the preparation's steps.
   3. **A complete report is not lost to the time limit.** When a session ends on its time limit but its report
      reads and accounts for every probe, its findings are recorded as from any session, with a warning that
@@ -341,39 +342,59 @@ usage is Claude Code's status line input `rate_limits.five_hour` and `seven_day`
   session; a failed or skipped preparation starts the session with the reason in the prompt and a warning;
   without a sandbox nothing is prepared; a timed-out session with a complete report records its findings and
   the warning; one with an incomplete or unreadable report fails as today, its files kept. Live: `vesper smoke explore` on the final
-  commit, whose QA report shows probes run in a browser; the result in the PR.
+  commit, whose QA report shows probes run in a browser; the result in the PR. If
+  `builder/worker_dependencies.py` changes, the three worker smokes too (README, "Each task's own smoke").
 
 ## P5-T28 — The code review accounts for every changed source file
 
 - **Owner, 24 Dec 2026 (after P5-T11's smokes):** fix this before the next task on the board.
 - **Why (findings 117 and 121):** the `review` smoke seeds two bugs in a 61-path candidate. On Sonnet the
   review missed the same one, R1, in two of three runs (P5-T9 and P5-T11). Both times the correctness
-  reviewer found R2, stopped after 8 to 11 turns, and never named `src/components/ConfirmDialog.tsx`,
-  whose own comment states the rule R1 breaks. The prompt says to sweep the whole candidate "once", but
-  nothing makes the reviewer say which files it read, and nothing shows the owner that it skipped one.
+  reviewer found R2 and stopped after 8 to 11 turns, and its evidence vouched for the component that holds
+  R1: on 21 Dec "I read ... ConfirmDialog ... in full. ConfirmDialog ignores Escape and backdrop clicks while
+  busy", on 23 Dec "AddTodoForm and ConfirmDialog handle busy state ... correctly as far as I read them". The
+  first repeats the file's own comment ("Escape and the backdrop do nothing") as a fact about the code; the
+  code keeps the promise for Escape and breaks it for the backdrop. So the reviewer did not skip the file: it
+  took a comment for the behaviour, and nothing asks it to point at the code that keeps each promise. On 21
+  Dec it also said it had not read four other components in detail, and nothing showed the owner that.
 - **Read first:** `builder/review_gate.py` (`CANDIDATE_SWEEP`, `lens_prompt`, `prompt`, `validate_report`,
   `merge`, `JS_SUFFIXES`), `builder/runner.py` (`review_candidate`, the packet's `paths`, the attempt's
   warnings), `tests/test_reviewer_lenses.py`, findings 50, 53, 117, 118 and 121,
   `bench/fixtures/pocket-todo/review/`.
 - **Change:**
-  1. **File by file.** The correctness lens, and the whole review where there are no lenses, is given the list
-     of changed source files (code files in the packet's `paths`; not tests, stories, lockfiles, fonts or
-     other data) and told to go through each one: read the file, compare every line with what the file's own
-     comments and types promise and with what the plan says of it, and not to stop at the first blocker. The
-     `correctness` evidence names each of those files with what was checked in it.
-  2. **Vesper shows what was skipped.** After the review, Vesper adds a warning to the attempt naming each
-     listed file the `correctness` evidence and the findings do not name. The report is still used: the
-     warning tells the owner, and never refuses a report, sends a candidate back or approves one.
-  3. **The rule lives in the review prompt**, not in the reviewer's role, a skill or the pack, so no approved
+  1. **A promise is checked in the code.** The correctness lens, and the whole review where there are no
+     lenses, is told that a comment, a type's documentation or a name says what the code should do, never
+     what it does. For each promise a changed source file makes (in its comments and types) or the plan makes
+     of it, it finds the line that keeps it, for every way in (each handler, key, pointer action, route,
+     method and caller the promise covers); a promise with no such line on one of them is a finding, judged
+     by the blocking rule as it is. It does not stop at the first blocker.
+  2. **File by file.** It gets the list of changed source files and goes through each one. For each, the
+     `correctness` evidence gives the path and the promises checked, each with the line that keeps it, or says that
+     the file makes none. The prompt says that it may read several files in one call, so that the list
+     fits the turn limit; no default limit changes. The list holds the files in the packet's `paths` that
+     the candidate still has and that are code: JavaScript and TypeScript, Python, Go, SQL, shell, HTML,
+     CSS, Astro, Vue and Svelte. Tests, stories, lockfiles, data and deleted files are not on it.
+  3. **Vesper shows what was not covered.** After a code review, Vesper adds a warning to the attempt naming
+     each listed file that the correctness reviewer's own `correctness` evidence and findings do not name
+     (the whole review's where there are no lenses; another lens naming a file does not count). A file is
+     named by its path, or by its file name, with or without the extension, as a whole word, when no other listed file shares that name.
+     This shows coverage only: it cannot tell whether a promise was really checked, which is what 1 and 2
+     are for. The report is still used: the warning never refuses a report, sends a candidate back or
+     approves one. When the designer blocks first, no code review ran and there is no warning.
+  4. **The rule lives in the review prompt**, not in the reviewer's role, a skill or the pack, so no approved
      digest moves.
 - **Do not:** tune the prompt to the fixture's bugs or name them; change what blocks (`CANDIDATE_BLOCKER_RULE`)
   or the report's schema; relax `validate_report`; change the model the owner's config maps to the reviewer;
   change the plan critique (P5-T25).
 - **Acceptance:** unit tests: the correctness lens and the whole review get the list and the rule, the other
-  lenses and the designer's review do not; tests, stories, lockfiles and binary files are not on the list; a
-  report that leaves a listed file out is used as before and the attempt's warning names the file; one that
-  names them all adds no warning. Live: `vesper smoke review --fixture pocket-todo` on the final commit three
-  times, all three raising both seeded defects with no blocker on the clean twin; the results in the PR.
+  lenses and the designer's review do not; tests, stories, lockfiles, binary and deleted files are not on the
+  list; a report that leaves a listed file out is used as before and the attempt's warning names the file, also when
+  another lens names it; one that names them all, by path or by an unshared file name, adds no warning; a designer's block
+  adds none. Live: `vesper smoke review --fixture pocket-todo` on the final commit three times, all three
+  raising both seeded defects with no blocker on the clean twin; the results, with each correctness
+  review's turns and seconds, in the PR. If one of the three misses, the cause is read from its log and fixed
+  in general terms once, and three run again on the new final commit; a second miss leaves the task `doing`
+  and goes to the owner with the reports.
 
 ## P5-T25 — The critique traces each promise to the gate that checks it
 
