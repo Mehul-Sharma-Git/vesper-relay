@@ -295,6 +295,8 @@ def read_report(folder):
         data = json.loads((folder / FINDINGS).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:  # UnicodeDecodeError is a ValueError
         raise BuilderError(f"report/{FINDINGS} is not valid JSON: {exc}") from exc
+    # Half an emoji is valid JSON that no file can store: each becomes "?", QA's own file keeps it.
+    data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
     scripts = {}
     for path in files:
         parts = PurePosixPath(path).parts

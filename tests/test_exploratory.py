@@ -364,6 +364,19 @@ class SessionTests(Base):
         self.assertTrue(session["probes"]["clock (other)"].startswith("Tried 12 instants."))
         self.assertEqual(len(session["probes"]["clock (other)"]), exploratory.TEXT_LIMIT)
 
+    def test_half_an_emoji_never_loses_the_report(self):
+        # Review of #144: JSON may hold half of a surrogate pair (QA types emoji for a living), which no file can store.
+        self.approve()
+        self.submit()
+        broken = json.dumps({"summary": "Cut \ud83d here", "probes": {**probes("Typed \ud83d."), "mine \ud83d": "x\ud83d"},
+                             "findings": [finding(evidence="Shows \ud83d, not \U0001f600")]})
+        self.stand_in(spec(raw_json=broken))
+        self.assertEqual(self.explore()["malformed"], [])
+        [item] = self.backlog()
+        self.assertEqual(item["evidence"], "Shows ?, not \U0001f600")
+        [session] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual((session["probes"]["emoji"], session["probes"]["mine ?"]), ("Typed ?.", "x?"))
+
     def test_repro_steps_may_be_a_list(self):
         # P3-T5b, Change 1: the brief asked for "the numbered steps", which reads as a list.
         self.approve()
