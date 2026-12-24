@@ -59,8 +59,8 @@ PROMISE_SWEEP = (
     "has no such line, the promise is broken there: report it as a finding, by the blocking rule above. Do not stop "
     "at the first blocker.\nGo through the changed source files one by one (you may read several in one turn). In the "
     "correctness evidence area give, for each file, its path as listed, the promises you checked, each with the line "
-    "that keeps it (path:line), or say that the file makes none; say so when you did not check a file, without its "
-    "path. The changed source files: ")
+    "that keeps it (path:line), or say that the file makes none. Leave out a file you did not check: give neither its path "
+    "nor its file name, and say how many you left out. The changed source files: ")
 EARLIER_PROMPT = ("review.json lists earlier_blockers: the blockers earlier reviews of this job raised. Check each "
                   "first and say in your summary whether this candidate resolves it; an unresolved one stays a "
                   "blocker only if it meets the blocking rule above. Raise a new blocker only under that rule.\n")
@@ -403,8 +403,12 @@ def category_schema():
 JS_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts")
 SOURCE_SUFFIXES = (*JS_SUFFIXES, ".py", ".go", ".sql", ".sh", ".bash", ".zsh", ".html", ".css", ".scss", ".astro",
                    ".vue", ".svelte")
-NOT_SOURCE = re.compile(r"(^|/)(tests?|__tests__|__mocks__|e2e|testdata|fixtures|\.storybook)/"
-                        r"|\.(test|spec|stories)\.\w+$|(^|/)(test_[^/]*|conftest)\.py$|_test\.(py|go)$")
+# A folder named tests or fixtures may be the product's own (a quiz's route, a league's matches), so those
+# count as test code only where they plainly are; when in doubt a file is listed.
+NOT_SOURCE = re.compile(r"(^|/)(__tests__|__mocks__|e2e|testdata|\.storybook)/"
+                        r"|^(?!(.*/)?(pages|routes|app)/)(.*/)?tests?/"
+                        r"|(^|/)(components|tests?|e2e)/(.*/)?fixtures/"
+                        r"|\.(test|spec|stories)\.\w+$|(^|/)(test_[^/]*|conftest)\.py$|_test\.(py|go)$", re.IGNORECASE)
 PROMISE_LENSES = (None, "correctness")  # the whole review and the correctness lens
 
 
@@ -427,8 +431,8 @@ def not_covered(sources, report):
         ends = ["/".join(parts[start:]) for start in range(len(parts))]
         own = [end for end in ends if end == name
                or not any(other != name and (other == end or other.endswith("/" + end)) for other in sources)]
-        if not any(re.search(r"(?<![\w./@-])(?:(?:[\w./-]*/)?candidate/|\./)?" + re.escape(end) + r"(?![\w/-]|\.\w)", text)
-                   for end in own):
+        if not any(end in text and re.search(r"(?<![\w./@~-])(?:(?:[\w./-]*/)?candidate/|\./|[@~]/)?" + re.escape(end)
+                                             + r"(?![\w/-]|\.\w)", text) for end in own):
             missing.append(name)
     return missing
 
@@ -439,7 +443,7 @@ def coverage_warning(sources, report):
     if not missing:
         return None
     return (f"The code review does not say what it checked in {len(missing)} of {len(sources)} changed source "
-            f"files: {', '.join(missing)}")[:2000]
+            f"files: {', '.join(missing)}")
 
 
 def report_schema(packet):
@@ -716,8 +720,10 @@ def prompt(role, packet, knowledge_path=None, *, shell=False, lens=None, passage
     if packet.get("security_checklist") and lens in CHECKLIST_LENSES:
         focus += checklist_prompt(packet["security_checklist"])
     if packet.get("sources") and lens in PROMISE_LENSES:
-        # As JSON: a file name is the worker's text, so it stays one quoted string on one line.
-        focus += PROMISE_SWEEP + json.dumps(packet["sources"]) + "\n"
+        # As JSON: a file name is the worker's text, so it stays one quoted string on one line. JSON
+        # leaves three of Unicode's line breaks as they are.
+        listed = json.dumps(packet["sources"], ensure_ascii=False)
+        focus += PROMISE_SWEEP + re.sub("[\x85\u2028\u2029]", lambda found: f"\\u{ord(found.group()):04x}", listed) + "\n"
 
     return (
         render(role)

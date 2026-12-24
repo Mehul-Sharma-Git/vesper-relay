@@ -49,6 +49,7 @@ from .review_gate import (
     LENS_FOCUS,
     LENS_PASSAGES,
     LENSES,
+    PROMISE_LENSES,
     SECURITY_BASELINE,
     changed_line_count,
     coverage_warning,
@@ -1325,8 +1326,9 @@ class Runner:
             if lens == DESIGN_LENS:
                 role_key = "designer"  # P4-T3: the frozen designer reviews the design
             profile = state["bundle"]["team"][role_key]
+            left_out = ("workspace", "directory", *(() if lens in PROMISE_LENSES else ("sources",)))  # P5-T28
             (view / "review.json").write_text(json.dumps({key: value for key, value in packet.items()
-                                                       if key not in ("workspace", "directory")}, indent=2))
+                                                       if key not in left_out}, indent=2))
             write_diff(view / "diff.patch", view / "base", view / "candidate", attempt["changed"],
                        packet.get("touched"))
             schema = report_schema(packet)
