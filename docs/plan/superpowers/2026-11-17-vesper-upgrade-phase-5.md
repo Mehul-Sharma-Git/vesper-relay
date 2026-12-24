@@ -117,7 +117,7 @@ Depends on: P5-T22b · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.
 - [x] Create branch `plan/p5-t28`
 - [x] Write the failing tests listed under "Acceptance" and watch them fail
 - [x] Implement "Change"; respect "Do not"
-- [x] Run the README step-6 commands, the review smoke three times and the task's own acceptance commands; paste results in the PR
+- [ ] Run the README step-6 commands, the review smoke three times and the task's own acceptance commands; paste results in the PR
 - [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T25: The critique traces each promise to the gate that checks it
