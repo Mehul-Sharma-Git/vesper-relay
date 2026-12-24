@@ -196,7 +196,7 @@ class PromiseTests(unittest.TestCase):
     def test_a_broken_promise_is_always_a_finding(self):
         # The third review smoke on c2c52be: the evidence said a way in had no test of the promise's condition,
         # left it to a page of a later job that the plan never gave it, and filed no finding.
-        for words in ("you cannot quote keeps nothing", "an advisory one when that rule does not make it a blocker",
+        for words in ("Without those words, code that you expect in a caller or a later job and cannot quote keeps nothing", "an advisory one when that rule does not make it a blocker",
                       "never leave it in the evidence alone"):
             self.assertIn(words, review_gate.PROMISE_SWEEP)
 
