@@ -351,6 +351,19 @@ class SessionTests(Base):
                 self.assertNotIn("exploratory", self.runner.state()["active"])
         self.assertIn('"Found three bugs"', (self.sessions()[0] / "exploratory.json").read_text())
 
+    def test_a_probe_of_qas_own_is_kept_beside_the_named_ones(self):
+        # P5-T27's explore smoke: QA also tried 12 clock times, and the extra name lost its whole report.
+        self.approve()
+        self.submit()
+        self.stand_in(spec([finding()], probes={**probes(), "clock (other)": "Tried 12 instants. " + "x" * 5000,
+                                                "empty": " ", "a list": ["tried"]}))
+        self.assertEqual(self.explore()["malformed"], [])
+        self.assertEqual(len(self.backlog()), 1)
+        [session] = self.runner.state()["active"]["exploratory"]
+        self.assertEqual(set(session["probes"]), {*exploratory.PROBES, "clock (other)"})
+        self.assertTrue(session["probes"]["clock (other)"].startswith("Tried 12 instants."))
+        self.assertEqual(len(session["probes"]["clock (other)"]), exploratory.TEXT_LIMIT)
+
     def test_repro_steps_may_be_a_list(self):
         # P3-T5b, Change 1: the brief asked for "the numbered steps", which reads as a list.
         self.approve()

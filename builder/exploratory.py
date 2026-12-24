@@ -37,6 +37,7 @@ the session, from its lockfiles only and reaching the package registries only, a
 worker (`worker_dependencies`); QA itself still has no network. The prompt says what was installed
 or why not, and a preparation that failed is a warning, never the end of the session. A session cut
 off by its time limit after it wrote a complete report has that report recorded, with a warning.
+A probe QA adds to the named ones is kept with its account, and never costs the report.
 """
 import json
 import re
@@ -221,9 +222,12 @@ def validate(data, scripts):
     require(isinstance(probes, dict), f"{FINDINGS}: probes must be an object with an account of each probe")
     missing = [name for name in PROBES if name not in probes]
     require(not missing, f"{FINDINGS}: say what was tried for every probe; missing: " + ", ".join(missing))
-    require(set(probes) <= set(PROBES), f"{FINDINGS}: unknown probes: " + ", ".join(sorted(set(probes) - set(PROBES))))
     for name in PROBES:
         text(probes[name], f"probes.{name}")
+    # A probe of QA's own never loses the report (P5-T27): its account is kept beside the others.
+    own = [name for name in probes if name not in PROBES and isinstance(probes[name], str) and probes[name].strip()]
+    probes = {**{name: probes[name] for name in PROBES},
+              **{name[:200]: probes[name][:TEXT_LIMIT] for name in own[:FINDING_LIMIT]}}
     findings = data.get("findings")
     require(isinstance(findings, list) and len(findings) <= FINDING_LIMIT,
             f"{FINDINGS}: findings must be a list of at most {FINDING_LIMIT}")
@@ -238,7 +242,7 @@ def validate(data, scripts):
         if "proposed_check" in finding:
             named.add(finding["proposed_check"])
         checked.append(finding)
-    return {**data, "findings": checked}, malformed
+    return {**data, "probes": probes, "findings": checked}, malformed
 
 
 def regular(path, limit):
