@@ -243,6 +243,14 @@ sys.exit(0 if set(steps.WHOSE) == {'vesper', 'owner', 'planner', 'assistant', 'n
 check "QA's session is prepared (P5-T27, finding 114): in a sandbox explore() installs the candidate's packages in QA's throwaway app/ through worker_dependencies.prepare as a job that owns only the go.mod files, so from the lockfiles only; the session gets the run's cache read-only; a failed preparation is a warning; a session cut off by its time limit after a complete report has its findings recorded" "P5-T13" \
     sh -c 'F=builder/exploratory.py; grep -q "from .worker_dependencies import prepare as prepare_dependencies" $F && grep -q "\"paths\": modules" $F \
         && grep -q "dependencies=cache)" $F && grep -q "code in (0, TIMED_OUT)" $F && grep -q "^PREPARED = " $F'
+check "a promise is checked in the code (P5-T28, findings 117 and 121): the correctness lens, and the whole review where there are no lenses, get the changed source files (packet key sources) and PROMISE_SWEEP: a comment is no evidence of behaviour, and the line that keeps each promise is cited; after a code review Vesper warns about each listed file the correctness report names neither by path nor by an unshared file name; the warning never changes a verdict" "P5-T13" \
+    "$PYTHON" -B -c "
+import sys; sys.path.insert(0, '.')
+from builder import review_gate as gate
+report = {'evidence': {'correctness': 'src/a.ts:3 keeps it; I did not read b'}, 'findings': []}
+source = open('builder/runner.py', encoding='utf-8').read()
+sys.exit(0 if gate.PROMISE_LENSES == (None, 'correctness') and gate.not_covered(['src/a.ts', 'src/b.ts'], report) == ['src/b.ts']
+         and 'packet[\"sources\"] = source_files(' in source and 'coverage_warning(packet.get(\"sources\", ()), code_review)' in source else 1)"
 check "the regression gate in shards (P5-T24, finding 112): MAINTENANCE_GATE runs the frozen baseline suite in SHARDS processes at once, each on its own copy, and passes only when every shard passes and the shards ran each test of the suite exactly once (missing); REGRESSION_TIMEOUT stays 1800" "P5-T22b" \
     "$PYTHON" -B -c "
 import sys; sys.path.insert(0, '.')

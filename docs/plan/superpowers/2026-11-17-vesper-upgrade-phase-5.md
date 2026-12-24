@@ -112,13 +112,13 @@ Depends on: P5-T22b · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.
 ## Task P5-T28: The code review accounts for every changed source file
 Depends on: P5-T22b · Size: S · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T28
 
-- [ ] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
-- [ ] Read `docs/plan/00-context.md`, then task P5-T28 and every file under its "Read first"
-- [ ] Create branch `plan/p5-t28`
-- [ ] Write the failing tests listed under "Acceptance" and watch them fail
-- [ ] Implement "Change"; respect "Do not"
+- [x] Run `sh docs/plan/verify-facts.sh`; handle any DRIFT as `docs/plan/README.md` describes
+- [x] Read `docs/plan/00-context.md`, then task P5-T28 and every file under its "Read first"
+- [x] Create branch `plan/p5-t28`
+- [x] Write the failing tests listed under "Acceptance" and watch them fail
+- [x] Implement "Change"; respect "Do not"
 - [ ] Run the README step-6 commands, the review smoke three times and the task's own acceptance commands; paste results in the PR
-- [ ] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
+- [x] Update the status board (and `verify-facts.sh` if a checked fact changed on purpose)
 
 ## Task P5-T25: The critique traces each promise to the gate that checks it
 Depends on: P5-T22a · Size: M · Spec: `docs/plan/phase-5-doors-repair-release.md`, section P5-T25

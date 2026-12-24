@@ -411,7 +411,7 @@ class FakeSandbox(Sandbox):
             out = next(source for source, target, _ in job.mounts if target == "/out")
             report = {key: packet[key] for key in ("attempt_id", "base_digest", "candidate_digest")}
             report.update(verdict="approve", summary="Checked the candidate in the sandbox.", findings=[],
-                          evidence={key: "Read the diff." for key in
+                          evidence={key: "Read the diff of app.js; it makes no promise." for key in
                                     ("requirements", "correctness", "scope", "tests", "maintainability", "security")})
             (out / "response.json").write_text(json.dumps(report))
             return 0

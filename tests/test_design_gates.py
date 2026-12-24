@@ -439,6 +439,9 @@ class DesignReviewTests(test_design.Base):
         [blocker] = review["findings"]
         self.assertEqual((blocker["category"], blocker["lenses"]), ("design", ["design"]))
         self.assertIn("Lay the ledger out as the mock does", attempt["reason"])
+        # No code review ran, so there is nothing to say about what one covered (P5-T28).
+        self.assertTrue(review["sources"])
+        self.assertNotIn("warnings", attempt)
 
     def test_an_approving_design_review_comes_first_and_its_findings_join_the_code_review(self):
         bin_dir, attempt = self.run_job()

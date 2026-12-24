@@ -70,7 +70,7 @@ packet = json.loads(Path('review.json').read_text())
 (HERE / 'review.md').write_text(prompt)
 report = {key: packet[key] for key in ('attempt_id', 'base_digest', 'candidate_digest')}
 report.update(verdict='approve', summary='Checked.', findings=[],
-              evidence={key: 'Read the diff.' for key in ('requirements', 'correctness', 'scope', 'tests',
+              evidence={key: 'Read the diff of server.py; it makes no promise.' for key in ('requirements', 'correctness', 'scope', 'tests',
                                                           'maintainability', 'security')})
 print(json.dumps({'type': 'result', 'result': json.dumps(report)}))
 """ % (SUMMARY, NOTE)
